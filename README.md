@@ -33,4 +33,4 @@ Secrets (repository or organisation level):
 - `DOCKER_USERNAME`, `DOCKER_TOKEN`: Docker Hub login.
 - `TTS_BACKEND_DEPLOY_WEBHOOK`, `TTS_FRONTEND_DEPLOY_WEBHOOK`, `TTS_GPU_WORKER_DEPLOY_WEBHOOK`: Portainer webhooks that pull the new image and restart the stack. A missing one skips only that redeploy; the image is still pushed.
 
-The jobs run on `self-hosted` runners. If a runner's CPU differs from the target platform, the build needs emulation (the workflows try to install it); building the worker's PyTorch image that way is slow the first time, then cached.
+The jobs run on `self-hosted` amd64 runners. The worker is amd64, so it builds natively with no emulation. The frontend is arm64 but its JavaScript build runs natively (`FROM --platform=$BUILDPLATFORM`), so it needs none either. Only the backend, an arm64 image built on an amd64 runner, runs its `pip install` under emulation (the workflow installs the arm64 emulator with `tonistiigi/binfmt`).

@@ -1,8 +1,8 @@
 name: GPU Worker Base Image
 
 # Builds the slow part of the worker image (PyTorch and the model libraries). gpu-worker-deploy.yml calls it only when
-# gpu-worker/Dockerfile.base, requirements.txt or constraints.txt change; it can also be run by hand. If the runner's CPU
-# is not amd64 this runs under emulation and is slow, which is why it is kept off the everyday path.
+# gpu-worker/Dockerfile.base, requirements.txt or constraints.txt change; it can also be run by hand. The runners are
+# amd64, like the image, so it builds natively and needs no emulation; it is slow only because PyTorch is large.
 on:
   workflow_call:
   workflow_dispatch: { }
@@ -18,10 +18,6 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
-
-      - name: Allow building for another CPU architecture
-        continue-on-error: true
-        run: docker run --privileged --rm tonistiigi/binfmt --install all
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
