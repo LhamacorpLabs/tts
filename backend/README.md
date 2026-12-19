@@ -10,6 +10,8 @@ API and GPU worker. Users sign in through your auth-service; every job goes thro
 4. `docker compose up -d --build` (needs Docker with the NVIDIA Container Toolkit).
 5. Check `curl localhost:8000/api/health`.
 
+The model is freed from GPU memory after 5 idle minutes (`IDLE_UNLOAD_SECONDS`, 0 to keep it loaded) and loaded again by the next job, which then takes a little longer.
+
 Models download to `~/.cache/huggingface` on first use. To change the cloning model, edit `models.yaml` and restart.
 
 ## Test

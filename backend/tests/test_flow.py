@@ -250,3 +250,24 @@ def test_effect_presets_are_saved_per_user_and_overwritten_by_name(client, token
     assert client.get("/api/effect-presets", headers=tokens["alice"]).json() == []
     assert client.post("/api/effect-presets", headers=tokens["alice"],
                        json={"name": " ", "settings": {}}).status_code == 422
+
+
+# --- idle unload --------------------------------------------------------------------------------------------
+
+def test_the_model_is_freed_after_idle_time_and_reloaded_on_demand(client, app, tokens, drain):
+    clock = [1000.0]
+    app.state.consumer.clock = lambda: clock[0]
+    manager = app.state.manager
+    make_job(client, tokens["alice"])
+    drain()
+    assert manager.loaded_kind == "preset"
+    clock[0] += 299
+    drain()
+    assert manager.loaded_kind == "preset"          # inside the warm time
+    clock[0] += 2
+    drain()
+    assert manager.loaded_kind is None              # past 300 s: GPU freed
+    job = make_job(client, tokens["alice"]).json()
+    drain()
+    assert client.get(f"/api/jobs/{job['id']}", headers=tokens["alice"]).json()["state"] == "done"
+    assert manager.load_log == ["preset", "preset"]  # loaded again for the new request

@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import logging
 import threading
+import time
 import uuid
 
 import soundfile as sf
@@ -28,7 +29,8 @@ class Cancelled(Exception):
 
 
 class Consumer:
-    def __init__(self, settings: Settings, store: Store, smq: SmqClient, manager: ModelManager):
+    def __init__(self, settings: Settings, store: Store, smq: SmqClient, manager: ModelManager, clock=time.monotonic):
+        self.clock = clock
         self.settings = settings
         self.store = store
         self.smq = smq
@@ -44,11 +46,13 @@ class Consumer:
         counts = {kind: self.smq.counts(self.settings.queue_name(kind))["available"] for kind in self.manager.kinds}
         kind = pick_kind(counts, self.manager.loaded_kind, self._streak, self.settings.max_streak)
         if kind is None:
+            self.manager.unload_if_idle(self.clock(), self.settings.idle_unload_seconds)
             return False
         queue = self.settings.queue_name(kind)
         messages = self.smq.receive(queue, 1, self.settings.visibility_seconds)
         if not messages:
             return False
+        self.manager.touch(self.clock())
         if self._handle(queue, messages[0]):
             self._streak = self._streak + 1 if kind == self._streak_kind else 1
             self._streak_kind = kind
@@ -87,6 +91,7 @@ class Consumer:
                 return False  # cancelled, already finished, or unknown
             ran = True
             self._run(job, queue, receipt)
+            self.manager.touch(self.clock())
         finally:
             self._delete(queue, receipt)
         return ran
