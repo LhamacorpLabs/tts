@@ -17,7 +17,6 @@ beforeEach(() => {
   localStorage.clear(); jobs = [];
   vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
     const url = String(input), method = init?.method ?? "GET";
-    if (url === "/auth/authenticate") return json({ token: "t", username: "alice", roles: ["USER"], expirationDate: "2999-01-01T00:00:00Z" });
     if (url === "/api/config") return json(config);
     if (url === "/api/voices") return json(voices);
     if (url === "/api/queue") return json({ queue: { available: 0, inFlight: 0, delayed: 0 }, gpu: true, loaded: null });
@@ -31,15 +30,13 @@ beforeEach(() => {
     return json({}, 404);
   });
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); window.history.replaceState(null, "", "/"); });
 
+// The shared login page sends the browser back here with the session in the URL fragment.
 async function signIn() {
-  const user = userEvent.setup();
+  window.history.replaceState(null, "", "/auth/callback#token=t&username=alice&expires=2999-01-01T00:00:00Z&roles=USER");
   render(<App />);
-  await user.type(screen.getByLabelText("Username"), "alice");
-  await user.type(screen.getByLabelText("Password"), "pw");
-  await user.click(screen.getByRole("button", { name: "Sign in" }));
-  return user;
+  return userEvent.setup();
 }
 
 test("sign in, type text and queue a job", async () => {

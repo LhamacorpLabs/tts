@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { AppConfig, Session, getConfig, setUnauthorizedHandler } from "./api";
-import { clearSession, loadSession, saveSession } from "./session";
+import { clearSession, consumeCallback, loadSession } from "./session";
 import Login from "./pages/Login";
 import Studio from "./pages/Studio";
 import Voices from "./pages/Voices";
@@ -8,7 +8,8 @@ import Voices from "./pages/Voices";
 type Page = "studio" | "voices";
 
 export default function App() {
-  const [session, setSession] = useState<Session | null>(() => loadSession());
+  const [callback] = useState(() => consumeCallback());
+  const [session, setSession] = useState<Session | null>(() => callback.session ?? loadSession());
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [page, setPage] = useState<Page>("studio");
   const [error, setError] = useState("");
@@ -21,7 +22,7 @@ export default function App() {
     getConfig().then(setConfig).catch((e) => setError(e.message));
   }, [session]);
 
-  if (!session) return <Login onSession={(s) => { saveSession(s); setSession(s); }} />;
+  if (!session) return <Login error={callback.failed ? "Sign-in did not complete. Try again." : undefined} />;
 
   return (
     <div className="app">

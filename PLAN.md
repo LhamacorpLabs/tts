@@ -6,9 +6,10 @@ Goal: a self-hosted, ElevenLabs-like text-to-speech service for several users, r
 
     Browser -> frontend (nginx, any server) -> backend (any server) -> SMQ queue -> consumer -> GPU worker (GPU server) -> Qwen3-TTS
                     |                              |
-                    +-- /auth --> auth-service     +-- validates the user's token with auth-service; stores audio
+                    |                              +-- validates the user's token with auth-service; stores audio
+                    +-- Sign in --> shared login page (auth-ui) --> back with the session in the URL fragment
 
-- **Users** sign in with the existing auth-service (`/api/register`, `/api/authenticate`). The `ADMIN` role unlocks admin views.
+- **Users** sign in on the shared login page ([auth-ui](https://github.com/dbohry/auth-ui)), which also handles registration, password reset and the admin MFA code, then returns to the frontend with a token. The backend validates that token with auth-service. The `ADMIN` role unlocks admin views.
 - **Users never talk to SMQ or the GPU.** The backend has its own service account that reads and writes the SMQ queues.
 - **The GPU worker is a separate, thin app** on the GPU server: models in, WAV out, no storage or users, protected by a shared token. The backend calls it once per text chunk and stores the audio, so the worker can be deployed and tested alone with curl. If it is off, jobs wait in the queue.
 - **Every generation is queued** in SMQ through one queue (`QUEUE_NAME`), one job at a time, in order. The worker swaps models on demand when consecutive jobs use different kinds, and frees the GPU after idle time.
@@ -36,7 +37,7 @@ Goal: a self-hosted, ElevenLabs-like text-to-speech service for several users, r
 - Emotion instructions are ignored until `instruct_arg` in `models.yaml` is set to the real argument name.
 - The fp32 0.6B cloning model has not been confirmed on the GTX 1070.
 - SMQ and IAM images are arm64-only.
-- Admin accounts need an emailed MFA code at login, which the frontend does not support yet.
+- The login page only redirects back to hosts on its allowlist (`localhost`, `*.lhamacorp.com`, ...), so the frontend must be opened on such a hostname, not a bare IP.
 - Generated audio is kept until the user deletes it. There is no automatic cleanup or storage quota.
 
 ## Testing approach

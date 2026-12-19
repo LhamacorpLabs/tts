@@ -4,17 +4,17 @@ server {
   index index.html;
   client_max_body_size 12m;
 
-  # The browser only talks to this server. It forwards to the two services.
+  # The browser only talks to this server. It forwards /api to the backend.
   location /api/ {
     proxy_pass ${BACKEND_URL};
     proxy_ssl_server_name on;
     proxy_read_timeout 120s;
   }
-  location /auth/ {
-    proxy_pass ${AUTH_URL}/;
-    # Needed when the auth-service is HTTPS behind a domain (Cloudflare, a reverse proxy): send the SNI name.
-    proxy_ssl_server_name on;
-    proxy_read_timeout 30s;
+  # Runtime settings for the page (where the shared login page lives).
+  location = /config.js {
+    default_type application/javascript;
+    add_header Cache-Control "no-store";
+    return 200 'window.APP_CONFIG = {"loginUrl": "${LOGIN_URL}"};';
   }
   location / {
     try_files $uri /index.html;

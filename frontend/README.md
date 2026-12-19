@@ -1,26 +1,25 @@
 # TTS frontend
 
-Web UI for the TTS backend: sign in, type text, pick a voice, generate, clone voices, browse history.
+Web UI for the TTS backend: sign in, type text, pick a voice, generate, clone voices, browse history, apply effects.
+
+Sign-in uses the shared login page ([auth-ui](https://github.com/dbohry/auth-ui), e.g. https://login.lhamacorp.com): the **Sign in** button sends the browser there, and it returns to `/auth/callback` with the session in the URL fragment. Registration, password reset and the emailed code for admin accounts all happen on that page.
 
 ## Run
 
 1. `cp .env.example .env` and set:
    - `BACKEND_URL`: where the backend runs (port 8000)
-   - `AUTH_URL`: your auth-service, ending in `/api`
+   - `LOGIN_URL`: the shared login page (default `https://login.lhamacorp.com`)
 2. `docker compose up -d --build`
-3. Open http://localhost:8080 and sign in with your auth-service account, or create one.
+3. Open the app and press **Sign in**.
 
-The frontend only talks to this container. It forwards `/api` to the backend and `/auth` to the auth-service,
-so neither needs CORS settings.
+**Use a hostname the login page allows.** It only sends users back to `localhost`, `*.lhamacorp.com` and the other hosts in its `src/lib/redirect.ts`. Opening the app by a bare LAN IP shows "This page needs to be opened from the app you're signing in to." Put the frontend behind a name such as `tts.lhamacorp.com`, or add your host to that list.
 
-Finished jobs have an **Effects…** panel: sliders for speed, pitch, EQ, reverb and more, plus saved presets. Rendering happens on the server's CPU.
+The frontend only talks to this container, which forwards `/api` to the backend.
 
 ## Develop
 
     npm install
-    npm run dev      # http://localhost:5173, expects backend on :8000 and auth-service on :8080
+    npm run dev      # http://localhost:5173, expects the backend on :8000
     npm test
 
-Override the dev targets with `DEV_BACKEND` and `DEV_AUTH`.
-
-Admin accounts need an emailed code at login; the UI does not support that yet, so use a normal account.
+Override the backend with `DEV_BACKEND`. `localhost` is allowed by the login page, so sign-in works in dev; the dev login page URL is in `public/config.js`.

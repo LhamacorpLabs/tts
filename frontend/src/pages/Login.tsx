@@ -1,34 +1,13 @@
-import { FormEvent, useState } from "react";
-import { Session, login, register } from "../api";
+import { redirectToLogin } from "../session";
 
-export default function Login({ onSession }: { onSession: (s: Session) => void }) {
-  const [mode, setMode] = useState<"login" | "register">("login");
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true); setError("");
-    try {
-      onSession(await (mode === "login" ? login : register)(username.trim(), password));
-    } catch (err) {
-      setError((err as Error).message);
-    } finally { setBusy(false); }
-  }
-
+// Sign-in itself happens on the shared login page; it sends the browser back here with the session attached.
+export default function Login({ error }: { error?: string }) {
   return (
-    <form className="card login" onSubmit={submit}>
+    <div className="card login">
       <h1>Voice Studio</h1>
-      <label>Username<input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required /></label>
-      <label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)}
-        autoComplete={mode === "login" ? "current-password" : "new-password"} required /></label>
+      <p className="muted">Sign in with your account to generate speech.</p>
       {error && <p className="error" role="alert">{error}</p>}
-      <button className="primary" disabled={busy}>{mode === "login" ? "Sign in" : "Create account"}</button>
-      <button type="button" className="link" onClick={() => { setMode(mode === "login" ? "register" : "login"); setError(""); }}>
-        {mode === "login" ? "New here? Create an account" : "Have an account? Sign in"}
-      </button>
-    </form>
+      <button className="primary" onClick={redirectToLogin}>Sign in</button>
+    </div>
   );
 }

@@ -1,5 +1,5 @@
-// Everything the UI says to the servers. Paths are relative: nginx (or the Vite dev proxy) routes
-// /auth to the auth-service and /api to the backend.
+// Everything the UI says to the backend. Paths are relative: nginx (or the Vite dev proxy) routes /api to it.
+// Signing in happens on the shared login page (see session.ts).
 
 export interface Session { token: string; username: string; roles: string[]; expires: string }
 export interface Job {
@@ -34,22 +34,6 @@ async function message(res: Response): Promise<string> {
   } catch { /* not JSON */ }
   return `${res.status} ${res.statusText}`.trim();
 }
-
-// --- auth-service -----------------------------------------------------------------------------------------
-
-async function authCall(path: "register" | "authenticate", username: string, password: string): Promise<Session> {
-  const res = await fetch(`/auth/${path}`, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username, password }),
-  });
-  if (res.status === 202) {
-    throw new ApiError(202, "Admin accounts need a second step (emailed code), which this app does not support yet.");
-  }
-  if (!res.ok) throw new ApiError(res.status, res.status === 401 ? "Wrong username or password." : await message(res));
-  const data = await res.json();
-  return { token: data.token, username: data.username ?? username, roles: data.roles ?? [], expires: data.expirationDate };
-}
-export const login = (u: string, p: string) => authCall("authenticate", u, p);
-export const register = (u: string, p: string) => authCall("register", u, p);
 
 // --- backend ----------------------------------------------------------------------------------------------
 
