@@ -34,6 +34,7 @@ class Consumer:
         self.smq = smq
         self.manager = manager
         self.instance_id = uuid.uuid4().hex
+        self._wake = threading.Event()
 
     # --- loop -----------------------------------------------------------------------------------------------
 
@@ -66,22 +67,32 @@ class Consumer:
             sent += 1
         return sent
 
+    def wake(self) -> None:
+        """Poll now instead of waiting out the idle delay. The API calls this right after it queues a job."""
+        self._wake.set()
+
     def run_forever(self, stop: threading.Event) -> None:
-        delay = self.settings.poll_interval
+        """Polls fast while there is work. Each empty poll makes the wait 1.5 times longer, up to
+        poll_max_interval; a message, or wake(), brings it back to poll_interval. Errors back off up to 60 s."""
+        fast, slow = self.settings.poll_interval, max(self.settings.poll_interval, self.settings.poll_max_interval)
+        idle = fast
         next_sweep = 0.0
         while not stop.is_set():
             try:
                 if time.monotonic() >= next_sweep:
                     next_sweep = time.monotonic() + max(30.0, self.settings.sweep_after_seconds / 4)
                     self.sweep()
-                handled = self.run_once()
-                delay = self.settings.poll_interval
+                if self.run_once():
+                    idle = fast
+                    continue                       # a backlog drains without waiting
+                wait, idle = idle, min(idle * 1.5, slow)
             except Exception:
                 log.exception("consumer loop error")
-                handled = False
-                delay = min(delay * 2, 60)
-            if not handled:
-                stop.wait(delay)
+                idle = min(max(idle, fast) * 2, 60.0)
+                wait = idle
+            if self._wake.wait(wait):
+                self._wake.clear()
+                idle = fast
 
     # --- one message ----------------------------------------------------------------------------------------
 

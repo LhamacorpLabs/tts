@@ -24,6 +24,10 @@ Tests use fakes of auth-service, SMQ and the models. They do not touch the real 
 
 A sweeper re-sends the queue message of any job still `queued` after `SWEEP_AFTER_SECONDS` (default 600, 0 to disable), so a crash between saving a job and queueing it no longer strands it. Duplicate messages are skipped.
 
+## Queue polling
+
+While there is work, the backend polls the queue every `POLL_INTERVAL_SECONDS` (default 2). Each empty poll makes the wait 1.5 times longer, up to `POLL_MAX_INTERVAL_SECONDS` (default 30), so an idle backend makes about two queue requests a minute. A message brings it back to the fast rate. A job made through the app wakes the consumer immediately, so it starts at once even after a long idle spell. Only jobs that arrive some other way (a message redelivered after a failure, or one re-sent by the sweeper) wait for the next poll, at most 30 seconds.
+
 ## Storing the data on an NFS share
 
 The backend keeps its SQLite database, cloned voices and generated audio under `DATA_DIR` (`/data` in the image), so mounting an NFS folder there works:

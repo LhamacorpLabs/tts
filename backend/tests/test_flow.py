@@ -211,3 +211,27 @@ def test_a_clone_job_goes_through_the_worker(client, tokens, drain):
     job = make_job(client, tokens["alice"], kind="clone", voice=voice["id"]).json()
     drain()
     assert client.get(f"/api/jobs/{job['id']}", headers=tokens["alice"]).json()["state"] == "done"
+
+
+def test_a_new_job_starts_at_once_even_when_the_idle_consumer_polls_slowly(settings, world, tokens):
+    import threading
+    import time
+    app = with_settings(settings, world, poll_interval=30.0, poll_max_interval=30.0)
+    stop = threading.Event()
+    thread = threading.Thread(target=app.state.consumer.run_forever, args=(stop,))
+    thread.start()
+    try:
+        time.sleep(0.3)                                    # the consumer is now waiting out a 30 s delay
+        client = TestClient(app)
+        job = make_job(client, tokens["alice"]).json()
+        state = "queued"
+        for _ in range(40):
+            state = client.get(f"/api/jobs/{job['id']}", headers=tokens["alice"]).json()["state"]
+            if state == "done":
+                break
+            time.sleep(0.1)
+        assert state == "done"
+    finally:
+        stop.set()
+        app.state.consumer.wake()
+        thread.join(timeout=5)

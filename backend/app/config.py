@@ -56,7 +56,8 @@ class Settings:
     retry_delay_seconds: int = 30   # how long a job waits after the worker failed under it
     cors_origins: tuple[str, ...] = ()
     run_consumer: bool = True
-    poll_interval: float = 2.0
+    poll_interval: float = 2.0         # seconds between polls while there is work
+    poll_max_interval: float = 30.0    # an idle consumer slows down to this
     visibility_seconds: int = 600
     max_attempts: int = 3
     sweep_after_seconds: float = 600.0  # a job still queued this long gets its message sent again; 0 disables
@@ -93,6 +94,7 @@ class Settings:
             cors_origins=tuple(o.strip() for o in env.get("CORS_ORIGINS", "").split(",") if o.strip()),
             run_consumer=_bool(env.get("RUN_CONSUMER", "true")),
             poll_interval=float(env.get("POLL_INTERVAL_SECONDS", "2")),
+            poll_max_interval=float(env.get("POLL_MAX_INTERVAL_SECONDS", "30")),
             visibility_seconds=int(env.get("VISIBILITY_SECONDS", "600")),
             max_attempts=int(env.get("MAX_ATTEMPTS", "3")),
             sweep_after_seconds=float(env.get("SWEEP_AFTER_SECONDS", "600")),

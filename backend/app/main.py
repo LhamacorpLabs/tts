@@ -87,6 +87,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
             thread.start()
         yield
         stop.set()
+        consumer.wake()
         if thread:
             thread.join(timeout=5)
 
@@ -224,6 +225,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
                                voice_label=label, text=text, language=body.language, instruct=body.instruct or None)
         try:
             smq.send(settings.queue, json.dumps({"jobId": job["id"]}))
+            consumer.wake()                      # start now, however long the idle poll delay has grown
         except SmqError as exc:
             log.error("could not queue job %s: %s", job["id"], exc)
             store.fail(job["id"], "Could not put the job in the queue")
