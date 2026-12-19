@@ -1,10 +1,9 @@
-"""SMQ client, token validation, scheduler and text splitting."""
+"""SMQ client and text splitting."""
 from __future__ import annotations
 
 import pytest
 
 from app.auth import AuthClient, Unauthorized
-from app.scheduler import pick_kind
 from app.smq import SmqClient, SmqError, SmqNotFound
 from app.text import split_text
 
@@ -45,20 +44,6 @@ def test_received_messages_are_hidden_until_the_visibility_timeout(world, smq):
 
 
 # --- token validation ---------------------------------------------------------------------------------------
-
-# --- scheduler ----------------------------------------------------------------------------------------------
-
-@pytest.mark.parametrize("counts, current, streak, expected", [
-    ({"preset": 0, "clone": 0}, None, 0, None),
-    ({"preset": 2, "clone": 5}, None, 0, "clone"),             # nothing loaded: biggest backlog
-    ({"preset": 2, "clone": 5}, "preset", 1, "preset"),        # stay on the loaded model
-    ({"preset": 2, "clone": 5}, "preset", 2, "clone"),         # streak used up: switch
-    ({"preset": 2, "clone": 0}, "preset", 9, "preset"),        # nothing else waiting: keep going
-    ({"preset": 0, "clone": 1}, "preset", 0, "clone"),         # loaded model is idle: switch
-])
-def test_pick_kind(counts, current, streak, expected):
-    assert pick_kind(counts, current, streak, max_streak=2) == expected
-
 
 # --- text splitting -----------------------------------------------------------------------------------------
 

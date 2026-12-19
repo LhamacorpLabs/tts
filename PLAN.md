@@ -11,7 +11,7 @@ Goal: a self-hosted, ElevenLabs-like text-to-speech service for several users, r
 - **Users** sign in with the existing auth-service (`/api/register`, `/api/authenticate`). The `ADMIN` role unlocks admin views.
 - **Users never talk to SMQ or the GPU.** The backend has its own service account that reads and writes the SMQ queues.
 - **The GPU worker is a separate, thin app** on the GPU server: models in, WAV out, no storage or users, protected by a shared token. The backend calls it once per text chunk and stores the audio, so the worker can be deployed and tested alone with curl. If it is off, jobs wait in the queue.
-- **Every generation is queued** in SMQ (`tts/preset`, `tts/clone`), one job at a time. The consumer stays on the loaded model for up to `MAX_STREAK` jobs, then switches to the biggest backlog, so models are swapped on demand; the worker frees the GPU after idle time.
+- **Every generation is queued** in SMQ through one queue (`QUEUE_NAME`), one job at a time, in order. The worker swaps models on demand when consecutive jobs use different kinds, and frees the GPU after idle time.
 - **Models** are set in `gpu-worker/models.yaml`. The cloning model is the 0.6B Base now; swapping to a bigger one is a config edit.
 - **Cloning needs consent:** the form requires a checkbox, and the consent text, user and time are stored. Cloned voices are private to their owner.
 

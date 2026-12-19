@@ -77,11 +77,10 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
-        for kind in manager.kinds:
-            try:
-                smq.ensure_queue(settings.queue_name(kind), settings.visibility_seconds)
-            except Exception as exc:  # keep starting; the consumer retries with backoff
-                log.warning("could not verify queue %s: %s", settings.queue_name(kind), exc)
+        try:
+            smq.ensure_queue(settings.queue, settings.visibility_seconds)
+        except Exception as exc:  # keep starting; the consumer retries with backoff
+            log.warning("could not verify queue %s: %s", settings.queue, exc)
         thread = None
         if run_consumer:
             thread = threading.Thread(target=consumer.run_forever, args=(stop,), name="consumer", daemon=True)
@@ -140,11 +139,11 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
     @app.get("/api/queue")
     def queue_status(_user: User = Depends(get_user)):
         try:
-            queues = {kind: smq.counts(settings.queue_name(kind)) for kind in manager.kinds}
+            counts = smq.counts(settings.queue)
         except SmqError as exc:
             raise HTTPException(503, f"Queue unavailable: {exc}")
         gpu = manager.available()
-        return {"queues": queues, "gpu": gpu, "loaded": manager.loaded_kind if gpu else None}
+        return {"queue": counts, "gpu": gpu, "loaded": manager.loaded_kind if gpu else None}
 
     # --- voices ---------------------------------------------------------------------------------------------
 
@@ -224,7 +223,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         job = store.create_job(owner_id=user.id, owner_name=user.username, kind=body.kind, voice=body.voice,
                                voice_label=label, text=text, language=body.language, instruct=body.instruct or None)
         try:
-            smq.send(settings.queue_name(body.kind), json.dumps({"jobId": job["id"]}))
+            smq.send(settings.queue, json.dumps({"jobId": job["id"]}))
         except SmqError as exc:
             log.error("could not queue job %s: %s", job["id"], exc)
             store.fail(job["id"], "Could not put the job in the queue")

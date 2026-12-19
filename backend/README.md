@@ -5,7 +5,7 @@ API, database and audio storage. Users sign in through your auth-service; every 
 ## Run
 
 1. In auth-service, register an account for the backend (not ADMIN, email verified).
-2. Give it an IAM policy on `smq:tts/*`: CreateQueue, GetQueueAttributes, SendMessage, ReceiveMessage, DeleteMessage, ChangeMessageVisibility.
+2. Give it an IAM policy on the queue resource, e.g. `smq:dev/tts-request` (the value of `QUEUE_NAME`): CreateQueue, GetQueueAttributes, SendMessage, ReceiveMessage, DeleteMessage, ChangeMessageVisibility.
 3. Start the GPU worker first (see its README) and note its URL and `WORKER_TOKEN`.
 4. `cp .env.example .env` and fill in `AUTH_API`, `SMQ_API`, `SMQ_USERNAME`, `SMQ_PASSWORD`, `WORKER_URL`, `WORKER_TOKEN`, `CORS_ORIGINS`.
 5. `docker compose up -d --build`.

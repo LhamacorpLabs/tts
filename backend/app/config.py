@@ -22,7 +22,7 @@ class Settings:
     smq_api: str
     smq_username: str
     smq_password: str
-    queue_prefix: str = "tts"
+    queue: str = "tts/requests"   # the one SMQ queue every job goes through
     data_dir: Path = Path("/data")
     worker_url: str = "http://localhost:9000"
     worker_token: str = ""
@@ -34,7 +34,6 @@ class Settings:
     poll_interval: float = 2.0
     visibility_seconds: int = 600
     max_attempts: int = 3
-    max_streak: int = 5
     sweep_after_seconds: float = 600.0  # a job still queued this long gets its message sent again; 0 disables
     max_text_chars: int = 5000
     chunk_chars: int = 300
@@ -44,9 +43,6 @@ class Settings:
     min_ref_seconds: float = 1.0
     max_ref_seconds: float = 30.0
     consent_text: str = CONSENT_TEXT
-
-    def queue_name(self, kind: str) -> str:
-        return f"{self.queue_prefix}/{kind}"
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -60,7 +56,7 @@ class Settings:
             smq_api=env["SMQ_API"].rstrip("/"),
             smq_username=env["SMQ_USERNAME"],
             smq_password=env["SMQ_PASSWORD"],
-            queue_prefix=env.get("QUEUE_PREFIX", "tts").strip("/"),
+            queue=env.get("QUEUE_NAME", "tts/requests").strip("/"),
             data_dir=Path(env.get("DATA_DIR", "/data")),
             worker_url=env["WORKER_URL"].rstrip("/"),
             worker_token=env["WORKER_TOKEN"],
@@ -72,7 +68,6 @@ class Settings:
             poll_interval=float(env.get("POLL_INTERVAL_SECONDS", "2")),
             visibility_seconds=int(env.get("VISIBILITY_SECONDS", "600")),
             max_attempts=int(env.get("MAX_ATTEMPTS", "3")),
-            max_streak=int(env.get("MAX_STREAK", "5")),
             sweep_after_seconds=float(env.get("SWEEP_AFTER_SECONDS", "600")),
             max_text_chars=int(env.get("MAX_TEXT_CHARS", "5000")),
             max_queued_per_user=int(env.get("MAX_QUEUED_PER_USER", "5")),

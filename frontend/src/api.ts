@@ -15,7 +15,7 @@ export interface AppConfig {
   max_text_chars: number; max_queued_per_user: number; reference_seconds: { min: number; max: number }
 }
 export interface QueueStatus {
-  queues: Record<string, { available: number; inFlight: number; delayed: number }>; loaded: string | null; gpu?: boolean
+  queue: { available: number; inFlight: number; delayed: number }; loaded: string | null; gpu?: boolean
 }
 
 export class ApiError extends Error {

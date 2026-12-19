@@ -20,7 +20,7 @@ beforeEach(() => {
     if (url === "/auth/authenticate") return json({ token: "t", username: "alice", roles: ["USER"], expirationDate: "2999-01-01T00:00:00Z" });
     if (url === "/api/config") return json(config);
     if (url === "/api/voices") return json(voices);
-    if (url === "/api/queue") return json({ queues: { preset: { available: 0, inFlight: 0, delayed: 0 }, clone: { available: 0, inFlight: 0, delayed: 0 } }, loaded: null });
+    if (url === "/api/queue") return json({ queue: { available: 0, inFlight: 0, delayed: 0 }, gpu: true, loaded: null });
     if (url.startsWith("/api/jobs") && method === "POST") {
       const body = JSON.parse(String(init!.body));
       const job = { id: "j1", ...body, voice_label: body.voice, instruct: null, state: "queued", error: null, duration_seconds: null,

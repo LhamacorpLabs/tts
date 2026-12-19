@@ -26,8 +26,7 @@ def make_app(settings: Settings, world: FakeWorld, gpu: FakeWorker | None = None
     auth = AuthClient(settings.auth_api, settings.token_cache_seconds, http=world.client, clock=lambda: world.now)
     gpu = gpu or FakeWorker()
     manager = RemoteManager.from_file(CATALOG, "http://worker.test", FakeWorker.TOKEN, http=gpu.client, health_ttl=0)
-    for kind in manager.kinds:
-        smq.ensure_queue(settings.queue_name(kind), settings.visibility_seconds)
+    smq.ensure_queue(settings.queue, settings.visibility_seconds)
     app = create_app(settings, smq=smq, auth=auth, manager=manager, start_consumer=False)
     app.state.gpu = gpu
     return app
@@ -52,7 +51,7 @@ def world() -> FakeWorld:
 @pytest.fixture
 def settings(tmp_path) -> Settings:
     return Settings(auth_api="http://auth.test/api", smq_api="http://smq.test", smq_username="tts-backend",
-                    smq_password="pw", data_dir=tmp_path, catalog_path=CATALOG, worker_token=FakeWorker.TOKEN, retry_delay_seconds=30, max_streak=2,
+                    smq_password="pw", data_dir=tmp_path, catalog_path=CATALOG, worker_token=FakeWorker.TOKEN, retry_delay_seconds=30,
                     visibility_seconds=60, max_attempts=3, max_queued_per_user=5, poll_interval=0.0)
 
 

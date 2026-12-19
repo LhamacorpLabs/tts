@@ -19,7 +19,7 @@ def add_voice(client, headers, name="My voice", consent="true", seconds=3.0):
 
 
 def queue_counts(client, headers):
-    return client.get("/api/queue", headers=headers).json()["queues"]
+    return client.get("/api/queue", headers=headers).json()["queue"]
 
 
 # --- login --------------------------------------------------------------------------------------------------
@@ -38,7 +38,7 @@ def test_requires_a_valid_token(client, tokens):
 def test_a_preset_job_goes_through_the_queue_and_comes_back_as_audio(client, tokens, drain):
     job = make_job(client, tokens["alice"])
     assert job.status_code == 201 and job.json()["state"] == "queued"
-    assert queue_counts(client, tokens["alice"])["preset"]["available"] == 1
+    assert queue_counts(client, tokens["alice"])["available"] == 1
 
     drain()
 
@@ -48,7 +48,7 @@ def test_a_preset_job_goes_through_the_queue_and_comes_back_as_audio(client, tok
     audio = client.get(done["audio_url"], headers=tokens["alice"])
     assert audio.status_code == 200 and audio.headers["content-type"] == "audio/wav"
     assert audio.content[:4] == b"RIFF"
-    assert queue_counts(client, tokens["alice"])["preset"] == {"available": 0, "inFlight": 0, "delayed": 0}
+    assert queue_counts(client, tokens["alice"]) == {"available": 0, "inFlight": 0, "delayed": 0}
 
 
 def test_cancelling_a_queued_job_skips_it_without_loading_a_model(client, app, tokens, drain):
@@ -58,7 +58,7 @@ def test_cancelling_a_queued_job_skips_it_without_loading_a_model(client, app, t
     drain()
     assert client.get(f"/api/jobs/{job['id']}", headers=tokens["alice"]).json()["state"] == "cancelled"
     assert app.state.gpu.load_log == []
-    assert queue_counts(client, tokens["alice"])["preset"] == {"available": 0, "inFlight": 0, "delayed": 0}
+    assert queue_counts(client, tokens["alice"]) == {"available": 0, "inFlight": 0, "delayed": 0}
     assert client.post(f"/api/jobs/{job['id']}/cancel", headers=tokens["alice"]).status_code == 409
 
 
@@ -66,7 +66,7 @@ def test_cancelling_a_queued_job_skips_it_without_loading_a_model(client, app, t
 
 def test_a_job_left_running_by_a_dead_consumer_is_picked_up_again(client, app, world, settings, tokens, drain):
     job = make_job(client, tokens["alice"]).json()
-    app.state.smq.receive(settings.queue_name("preset"), 1, 60)       # a consumer takes the message...
+    app.state.smq.receive(settings.queue, 1, 60)       # a consumer takes the message...
     app.state.store.claim(job["id"], "dead-instance")                  # ...marks the job running, then dies
     assert drain() == 0                                                # still hidden
     world.now += 61
@@ -154,7 +154,7 @@ def test_render_applies_effects_without_touching_the_original(client, tokens, dr
 
 def test_the_sweeper_resends_a_job_whose_message_was_lost(client, app, world, settings, tokens, drain):
     job = make_job(client, tokens["alice"]).json()
-    world.messages(settings.queue_name("preset")).clear()       # the API died before the message arrived
+    world.messages(settings.queue).clear()       # the API died before the message arrived
     drain()
     assert client.get(f"/api/jobs/{job['id']}", headers=tokens["alice"]).json()["state"] == "queued"
     consumer = app.state.consumer
@@ -176,7 +176,7 @@ def test_jobs_wait_in_the_queue_while_the_gpu_server_is_off(client, app, tokens,
     assert drain() == 0
     assert gpu.requests == []
     status = client.get("/api/queue", headers=tokens["alice"]).json()
-    assert status["gpu"] is False and status["queues"]["preset"]["available"] == 1
+    assert status["gpu"] is False and status["queue"]["available"] == 1
     assert client.get(f"/api/jobs/{job['id']}", headers=tokens["alice"]).json()["state"] == "queued"
     gpu.down = False                                                   # the GPU server comes back
     drain()

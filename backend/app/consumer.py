@@ -17,7 +17,6 @@ import soundfile as sf
 from .config import Settings
 from .db import Store
 from .remote import RemoteManager, SpeechRequest, WorkerError, WorkerUnavailable
-from .scheduler import pick_kind
 from .smq import SmqClient, SmqError
 from .text import split_text
 
@@ -35,8 +34,6 @@ class Consumer:
         self.smq = smq
         self.manager = manager
         self.instance_id = uuid.uuid4().hex
-        self._streak = 0
-        self._streak_kind: str | None = None
 
     # --- loop -----------------------------------------------------------------------------------------------
 
@@ -44,17 +41,11 @@ class Consumer:
         """Handle at most one message. Returns True if a message was received."""
         if not self.manager.available():
             return False  # the GPU server is off or unreachable: jobs simply wait in the queue
-        counts = {kind: self.smq.counts(self.settings.queue_name(kind))["available"] for kind in self.manager.kinds}
-        kind = pick_kind(counts, self.manager.loaded_kind, self._streak, self.settings.max_streak)
-        if kind is None:
-            return False
-        queue = self.settings.queue_name(kind)
+        queue = self.settings.queue
         messages = self.smq.receive(queue, 1, self.settings.visibility_seconds)
         if not messages:
             return False
-        if self._handle(queue, messages[0]):
-            self._streak = self._streak + 1 if kind == self._streak_kind else 1
-            self._streak_kind = kind
+        self._handle(queue, messages[0])
         return True
 
     def sweep(self) -> int:
@@ -66,7 +57,7 @@ class Consumer:
         sent = 0
         for job in self.store.stale_queued(self.settings.sweep_after_seconds):
             try:
-                self.smq.send(self.settings.queue_name(job["kind"]), json.dumps({"jobId": job["id"]}))
+                self.smq.send(self.settings.queue, json.dumps({"jobId": job["id"]}))
             except SmqError as exc:
                 log.warning("sweeper could not re-send job %s: %s", job["id"], exc)
                 break
