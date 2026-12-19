@@ -20,7 +20,9 @@ from pathlib import Path
 
 import soundfile as sf
 import yaml
+from fastapi.exceptions import RequestValidationError
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse, Response
 
 from .engines import ModelManager, SpeechRequest
@@ -74,6 +76,12 @@ def create_app(config: dict | None = None, *, token: str | None = None, idle_unl
 
     app = FastAPI(title="TTS GPU worker", lifespan=lifespan)
     app.state.manager = manager
+
+    @app.exception_handler(RequestValidationError)
+    async def log_bad_request(request, exc: RequestValidationError):
+        log.warning("rejected %s %s (%s): %s", request.method, request.url.path, request.headers.get("content-type"),
+                    "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors()))
+        return JSONResponse({"detail": jsonable_encoder(exc.errors())}, status_code=422)
 
     def require_token(authorization: str | None = Header(default=None)) -> None:
         supplied = (authorization or "").removeprefix("Bearer ").strip()
