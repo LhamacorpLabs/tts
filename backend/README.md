@@ -24,6 +24,10 @@ Tests use fakes of auth-service, SMQ and the models. They do not touch the real 
 
 A sweeper re-sends the queue message of any job still `queued` after `SWEEP_AFTER_SECONDS` (default 600, 0 to disable), so a crash between saving a job and queueing it no longer strands it. Duplicate messages are skipped.
 
+## Importing existing voices
+
+`tools/import-voices.sh` uploads a folder of `NAME.wav` + `NAME.txt` pairs (the text file holds the exact words spoken) through the API. Run it with `TOKEN=<login token> tools/import-voices.sh <folder> <backend-url> --i-have-permission`; the token is the `token` field of the `tts.session` entry in the browser's local storage. Voices with an existing name are skipped.
+
 ## Effects
 
 `POST /api/jobs/{id}/render` applies speed, pitch, bass, treble, reverb, room size, compressor, telephone and volume to the stored raw audio with [pedalboard](https://github.com/spotify/pedalboard) on the CPU and returns a WAV. Nothing is saved, so the original stays intact. Saved presets live under `/api/effect-presets` and are private to their owner.
