@@ -11,6 +11,18 @@ CONSENT_TEXT = (
 )
 
 
+def _secret(env: "os._Environ[str] | dict[str, str]", name: str) -> str:
+    """The value of NAME, or the contents of the file named by NAME_FILE (how Docker secrets are mounted, e.g.
+    /run/secrets/iam_key). Empty if neither is set."""
+    path = env.get(f"{name}_FILE", "").strip()
+    if path:
+        try:
+            return Path(path).read_text().strip()
+        except OSError as exc:
+            raise RuntimeError(f"{name}_FILE is set to {path}, which cannot be read: {exc.strerror}") from exc
+    return env.get(name, "")
+
+
 def _bool(value: str) -> bool:
     return value.strip().lower() in {"1", "true", "yes", "on"}
 
@@ -47,19 +59,20 @@ class Settings:
     @classmethod
     def from_env(cls) -> "Settings":
         env = os.environ
-        required = ["AUTH_API", "SMQ_API", "SMQ_USERNAME", "SMQ_PASSWORD", "WORKER_URL", "WORKER_TOKEN"]
-        missing = [name for name in required if not env.get(name)]
+        secrets = {name: _secret(env, name) for name in ("SMQ_USERNAME", "SMQ_PASSWORD", "WORKER_TOKEN")}
+        required = {"AUTH_API": env.get("AUTH_API"), "SMQ_API": env.get("SMQ_API"), "WORKER_URL": env.get("WORKER_URL"), **secrets}
+        missing = [name for name, value in required.items() if not value]
         if missing:
-            raise RuntimeError("Missing environment variables: " + ", ".join(missing))
+            raise RuntimeError("Missing environment variables (a secret can also be given as NAME_FILE): " + ", ".join(missing))
         return cls(
             auth_api=env["AUTH_API"].rstrip("/"),
             smq_api=env["SMQ_API"].rstrip("/"),
-            smq_username=env["SMQ_USERNAME"],
-            smq_password=env["SMQ_PASSWORD"],
+            smq_username=secrets["SMQ_USERNAME"],
+            smq_password=secrets["SMQ_PASSWORD"],
             queue=env.get("QUEUE_NAME", "tts/requests").strip("/"),
             data_dir=Path(env.get("DATA_DIR", "/data")),
             worker_url=env["WORKER_URL"].rstrip("/"),
-            worker_token=env["WORKER_TOKEN"],
+            worker_token=secrets["WORKER_TOKEN"],
             worker_timeout=float(env.get("WORKER_TIMEOUT_SECONDS", "900")),
             retry_delay_seconds=int(env.get("RETRY_DELAY_SECONDS", "30")),
             catalog_path=Path(env.get("CATALOG_PATH", "catalog.yaml")),

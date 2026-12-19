@@ -54,3 +54,16 @@ def test_chunks_respect_the_limit_and_keep_the_words_in_order():
     assert " ".join(chunks).split() == text.split()
 
 
+
+
+def test_secrets_can_come_from_files(tmp_path, monkeypatch):
+    from app.config import Settings
+    (tmp_path / "key").write_text("tts-backend\n")
+    (tmp_path / "secret").write_text("s3cret\n")
+    for name, value in {"AUTH_API": "http://a/api", "SMQ_API": "http://q", "WORKER_URL": "http://w", "WORKER_TOKEN": "t",
+                        "SMQ_USERNAME_FILE": str(tmp_path / "key"), "SMQ_PASSWORD_FILE": str(tmp_path / "secret")}.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.delenv("SMQ_USERNAME", raising=False)
+    monkeypatch.delenv("SMQ_PASSWORD", raising=False)
+    settings = Settings.from_env()
+    assert (settings.smq_username, settings.smq_password) == ("tts-backend", "s3cret")

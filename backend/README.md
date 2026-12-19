@@ -24,6 +24,20 @@ Tests use fakes of auth-service, SMQ and the models. They do not touch the real 
 
 A sweeper re-sends the queue message of any job still `queued` after `SWEEP_AFTER_SECONDS` (default 600, 0 to disable), so a crash between saving a job and queueing it no longer strands it. Duplicate messages are skipped.
 
+## Secrets from files (Docker secrets)
+
+`SMQ_USERNAME`, `SMQ_PASSWORD` and `WORKER_TOKEN` can each be given as a file instead, with `<NAME>_FILE` pointing at it. In a stack, mount the secrets and point at them:
+
+    services:
+      be:
+        image: lhamacorp/tts-be:latest
+        environment:
+          SMQ_USERNAME_FILE: /run/secrets/iam_key
+          SMQ_PASSWORD_FILE: /run/secrets/iam_secret
+        secrets: [iam_key, iam_secret]
+
+The file's contents (trailing newline removed) are used as the value. If both `NAME` and `NAME_FILE` are set, the file wins.
+
 ## Importing existing voices
 
 `tools/import-voices.sh` uploads a folder of `NAME.wav` + `NAME.txt` pairs (the text file holds the exact words spoken) through the API. Run it with `TOKEN=<login token> tools/import-voices.sh <folder> <backend-url> --i-have-permission`; the token is the `token` field of the `tts.session` entry in the browser's local storage. Voices with an existing name are skipped.
