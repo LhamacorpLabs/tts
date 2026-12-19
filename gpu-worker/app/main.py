@@ -77,6 +77,16 @@ def create_app(config: dict | None = None, *, token: str | None = None, idle_unl
     app = FastAPI(title="TTS GPU worker", lifespan=lifespan)
     app.state.manager = manager
 
+    @app.middleware("http")
+    async def show_rejected_bodies(request, call_next):
+        """When a request is refused with 422, log the start of its body: the quickest way to see what a client
+        really sent. (Never the token: that is a header.)"""
+        body = await request.body() if request.url.path == "/v1/synthesize" else b""
+        response = await call_next(request)
+        if response.status_code == 422:
+            log.warning("rejected body starts with: %r", body[:300])
+        return response
+
     @app.exception_handler(RequestValidationError)
     async def log_bad_request(request, exc: RequestValidationError):
         log.warning("rejected %s %s (%s): %s", request.method, request.url.path, request.headers.get("content-type"),
