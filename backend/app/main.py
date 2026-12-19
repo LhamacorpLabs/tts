@@ -1,0 +1,264 @@
+"""HTTP API. Users reach this through the frontend; SMQ is an internal detail they never see."""
+from __future__ import annotations
+
+import io
+import json
+import logging
+import shutil
+import threading
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+import soundfile as sf
+import yaml
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, Response, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
+
+from .auth import AuthClient, AuthUnavailable, Unauthorized, User
+from .config import Settings
+from .consumer import Consumer
+from .db import Store, new_id
+from .engines import ModelManager
+from .smq import SmqClient, SmqError
+
+log = logging.getLogger("api")
+
+JOB_FIELDS = ("id", "kind", "voice", "voice_label", "text", "language", "instruct", "state", "error",
+              "duration_seconds", "created_at", "started_at", "finished_at")
+
+
+class JobCreate(BaseModel):
+    kind: str          # "preset" or "clone"
+    voice: str         # preset speaker name, or the id of one of your cloned voices
+    text: str
+    language: str = "English"
+    instruct: str | None = None
+
+
+def job_view(job: dict) -> dict:
+    view = {field: job[field] for field in JOB_FIELDS}
+    view["owner"] = job["owner_name"]
+    view["progress"] = {"done": job["progress_done"], "total": job["progress_total"]}
+    if job["state"] == "done":
+        view["audio_url"] = f"/api/jobs/{job['id']}/audio"
+    return view
+
+
+def voice_view(voice: dict) -> dict:
+    return {"id": voice["id"], "name": voice["name"], "ref_text": voice["ref_text"],
+            "created_at": voice["created_at"], "audio_url": f"/api/voices/{voice['id']}/audio"}
+
+
+def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None, auth: AuthClient | None = None,
+               manager: ModelManager | None = None, start_consumer: bool | None = None) -> FastAPI:
+    if not logging.getLogger().handlers:
+        logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    settings = settings or Settings.from_env()
+    store = Store(settings.data_dir / "tts.db")
+    manager = manager or ModelManager(yaml.safe_load(Path(settings.models_config).read_text()))
+    smq = smq or SmqClient(settings.auth_api, settings.smq_api, settings.smq_username, settings.smq_password)
+    auth = auth or AuthClient(settings.auth_api, settings.token_cache_seconds)
+    consumer = Consumer(settings, store, smq, manager)
+    run_consumer = settings.run_consumer if start_consumer is None else start_consumer
+    stop = threading.Event()
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        for kind in manager.kinds:
+            try:
+                smq.ensure_queue(settings.queue_name(kind), settings.visibility_seconds)
+            except Exception as exc:  # keep starting; the consumer retries with backoff
+                log.warning("could not verify queue %s: %s", settings.queue_name(kind), exc)
+        thread = None
+        if run_consumer:
+            thread = threading.Thread(target=consumer.run_forever, args=(stop,), name="consumer", daemon=True)
+            thread.start()
+        yield
+        stop.set()
+        if thread:
+            thread.join(timeout=5)
+
+    app = FastAPI(title="TTS backend", lifespan=lifespan)
+    if settings.cors_origins:
+        app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_methods=["*"],
+                           allow_headers=["*"])
+    app.state.settings, app.state.store, app.state.manager = settings, store, manager
+    app.state.smq, app.state.consumer = smq, consumer
+
+    # --- helpers --------------------------------------------------------------------------------------------
+
+    def get_user(authorization: str | None = Header(default=None)) -> User:
+        try:
+            return auth.current(authorization)
+        except Unauthorized as exc:
+            raise HTTPException(401, str(exc), headers={"WWW-Authenticate": "Bearer"})
+        except AuthUnavailable as exc:
+            raise HTTPException(503, str(exc))
+
+    def job_for(user: User, job_id: str) -> dict:
+        job = store.get_job(job_id)
+        if job is None or (job["owner_id"] != user.id and not user.is_admin):
+            raise HTTPException(404, "Job not found")
+        return job
+
+    def voice_for(user: User, voice_id: str) -> dict:
+        voice = store.get_voice(voice_id)
+        if voice is None or (voice["owner_id"] != user.id and not user.is_admin):
+            raise HTTPException(404, "Voice not found")
+        return voice
+
+    # --- general --------------------------------------------------------------------------------------------
+
+    @app.get("/api/health")
+    def health():
+        return {"status": "ok", "loaded": manager.loaded_kind}
+
+    @app.get("/api/me")
+    def me(user: User = Depends(get_user)):
+        return {"id": user.id, "username": user.username, "roles": list(user.roles), "admin": user.is_admin}
+
+    @app.get("/api/config")
+    def config(_user: User = Depends(get_user)):
+        return {"kinds": manager.kinds, "presets": manager.presets, "languages": manager.languages,
+                "consent_text": settings.consent_text, "max_text_chars": settings.max_text_chars,
+                "max_queued_per_user": settings.max_queued_per_user,
+                "reference_seconds": {"min": settings.min_ref_seconds, "max": settings.max_ref_seconds}}
+
+    @app.get("/api/queue")
+    def queue_status(_user: User = Depends(get_user)):
+        try:
+            queues = {kind: smq.counts(settings.queue_name(kind)) for kind in manager.kinds}
+        except SmqError as exc:
+            raise HTTPException(503, f"Queue unavailable: {exc}")
+        return {"queues": queues, "loaded": manager.loaded_kind}
+
+    # --- voices ---------------------------------------------------------------------------------------------
+
+    @app.get("/api/voices")
+    def list_voices(user: User = Depends(get_user)):
+        return {"presets": [{"id": name, "name": name} for name in manager.presets],
+                "clones": [voice_view(v) for v in store.list_voices(user.id)]}
+
+    @app.post("/api/voices", status_code=201)
+    def create_voice(name: str = Form(...), transcript: str = Form(...), consent: bool = Form(False),
+                     file: UploadFile = File(...), user: User = Depends(get_user)):
+        if not consent:
+            raise HTTPException(400, "Confirm that you own this voice or have the speaker's permission.")
+        name, transcript = name.strip(), transcript.strip()
+        if not 1 <= len(name) <= 60:
+            raise HTTPException(422, "The voice name must be 1 to 60 characters.")
+        if not transcript:
+            raise HTTPException(422, "Type the exact words spoken in the clip.")
+        data = file.file.read(settings.max_ref_bytes + 1)
+        if len(data) > settings.max_ref_bytes:
+            raise HTTPException(413, "The audio file is too large.")
+        try:
+            audio, rate = sf.read(io.BytesIO(data), dtype="float32", always_2d=True)
+        except Exception:
+            raise HTTPException(422, "Could not read the audio. Send a WAV, FLAC or OGG file.")
+        audio = audio.mean(axis=1)  # the cloning model wants mono
+        seconds = len(audio) / rate
+        if not settings.min_ref_seconds <= seconds <= settings.max_ref_seconds:
+            raise HTTPException(422, f"The clip is {seconds:.1f}s long; use {settings.min_ref_seconds:g} to "
+                                     f"{settings.max_ref_seconds:g} seconds.")
+        voice_id = new_id()
+        path = settings.data_dir / "voices" / voice_id / "ref.wav"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        sf.write(path, audio, rate, subtype="PCM_16")
+        voice = store.add_voice(voice_id=voice_id, owner_id=user.id, owner_name=user.username, name=name,
+                                ref_text=transcript, ref_path=str(path),
+                                consent_text=f"{settings.consent_text} [accepted by {user.username}]")
+        return voice_view(voice)
+
+    @app.get("/api/voices/{voice_id}/audio")
+    def voice_audio(voice_id: str, user: User = Depends(get_user)):
+        voice = voice_for(user, voice_id)
+        if not Path(voice["ref_path"]).exists():
+            raise HTTPException(404, "Audio not found")
+        return FileResponse(voice["ref_path"], media_type="audio/wav")
+
+    @app.delete("/api/voices/{voice_id}", status_code=204)
+    def delete_voice(voice_id: str, user: User = Depends(get_user)):
+        voice = voice_for(user, voice_id)
+        shutil.rmtree(Path(voice["ref_path"]).parent, ignore_errors=True)
+        store.delete_voice(voice_id)
+        return Response(status_code=204)
+
+    # --- jobs -----------------------------------------------------------------------------------------------
+
+    @app.post("/api/jobs", status_code=201)
+    def create_job(body: JobCreate, user: User = Depends(get_user)):
+        if body.kind not in ("preset", "clone") or body.kind not in manager.kinds:
+            raise HTTPException(422, f"Unknown kind '{body.kind}'.")
+        text = body.text.strip()
+        if not text:
+            raise HTTPException(422, "The text is empty.")
+        if len(text) > settings.max_text_chars:
+            raise HTTPException(422, f"The text is longer than {settings.max_text_chars} characters.")
+        if body.language not in manager.languages:
+            raise HTTPException(422, f"Unsupported language '{body.language}'.")
+        if body.kind == "preset":
+            if body.voice not in manager.presets:
+                raise HTTPException(404, f"Unknown preset voice '{body.voice}'.")
+            label = body.voice
+        else:
+            if body.instruct:
+                raise HTTPException(422, "Style instructions only work with preset voices.")
+            label = voice_for_owner(user, body.voice)["name"]
+        if store.count_active(user.id) >= settings.max_queued_per_user:
+            raise HTTPException(429, f"You already have {settings.max_queued_per_user} jobs waiting.")
+        job = store.create_job(owner_id=user.id, owner_name=user.username, kind=body.kind, voice=body.voice,
+                               voice_label=label, text=text, language=body.language, instruct=body.instruct or None)
+        try:
+            smq.send(settings.queue_name(body.kind), json.dumps({"jobId": job["id"]}))
+        except SmqError as exc:
+            log.error("could not queue job %s: %s", job["id"], exc)
+            store.fail(job["id"], "Could not put the job in the queue")
+            raise HTTPException(503, "The queue is unavailable. Try again shortly.")
+        return job_view(job)
+
+    def voice_for_owner(user: User, voice_id: str) -> dict:
+        # Cloned voices are private: only the owner may speak with one, admins included.
+        voice = store.get_voice(voice_id)
+        if voice is None or voice["owner_id"] != user.id:
+            raise HTTPException(404, "Voice not found")
+        return voice
+
+    @app.get("/api/jobs")
+    def list_jobs(limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0), all: bool = False,
+                  user: User = Depends(get_user)):
+        if all and not user.is_admin:
+            raise HTTPException(403, "Only admins can list everyone's jobs.")
+        return [job_view(j) for j in store.list_jobs(None if all else user.id, limit, offset)]
+
+    @app.get("/api/jobs/{job_id}")
+    def get_job(job_id: str, user: User = Depends(get_user)):
+        return job_view(job_for(user, job_id))
+
+    @app.get("/api/jobs/{job_id}/audio")
+    def job_audio(job_id: str, user: User = Depends(get_user)):
+        job = job_for(user, job_id)
+        if job["state"] != "done" or not job["raw_path"] or not Path(job["raw_path"]).exists():
+            raise HTTPException(404, "No audio for this job")
+        return FileResponse(job["raw_path"], media_type="audio/wav")
+
+    @app.post("/api/jobs/{job_id}/cancel")
+    def cancel_job(job_id: str, user: User = Depends(get_user)):
+        job = job_for(user, job_id)
+        if job["state"] not in ("queued", "running"):
+            raise HTTPException(409, "The job has already finished.")
+        store.cancel(job_id)
+        return job_view(store.get_job(job_id))
+
+    @app.delete("/api/jobs/{job_id}", status_code=204)
+    def delete_job(job_id: str, user: User = Depends(get_user)):
+        job = job_for(user, job_id)
+        if job["state"] in ("queued", "running"):
+            raise HTTPException(409, "Cancel the job first.")
+        shutil.rmtree(settings.data_dir / "jobs" / job_id, ignore_errors=True)
+        store.delete_job(job_id)
+        return Response(status_code=204)
+
+    return app

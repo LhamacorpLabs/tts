@@ -1,0 +1,146 @@
+"""Reads job messages from SMQ and runs them on the GPU, one at a time.
+
+A message carries only {"jobId": ...}. Everything else lives in the database, which makes redelivery harmless
+(a finished or cancelled job is simply skipped) and makes cancelling possible even though SMQ cannot delete a
+queued message by id.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import threading
+import uuid
+
+import soundfile as sf
+
+from .config import Settings
+from .db import Store
+from .engines import ModelManager, SpeechRequest
+from .scheduler import pick_kind
+from .smq import SmqClient, SmqError
+from .text import split_text
+
+log = logging.getLogger("consumer")
+
+
+class Cancelled(Exception):
+    pass
+
+
+class Consumer:
+    def __init__(self, settings: Settings, store: Store, smq: SmqClient, manager: ModelManager):
+        self.settings = settings
+        self.store = store
+        self.smq = smq
+        self.manager = manager
+        self.instance_id = uuid.uuid4().hex
+        self._streak = 0
+        self._streak_kind: str | None = None
+
+    # --- loop -----------------------------------------------------------------------------------------------
+
+    def run_once(self) -> bool:
+        """Handle at most one message. Returns True if a message was received."""
+        counts = {kind: self.smq.counts(self.settings.queue_name(kind))["available"] for kind in self.manager.kinds}
+        kind = pick_kind(counts, self.manager.loaded_kind, self._streak, self.settings.max_streak)
+        if kind is None:
+            return False
+        queue = self.settings.queue_name(kind)
+        messages = self.smq.receive(queue, 1, self.settings.visibility_seconds)
+        if not messages:
+            return False
+        if self._handle(queue, messages[0]):
+            self._streak = self._streak + 1 if kind == self._streak_kind else 1
+            self._streak_kind = kind
+        return True
+
+    def run_forever(self, stop: threading.Event) -> None:
+        delay = self.settings.poll_interval
+        while not stop.is_set():
+            try:
+                handled = self.run_once()
+                delay = self.settings.poll_interval
+            except Exception:
+                log.exception("consumer loop error")
+                handled = False
+                delay = min(delay * 2, 60)
+            if not handled:
+                stop.wait(delay)
+
+    # --- one message ----------------------------------------------------------------------------------------
+
+    def _handle(self, queue: str, message: dict) -> bool:
+        """Returns True if a job actually ran."""
+        receipt = message["receiptHandle"]
+        ran = False
+        try:
+            try:
+                job_id = json.loads(message["body"])["jobId"]
+            except (ValueError, KeyError, TypeError):
+                log.warning("dropping malformed message %s", message.get("id"))
+                return False
+            if message.get("receiveCount", 1) > self.settings.max_attempts:
+                self.store.fail(job_id, f"Gave up after {self.settings.max_attempts} attempts")
+                return False
+            job = self.store.claim(job_id, self.instance_id)
+            if job is None:
+                return False  # cancelled, already finished, or unknown
+            ran = True
+            self._run(job, queue, receipt)
+        finally:
+            self._delete(queue, receipt)
+        return ran
+
+    def _run(self, job: dict, queue: str, receipt: str) -> None:
+        job_id = job["id"]
+        try:
+            request = self._request_for(job)
+            chunks = split_text(job["text"], self.settings.chunk_chars)
+            if not chunks:
+                raise ValueError("Nothing to say")
+            self.store.set_progress(job_id, 0, len(chunks))
+            engine = self.manager.engine_for(job["kind"])  # may take a while: it can swap models
+            self._extend(queue, receipt)
+
+            def progress(done: int, total: int) -> None:
+                self.store.set_progress(job_id, done, total)
+                current = self.store.get_job(job_id)
+                if current is None or current["state"] != "running":
+                    raise Cancelled()
+                self._extend(queue, receipt)
+
+            audio, rate = engine.synthesize(request, chunks, progress)
+            path = self.settings.data_dir / "jobs" / job_id / "raw.wav"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            sf.write(path, audio, rate, subtype="PCM_16")
+            self.store.finish(job_id, str(path), len(audio) / rate)
+        except Cancelled:
+            log.info("job %s cancelled while running", job_id)
+        except Exception as exc:
+            log.exception("job %s failed", job_id)
+            self.store.fail(job_id, f"{type(exc).__name__}: {exc}"[:500])
+
+    def _request_for(self, job: dict) -> SpeechRequest:
+        if job["kind"] == "preset":
+            return SpeechRequest(kind="preset", language=job["language"], speaker=job["voice"],
+                                 instruct=job["instruct"])
+        voice = self.store.get_voice(job["voice"])
+        if voice is None:
+            raise LookupError("The voice no longer exists")
+        return SpeechRequest(kind="clone", language=job["language"], ref_audio=voice["ref_path"],
+                             ref_text=voice["ref_text"])
+
+    # --- SMQ housekeeping -----------------------------------------------------------------------------------
+
+    def _extend(self, queue: str, receipt: str) -> None:
+        try:
+            self.smq.change_visibility(queue, receipt, self.settings.visibility_seconds)
+        except SmqError as exc:
+            log.warning("could not extend visibility: %s", exc)
+
+    def _delete(self, queue: str, receipt: str) -> None:
+        try:
+            self.smq.delete(queue, receipt)
+        except SmqError as exc:
+            # The message comes back after its visibility timeout; the job is final by then, so it is skipped.
+            log.warning("could not delete message: %s", exc)

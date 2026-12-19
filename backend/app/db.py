@@ -1,0 +1,156 @@
+"""SQLite store for voices and jobs. One short-lived connection per call, so request threads and the consumer
+thread never share a connection."""
+from __future__ import annotations
+
+import sqlite3
+import uuid
+from contextlib import closing
+from datetime import datetime, timezone
+from pathlib import Path
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS voices (
+  id TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL,
+  owner_name TEXT NOT NULL,
+  name TEXT NOT NULL,
+  ref_text TEXT NOT NULL,
+  ref_path TEXT NOT NULL,
+  consent_text TEXT NOT NULL,
+  consent_at TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS voices_owner ON voices(owner_id);
+
+CREATE TABLE IF NOT EXISTS jobs (
+  id TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL,
+  owner_name TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  voice TEXT NOT NULL,
+  voice_label TEXT,
+  text TEXT NOT NULL,
+  language TEXT NOT NULL,
+  instruct TEXT,
+  state TEXT NOT NULL,
+  error TEXT,
+  claimed_by TEXT,
+  progress_done INTEGER NOT NULL DEFAULT 0,
+  progress_total INTEGER NOT NULL DEFAULT 0,
+  raw_path TEXT,
+  duration_seconds REAL,
+  created_at TEXT NOT NULL,
+  started_at TEXT,
+  finished_at TEXT
+);
+CREATE INDEX IF NOT EXISTS jobs_owner ON jobs(owner_id, created_at);
+"""
+
+ACTIVE = ("queued", "running")
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def new_id() -> str:
+    return uuid.uuid4().hex
+
+
+class Store:
+    def __init__(self, path: Path):
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with closing(self._connect()) as conn, conn:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.executescript(SCHEMA)
+
+    def _connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.path, timeout=30)
+        conn.row_factory = sqlite3.Row
+        return conn
+
+    def _one(self, sql: str, args: tuple = ()) -> dict | None:
+        with closing(self._connect()) as conn:
+            row = conn.execute(sql, args).fetchone()
+        return dict(row) if row else None
+
+    def _all(self, sql: str, args: tuple = ()) -> list[dict]:
+        with closing(self._connect()) as conn:
+            return [dict(r) for r in conn.execute(sql, args).fetchall()]
+
+    def _exec(self, sql: str, args: tuple = ()) -> int:
+        with closing(self._connect()) as conn, conn:
+            return conn.execute(sql, args).rowcount
+
+    # --- voices ---------------------------------------------------------------------------------------------
+
+    def add_voice(self, *, voice_id: str, owner_id: str, owner_name: str, name: str, ref_text: str, ref_path: str,
+                  consent_text: str) -> dict:
+        now = now_iso()
+        self._exec(
+            "INSERT INTO voices(id, owner_id, owner_name, name, ref_text, ref_path, consent_text, consent_at, created_at)"
+            " VALUES (?,?,?,?,?,?,?,?,?)",
+            (voice_id, owner_id, owner_name, name, ref_text, ref_path, consent_text, now, now))
+        return self.get_voice(voice_id)  # type: ignore[return-value]
+
+    def get_voice(self, voice_id: str) -> dict | None:
+        return self._one("SELECT * FROM voices WHERE id=?", (voice_id,))
+
+    def list_voices(self, owner_id: str) -> list[dict]:
+        return self._all("SELECT * FROM voices WHERE owner_id=? ORDER BY created_at DESC", (owner_id,))
+
+    def delete_voice(self, voice_id: str) -> None:
+        self._exec("DELETE FROM voices WHERE id=?", (voice_id,))
+
+    # --- jobs -----------------------------------------------------------------------------------------------
+
+    def create_job(self, *, owner_id: str, owner_name: str, kind: str, voice: str, voice_label: str, text: str,
+                   language: str, instruct: str | None) -> dict:
+        job_id = new_id()
+        self._exec(
+            "INSERT INTO jobs(id, owner_id, owner_name, kind, voice, voice_label, text, language, instruct, state, created_at)"
+            " VALUES (?,?,?,?,?,?,?,?,?,'queued',?)",
+            (job_id, owner_id, owner_name, kind, voice, voice_label, text, language, instruct, now_iso()))
+        return self.get_job(job_id)  # type: ignore[return-value]
+
+    def get_job(self, job_id: str) -> dict | None:
+        return self._one("SELECT * FROM jobs WHERE id=?", (job_id,))
+
+    def list_jobs(self, owner_id: str | None, limit: int, offset: int) -> list[dict]:
+        if owner_id is None:
+            return self._all("SELECT * FROM jobs ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?", (limit, offset))
+        return self._all("SELECT * FROM jobs WHERE owner_id=? ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?",
+                         (owner_id, limit, offset))
+
+    def count_active(self, owner_id: str) -> int:
+        row = self._one("SELECT COUNT(*) AS n FROM jobs WHERE owner_id=? AND state IN ('queued','running')", (owner_id,))
+        return row["n"] if row else 0
+
+    def claim(self, job_id: str, instance_id: str) -> dict | None:
+        """Take a queued job, or one left 'running' by a consumer that died. Returns None if it is not claimable."""
+        changed = self._exec(
+            "UPDATE jobs SET state='running', claimed_by=?, started_at=?, error=NULL, progress_done=0"
+            " WHERE id=? AND (state='queued' OR (state='running' AND claimed_by IS NOT ?))",
+            (instance_id, now_iso(), job_id, instance_id))
+        return self.get_job(job_id) if changed else None
+
+    def set_progress(self, job_id: str, done: int, total: int) -> None:
+        self._exec("UPDATE jobs SET progress_done=?, progress_total=? WHERE id=?", (done, total, job_id))
+
+    def finish(self, job_id: str, raw_path: str, duration: float) -> bool:
+        # Only a running job can finish, so a cancel that arrived meanwhile wins.
+        return self._exec(
+            "UPDATE jobs SET state='done', raw_path=?, duration_seconds=?, finished_at=? WHERE id=? AND state='running'",
+            (raw_path, duration, now_iso(), job_id)) > 0
+
+    def fail(self, job_id: str, error: str) -> None:
+        self._exec("UPDATE jobs SET state='failed', error=?, finished_at=? WHERE id=? AND state IN ('queued','running')",
+                   (error, now_iso(), job_id))
+
+    def cancel(self, job_id: str) -> bool:
+        return self._exec("UPDATE jobs SET state='cancelled', finished_at=? WHERE id=? AND state IN ('queued','running')",
+                          (now_iso(), job_id)) > 0
+
+    def delete_job(self, job_id: str) -> None:
+        self._exec("DELETE FROM jobs WHERE id=?", (job_id,))

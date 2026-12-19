@@ -1,0 +1,158 @@
+"""Speech engines and the manager that keeps exactly one of them on the GPU.
+
+Which model backs each kind of job lives in models.yaml, so swapping the 0.6B cloning model for a bigger one is a
+config change. The Qwen classes import torch lazily; the fake engine needs nothing, which is what the tests use.
+"""
+from __future__ import annotations
+
+import gc
+import logging
+from dataclasses import dataclass
+from typing import Callable
+
+import numpy as np
+
+log = logging.getLogger("engines")
+
+Progress = Callable[[int, int], None]
+
+
+@dataclass(frozen=True)
+class SpeechRequest:
+    kind: str
+    language: str
+    speaker: str | None = None      # preset voices
+    ref_audio: str | None = None    # cloned voices: path to the reference clip
+    ref_text: str | None = None
+    instruct: str | None = None
+
+
+class Engine:
+    sample_rate = 24000
+    gap_seconds = 0.25
+
+    def __init__(self, cfg: dict):
+        self.cfg = cfg
+
+    def load(self) -> None: ...
+
+    def unload(self) -> None: ...
+
+    def _generate_chunk(self, request: SpeechRequest, chunk: str) -> tuple[np.ndarray, int]:
+        raise NotImplementedError
+
+    def synthesize(self, request: SpeechRequest, chunks: list[str], progress: Progress) -> tuple[np.ndarray, int]:
+        parts: list[np.ndarray] = []
+        rate = self.sample_rate
+        for index, chunk in enumerate(chunks):
+            audio, rate = self._generate_chunk(request, chunk)
+            if parts:
+                parts.append(np.zeros(int(rate * self.gap_seconds), dtype=np.float32))
+            parts.append(audio)
+            progress(index + 1, len(chunks))
+        return np.concatenate(parts) if parts else np.zeros(0, dtype=np.float32), rate
+
+
+class FakeEngine(Engine):
+    """A tone per chunk, 40 ms per character. For development and tests."""
+
+    def _generate_chunk(self, request, chunk):
+        if "boom" in chunk:
+            raise RuntimeError("fake engine failure")
+        samples = int(self.sample_rate * 0.04 * len(chunk))
+        t = np.arange(samples) / self.sample_rate
+        return (0.2 * np.sin(2 * np.pi * 220 * t)).astype(np.float32), self.sample_rate
+
+
+def _to_numpy(wave) -> np.ndarray:
+    if hasattr(wave, "detach"):
+        wave = wave.detach().cpu().numpy()
+    return np.asarray(wave, dtype=np.float32).reshape(-1)
+
+
+class _QwenBase(Engine):
+    model = None
+
+    def load(self) -> None:
+        import torch
+        from qwen_tts import Qwen3TTSModel
+
+        self.model = Qwen3TTSModel.from_pretrained(
+            self.cfg["model"],
+            device_map=self.cfg.get("device", "cuda:0"),
+            dtype=getattr(torch, self.cfg.get("dtype", "float16")),
+            attn_implementation=self.cfg.get("attn", "sdpa"),
+        )
+
+    def unload(self) -> None:
+        self.model = None
+        gc.collect()
+        try:
+            import torch
+            torch.cuda.empty_cache()
+        except Exception:  # torch missing or no CUDA: nothing to free
+            pass
+
+
+class QwenPresetEngine(_QwenBase):
+    def _generate_chunk(self, request, chunk):
+        kwargs = {"text": chunk, "language": request.language, "speaker": request.speaker}
+        arg = self.cfg.get("instruct_arg")
+        if request.instruct:
+            if arg:
+                kwargs[arg] = request.instruct
+            else:
+                log.warning("instruct given but 'instruct_arg' is not set in models.yaml; ignoring it")
+        wavs, rate = self.model.generate_custom_voice(**kwargs)
+        return _to_numpy(wavs[0]), rate
+
+
+class QwenCloneEngine(_QwenBase):
+    def __init__(self, cfg):
+        super().__init__(cfg)
+        self._prompts: dict[str, object] = {}
+
+    def unload(self) -> None:
+        self._prompts.clear()
+        super().unload()
+
+    def _prompt(self, request: SpeechRequest):
+        key = f"{request.ref_audio}\n{request.ref_text}"
+        if key not in self._prompts:
+            self._prompts[key] = self.model.create_voice_clone_prompt(ref_audio=request.ref_audio,
+                                                                      ref_text=request.ref_text)
+        return self._prompts[key]
+
+    def _generate_chunk(self, request, chunk):
+        wavs, rate = self.model.generate_voice_clone(text=chunk, language=request.language,
+                                                     voice_clone_prompt=self._prompt(request))
+        return _to_numpy(wavs[0]), rate
+
+
+ENGINE_CLASSES = {"fake": FakeEngine, "qwen_preset": QwenPresetEngine, "qwen_clone": QwenCloneEngine}
+
+
+class ModelManager:
+    def __init__(self, config: dict):
+        self.config = config
+        self.presets: list[str] = list(config.get("presets", []))
+        self.languages: list[str] = list(config.get("languages", ["English"]))
+        self._engines = {kind: ENGINE_CLASSES[spec["engine"]](spec) for kind, spec in config["engines"].items()}
+        self.loaded_kind: str | None = None
+        self.load_log: list[str] = []   # every load, in order; handy for tests and for spotting thrashing
+
+    @property
+    def kinds(self) -> list[str]:
+        return list(self._engines)
+
+    def engine_for(self, kind: str) -> Engine:
+        if self.loaded_kind != kind:
+            if self.loaded_kind is not None:
+                log.info("unloading %s", self.loaded_kind)
+                self._engines[self.loaded_kind].unload()
+                self.loaded_kind = None
+            log.info("loading %s", kind)
+            self._engines[kind].load()
+            self.loaded_kind = kind
+            self.load_log.append(kind)
+        return self._engines[kind]

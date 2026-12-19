@@ -1,0 +1,9 @@
+# Development config without a GPU: both kinds use the tone-generating fake engine.
+presets: [aiden, vivian]
+languages: [English, German]
+
+engines:
+  preset:
+    engine: fake
+  clone:
+    engine: fake
