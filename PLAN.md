@@ -38,3 +38,7 @@ Goal: a self-hosted, ElevenLabs-like text-to-speech service for several users, r
 - SMQ and IAM images are arm64-only.
 - Admin accounts need an emailed MFA code at login, which the frontend does not support yet.
 - Generated audio is kept until the user deletes it. There is no automatic cleanup or storage quota.
+
+## Testing approach
+
+Keep tests few and aimed at what must not break: the job path, privacy and consent, the GPU-offline behaviour, auth. Test through the HTTP API, not internals, so refactors don't force test rewrites. Don't test third-party protocol details against our own fakes, UI wiring or cosmetic behaviour. When a test breaks because the app changed on purpose, delete or rewrite it rather than patching around it.

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "./App";
 
@@ -52,11 +52,6 @@ test("sign in, type text and queue a job", async () => {
   expect(await screen.findByText("Waiting")).toBeInTheDocument();
 });
 
-test("cloned voices appear in the voice picker", async () => {
-  await signIn();
-  expect(await screen.findByRole("option", { name: "Me" })).toBeInTheDocument();
-});
-
 test("creating a voice needs the consent box ticked", async () => {
   const user = await signIn();
   await user.click(await screen.findByRole("button", { name: "Voices" }));
@@ -69,41 +64,3 @@ test("creating a voice needs the consent box ticked", async () => {
   expect(create).toBeEnabled();
 });
 
-test("the generate button is blocked at the per-user queue limit", async () => {
-  jobs = [1, 2].map((n) => ({ id: `j${n}`, kind: "preset", voice: "aiden", voice_label: "aiden", text: "x", language: "English", instruct: null,
-    state: "queued", error: null, duration_seconds: null, created_at: "", owner: "alice", progress: { done: 0, total: 0 } }));
-  const user = await signIn();
-  await user.type(await screen.findByLabelText("Text"), "More");
-  expect(await screen.findByText(/jobs waiting/)).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Generate" })).toBeDisabled();
-});
-
-test("effects panel renders the processed audio and saves a preset", async () => {
-  jobs = [{ id: "j9", kind: "preset", voice: "aiden", voice_label: "aiden", text: "x", language: "English", instruct: null,
-    state: "done", error: null, duration_seconds: 2, created_at: "", owner: "alice", progress: { done: 1, total: 1 }, audio_url: "/api/jobs/j9/audio" }];
-  URL.createObjectURL = vi.fn(() => "blob:fx");
-  const saved: unknown[] = [];
-  const base = (globalThis.fetch as unknown as { getMockImplementation(): typeof fetch }).getMockImplementation();
-  vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
-    const url = String(input);
-    if (url === "/api/jobs/j9/audio") return Promise.resolve(new Response("RIFF"));
-    if (url === "/api/jobs/j9/render") { saved.push(["render", JSON.parse(String(init!.body))]); return Promise.resolve(new Response("RIFF")); }
-    if (url === "/api/effect-presets" && init?.method === "POST") {
-      const body = JSON.parse(String(init.body)); saved.push(["preset", body]);
-      return json({ id: "p1", name: body.name, settings: body.settings, created_at: "" }, 201);
-    }
-    if (url === "/api/effect-presets") return json([]);
-    return base!(input, init);
-  });
-  const user = await signIn();
-  await user.click(await screen.findByRole("button", { name: "Effects…" }));
-  const pitch = screen.getByLabelText(/^Pitch/) as HTMLInputElement;
-  fireEvent.change(pitch, { target: { value: "3" } });
-  await user.click(screen.getByLabelText("Telephone"));
-  await user.click(screen.getByRole("button", { name: "Apply & preview" }));
-  expect(await screen.findByLabelText("Processed audio")).toBeInTheDocument();
-  expect(saved[0]).toEqual(["render", expect.objectContaining({ pitch: 3, telephone: true, speed: 1 })]);
-  await user.type(screen.getByLabelText("Preset name"), "Radio");
-  await user.click(screen.getByRole("button", { name: "Save preset" }));
-  expect(await screen.findByRole("option", { name: "Radio" })).toBeInTheDocument();
-});
