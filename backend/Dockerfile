@@ -1,6 +1,6 @@
 FROM python:3.12-slim
 
-RUN apt-get update && apt-get install -y --no-install-recommends libsndfile1 \
+RUN apt-get update && apt-get install -y --no-install-recommends libsndfile1 libatomic1 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /srv
