@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import gc
 import logging
+import time
 from dataclasses import dataclass
 from typing import Callable
 
@@ -57,6 +58,8 @@ class FakeEngine(Engine):
     """A tone per chunk, 40 ms per character. For development and tests."""
 
     def _generate_chunk(self, request, chunk):
+        if "hang" in chunk:
+            time.sleep(3600)                       # a stuck synthesis, for testing the time limit
         if "boom" in chunk:
             raise RuntimeError("fake engine failure")
         samples = int(self.sample_rate * 0.04 * len(chunk))

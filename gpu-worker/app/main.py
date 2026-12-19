@@ -34,7 +34,8 @@ MAX_CACHED_REFS = 50
 
 
 def create_app(config: dict | None = None, *, token: str | None = None, idle_unload_seconds: float | None = None,
-               max_chunk_chars: int | None = None, clock=time.monotonic, start_unloader: bool = True) -> FastAPI:
+               max_chunk_chars: int | None = None, clock=time.monotonic, start_unloader: bool = True,
+               synthesis_timeout_seconds: float | None = None, exit_fn=None, restart_delay: float = 1.0) -> FastAPI:
     import os
 
     if not logging.getLogger().handlers:
@@ -46,6 +47,12 @@ def create_app(config: dict | None = None, *, token: str | None = None, idle_unl
         config = yaml.safe_load(Path(os.environ.get("MODELS_CONFIG", "models.yaml")).read_text())
     idle = idle_unload_seconds if idle_unload_seconds is not None else float(os.environ.get("IDLE_UNLOAD_SECONDS", "300"))
     max_chars = max_chunk_chars or int(os.environ.get("MAX_CHUNK_CHARS", "1000"))
+
+    # A synthesis that runs longer than this is treated as stuck. 0 turns the limit off. Loading a model is not counted.
+    synth_limit = (synthesis_timeout_seconds if synthesis_timeout_seconds is not None
+                   else float(os.environ.get("SYNTHESIS_TIMEOUT_SECONDS", "300")))
+    exit_fn = exit_fn or os._exit
+    stuck = threading.Event()                    # set once a synthesis was abandoned: the process is about to restart
 
     manager = ModelManager(config)
     gpu = threading.Lock()                       # one synthesis at a time; others wait their turn
@@ -111,6 +118,8 @@ def create_app(config: dict | None = None, *, token: str | None = None, idle_unl
 
     @app.get("/health")
     def health():
+        if stuck.is_set():
+            return JSONResponse({"status": "restarting", "loaded": None}, status_code=503)
         return {"status": "ok", "loaded": manager.loaded_kind}
 
     @app.get("/v1/info", dependencies=[Depends(require_token)])
@@ -147,10 +156,36 @@ def create_app(config: dict | None = None, *, token: str | None = None, idle_unl
                 raise HTTPException(422, "Could not read the reference audio.")
             request = SpeechRequest(kind=kind, language=language, ref_audio=ref_path(data), ref_text=ref_text.strip())
 
+        if stuck.is_set():
+            raise HTTPException(503, "The worker is restarting after a stuck synthesis. Try again shortly.")
         with gpu:
+            if stuck.is_set():
+                raise HTTPException(503, "The worker is restarting after a stuck synthesis. Try again shortly.")
             try:
                 engine = manager.engine_for(kind)       # may load or swap a model: this can take a while
-                audio, rate = engine.synthesize(request, [text], lambda done, total: None)
+                outcome: dict = {}
+
+                def generate() -> None:
+                    try:
+                        outcome["audio"] = engine.synthesize(request, [text], lambda done, total: None)
+                    except BaseException as exc:         # handed back to this request below
+                        outcome["error"] = exc
+
+                # Run in its own thread so this request can stop waiting. A thread stuck in a GPU call cannot be
+                # killed, so the only reliable recovery is to answer, then restart the whole process; Docker's
+                # restart policy brings it back with a clean GPU. The backend sees a 504 and retries the job.
+                runner = threading.Thread(target=generate, name="synthesis", daemon=True)
+                runner.start()
+                runner.join(synth_limit or None)
+                if runner.is_alive():
+                    stuck.set()
+                    log.error("synthesis still running after %.0f s: abandoning it and restarting the worker", synth_limit)
+                    threading.Timer(restart_delay, exit_fn, args=(1,)).start()
+                    return JSONResponse({"detail": f"The synthesis took longer than {synth_limit:g} s and was abandoned. "
+                                                   "The worker is restarting; the job will be retried."}, status_code=504)
+                if "error" in outcome:
+                    raise outcome["error"]
+                audio, rate = outcome["audio"]
             except Exception as exc:
                 log.exception("synthesis failed")
                 return JSONResponse({"detail": f"{type(exc).__name__}: {exc}"[:500]}, status_code=500)

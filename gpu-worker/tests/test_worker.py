@@ -80,3 +80,16 @@ def test_the_model_is_freed_after_idle_time_and_reloaded_on_demand(client, app, 
     assert manager.load_log == ["preset", "preset"]
 
 
+
+
+def test_a_stuck_synthesis_is_abandoned_with_a_504_and_the_worker_restarts():
+    exits = []
+    app = create_app(CONFIG, token="secret", idle_unload_seconds=0, synthesis_timeout_seconds=0.3,
+                     exit_fn=exits.append, restart_delay=0.05)
+    client = TestClient(app)
+    res = preset(client, "this will hang")
+    assert res.status_code == 504 and "abandoned" in res.json()["detail"]
+    time.sleep(0.3)
+    assert exits == [1]                                            # the process asked to restart
+    assert client.get("/health").status_code == 503                # so callers stop sending work meanwhile
+    assert preset(client, "anything").status_code == 503
