@@ -156,6 +156,11 @@ class Store:
             (instance_id, now_iso(), job_id, instance_id))
         return self.get_job(job_id) if changed else None
 
+    def requeue(self, job_id: str) -> None:
+        """Put a running job back to 'queued' (its message is redelivered later)."""
+        self._exec("UPDATE jobs SET state='queued', claimed_by=NULL, progress_done=0, queued_at=? WHERE id=? AND state='running'",
+                   (now_iso(), job_id))
+
     def set_progress(self, job_id: str, done: int, total: int) -> None:
         self._exec("UPDATE jobs SET progress_done=?, progress_total=? WHERE id=?", (done, total, job_id))
 

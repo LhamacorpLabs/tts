@@ -4,14 +4,15 @@ Goal: a self-hosted, ElevenLabs-like text-to-speech service for several users, r
 
 ## Architecture
 
-    Browser -> frontend (nginx, any server) -> backend (GPU server) -> SMQ queue -> worker -> Qwen3-TTS
+    Browser -> frontend (nginx, any server) -> backend (any server) -> SMQ queue -> consumer -> GPU worker (GPU server) -> Qwen3-TTS
                     |                              |
-                    +-- /auth --> auth-service     +-- validates the user's token with auth-service
+                    +-- /auth --> auth-service     +-- validates the user's token with auth-service; stores audio
 
 - **Users** sign in with the existing auth-service (`/api/register`, `/api/authenticate`). The `ADMIN` role unlocks admin views.
 - **Users never talk to SMQ or the GPU.** The backend has its own service account that reads and writes the SMQ queues.
-- **Every generation is queued** in SMQ (`tts/preset`, `tts/clone`), one job at a time. The worker stays on the loaded model for up to `MAX_STREAK` jobs, then switches to the biggest backlog, so models can be swapped on demand.
-- **Models** are set in `backend/models.yaml`. The cloning model is the 0.6B Base now; swapping to a bigger one is a config edit.
+- **The GPU worker is a separate, thin app** on the GPU server: models in, WAV out, no storage or users, protected by a shared token. The backend calls it once per text chunk and stores the audio, so the worker can be deployed and tested alone with curl. If it is off, jobs wait in the queue.
+- **Every generation is queued** in SMQ (`tts/preset`, `tts/clone`), one job at a time. The consumer stays on the loaded model for up to `MAX_STREAK` jobs, then switches to the biggest backlog, so models are swapped on demand; the worker frees the GPU after idle time.
+- **Models** are set in `gpu-worker/models.yaml`. The cloning model is the 0.6B Base now; swapping to a bigger one is a config edit.
 - **Cloning needs consent:** the form requires a checkbox, and the consent text, user and time are stored. Cloned voices are private to their owner.
 
 ## Phases
@@ -25,7 +26,7 @@ Goal: a self-hosted, ElevenLabs-like text-to-speech service for several users, r
 
 ## Next steps
 
-1. Deploy the backend on the GPU server and run one preset job and one clone job end to end.
+1. Deploy the GPU worker and try it with curl. Then deploy the backend and run one preset job and one clone job end to end.
 2. Deploy the frontend and try it in a real browser.
 3. Fix what breaks. The likely spots are the SMQ and auth API details, the fp32 0.6B clone model on the 1070, and the `instruct_arg` name for emotions.
 4. Start Phase 4.

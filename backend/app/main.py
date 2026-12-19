@@ -10,7 +10,6 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import soundfile as sf
-import yaml
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
@@ -21,7 +20,7 @@ from .config import Settings
 from .consumer import Consumer
 from .db import Store, new_id
 from .effects import Effects, render_wav
-from .engines import ModelManager
+from .remote import RemoteManager
 from .smq import SmqClient, SmqError
 
 log = logging.getLogger("api")
@@ -63,12 +62,13 @@ def voice_view(voice: dict) -> dict:
 
 
 def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None, auth: AuthClient | None = None,
-               manager: ModelManager | None = None, start_consumer: bool | None = None) -> FastAPI:
+               manager: RemoteManager | None = None, start_consumer: bool | None = None) -> FastAPI:
     if not logging.getLogger().handlers:
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     settings = settings or Settings.from_env()
     store = Store(settings.data_dir / "tts.db")
-    manager = manager or ModelManager(yaml.safe_load(Path(settings.models_config).read_text()))
+    manager = manager or RemoteManager.from_file(settings.catalog_path, settings.worker_url, settings.worker_token,
+                                                 timeout=settings.worker_timeout)
     smq = smq or SmqClient(settings.auth_api, settings.smq_api, settings.smq_username, settings.smq_password)
     auth = auth or AuthClient(settings.auth_api, settings.token_cache_seconds)
     consumer = Consumer(settings, store, smq, manager)
@@ -124,7 +124,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
 
     @app.get("/api/health")
     def health():
-        return {"status": "ok", "loaded": manager.loaded_kind}
+        return {"status": "ok", "gpu": manager.available(), "loaded": manager.loaded_kind}
 
     @app.get("/api/me")
     def me(user: User = Depends(get_user)):
@@ -143,7 +143,8 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
             queues = {kind: smq.counts(settings.queue_name(kind)) for kind in manager.kinds}
         except SmqError as exc:
             raise HTTPException(503, f"Queue unavailable: {exc}")
-        return {"queues": queues, "loaded": manager.loaded_kind}
+        gpu = manager.available()
+        return {"queues": queues, "gpu": gpu, "loaded": manager.loaded_kind if gpu else None}
 
     # --- voices ---------------------------------------------------------------------------------------------
 

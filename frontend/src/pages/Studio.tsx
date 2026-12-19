@@ -81,7 +81,7 @@ export default function Studio({ config, isAdmin }: { config: AppConfig; isAdmin
           {queue && (
             <span className="muted" title="Jobs waiting in the queue">
               Queue: {Object.entries(queue.queues).map(([k, v]) => `${k} ${v.available + v.inFlight}`).join(" · ")}
-              {queue.loaded ? ` · model loaded: ${queue.loaded}` : ""}
+              {queue.gpu === false ? " · GPU offline: jobs will wait" : queue.loaded ? ` · model loaded: ${queue.loaded}` : ""}
             </span>
           )}
         </div>

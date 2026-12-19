@@ -16,7 +16,7 @@ import soundfile as sf
 
 from .config import Settings
 from .db import Store
-from .engines import ModelManager, SpeechRequest
+from .remote import RemoteManager, SpeechRequest, WorkerError, WorkerUnavailable
 from .scheduler import pick_kind
 from .smq import SmqClient, SmqError
 from .text import split_text
@@ -29,8 +29,7 @@ class Cancelled(Exception):
 
 
 class Consumer:
-    def __init__(self, settings: Settings, store: Store, smq: SmqClient, manager: ModelManager, clock=time.monotonic):
-        self.clock = clock
+    def __init__(self, settings: Settings, store: Store, smq: SmqClient, manager: RemoteManager):
         self.settings = settings
         self.store = store
         self.smq = smq
@@ -43,16 +42,16 @@ class Consumer:
 
     def run_once(self) -> bool:
         """Handle at most one message. Returns True if a message was received."""
+        if not self.manager.available():
+            return False  # the GPU server is off or unreachable: jobs simply wait in the queue
         counts = {kind: self.smq.counts(self.settings.queue_name(kind))["available"] for kind in self.manager.kinds}
         kind = pick_kind(counts, self.manager.loaded_kind, self._streak, self.settings.max_streak)
         if kind is None:
-            self.manager.unload_if_idle(self.clock(), self.settings.idle_unload_seconds)
             return False
         queue = self.settings.queue_name(kind)
         messages = self.smq.receive(queue, 1, self.settings.visibility_seconds)
         if not messages:
             return False
-        self.manager.touch(self.clock())
         if self._handle(queue, messages[0]):
             self._streak = self._streak + 1 if kind == self._streak_kind else 1
             self._streak_kind = kind
@@ -81,8 +80,8 @@ class Consumer:
         next_sweep = 0.0
         while not stop.is_set():
             try:
-                if self.clock() >= next_sweep:
-                    next_sweep = self.clock() + max(30.0, self.settings.sweep_after_seconds / 4)
+                if time.monotonic() >= next_sweep:
+                    next_sweep = time.monotonic() + max(30.0, self.settings.sweep_after_seconds / 4)
                     self.sweep()
                 handled = self.run_once()
                 delay = self.settings.poll_interval
@@ -98,7 +97,7 @@ class Consumer:
     def _handle(self, queue: str, message: dict) -> bool:
         """Returns True if a job actually ran."""
         receipt = message["receiptHandle"]
-        ran = False
+        ran = retry = False
         try:
             try:
                 job_id = json.loads(message["body"])["jobId"]
@@ -112,13 +111,16 @@ class Consumer:
             if job is None:
                 return False  # cancelled, already finished, or unknown
             ran = True
-            self._run(job, queue, receipt)
-            self.manager.touch(self.clock())
+            retry = self._run(job, queue, receipt)
         finally:
-            self._delete(queue, receipt)
+            if retry:
+                self._retry_later(queue, receipt)
+            else:
+                self._delete(queue, receipt)
         return ran
 
-    def _run(self, job: dict, queue: str, receipt: str) -> None:
+    def _run(self, job: dict, queue: str, receipt: str) -> bool:
+        """Runs the job. Returns True if the worker failed under it and the message should come back later."""
         job_id = job["id"]
         try:
             request = self._request_for(job)
@@ -143,9 +145,17 @@ class Consumer:
             self.store.finish(job_id, str(path), len(audio) / rate)
         except Cancelled:
             log.info("job %s cancelled while running", job_id)
+        except WorkerUnavailable as exc:
+            log.warning("job %s: %s; it will be retried", job_id, exc)
+            self.store.requeue(job_id)
+            return True
+        except WorkerError as exc:
+            log.error("job %s failed in the worker: %s", job_id, exc)
+            self.store.fail(job_id, str(exc)[:500])
         except Exception as exc:
             log.exception("job %s failed", job_id)
             self.store.fail(job_id, f"{type(exc).__name__}: {exc}"[:500])
+        return False
 
     def _request_for(self, job: dict) -> SpeechRequest:
         if job["kind"] == "preset":
@@ -164,6 +174,12 @@ class Consumer:
             self.smq.change_visibility(queue, receipt, self.settings.visibility_seconds)
         except SmqError as exc:
             log.warning("could not extend visibility: %s", exc)
+
+    def _retry_later(self, queue: str, receipt: str) -> None:
+        try:
+            self.smq.change_visibility(queue, receipt, self.settings.retry_delay_seconds)
+        except SmqError as exc:
+            log.warning("could not delay the retry: %s", exc)
 
     def _delete(self, queue: str, receipt: str) -> None:
         try:

@@ -7,28 +7,30 @@ from pathlib import Path
 import numpy as np
 import pytest
 import soundfile as sf
-import yaml
 from fastapi.testclient import TestClient
 
 from app.auth import AuthClient
 from app.config import Settings
-from app.engines import ModelManager
 from app.main import create_app
+from app.remote import RemoteManager
 from app.smq import SmqClient
 
-from .fakes import FakeWorld
+from .fakes import FakeWorker, FakeWorld
 
-FAKE_MODELS = Path(__file__).resolve().parent.parent / "models.fake.yaml"
+CATALOG = Path(__file__).resolve().parent.parent / "catalog.yaml"
 
 
-def make_app(settings: Settings, world: FakeWorld):
+def make_app(settings: Settings, world: FakeWorld, gpu: FakeWorker | None = None):
     smq = SmqClient(settings.auth_api, settings.smq_api, settings.smq_username, settings.smq_password,
                     http=world.client, clock=lambda: world.now)
     auth = AuthClient(settings.auth_api, settings.token_cache_seconds, http=world.client, clock=lambda: world.now)
-    manager = ModelManager(yaml.safe_load(FAKE_MODELS.read_text()))
+    gpu = gpu or FakeWorker()
+    manager = RemoteManager.from_file(CATALOG, "http://worker.test", FakeWorker.TOKEN, http=gpu.client, health_ttl=0)
     for kind in manager.kinds:
         smq.ensure_queue(settings.queue_name(kind), settings.visibility_seconds)
-    return create_app(settings, smq=smq, auth=auth, manager=manager, start_consumer=False)
+    app = create_app(settings, smq=smq, auth=auth, manager=manager, start_consumer=False)
+    app.state.gpu = gpu
+    return app
 
 
 def wav_bytes(seconds: float = 3.0, rate: int = 16000) -> bytes:
@@ -50,7 +52,7 @@ def world() -> FakeWorld:
 @pytest.fixture
 def settings(tmp_path) -> Settings:
     return Settings(auth_api="http://auth.test/api", smq_api="http://smq.test", smq_username="tts-backend",
-                    smq_password="pw", data_dir=tmp_path, models_config=FAKE_MODELS, max_streak=2,
+                    smq_password="pw", data_dir=tmp_path, catalog_path=CATALOG, worker_token=FakeWorker.TOKEN, retry_delay_seconds=30, max_streak=2,
                     visibility_seconds=60, max_attempts=3, max_queued_per_user=5, poll_interval=0.0)
 
 

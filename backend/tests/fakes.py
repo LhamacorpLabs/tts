@@ -5,11 +5,17 @@ receipt handles that go stale). They cannot prove it matches the real services b
 """
 from __future__ import annotations
 
+import io
 import json
 import re
+from email.parser import BytesParser
+from email.policy import default as email_policy
+from urllib.parse import parse_qsl
 from datetime import datetime, timezone
 
 import httpx
+import numpy as np
+import soundfile as sf
 
 AUTH_HOST, SMQ_HOST = "auth.test", "smq.test"
 _MESSAGES = re.compile(r"^/(.+?)/messages(?:/(receive)|/([^/]+)(/visibility)?)?$")
@@ -151,3 +157,61 @@ class FakeWorld:
                             "sentAt": _iso(message["sent"]), "receiveCount": message["count"],
                             "receiptHandle": message["handle"], "visibleAt": _iso(message["visible_at"])})
         return httpx.Response(200, json=out)
+
+
+class FakeWorker:
+    """Stands in for the GPU worker's HTTP API (see gpu-worker/README.md): a tone per chunk, 40 ms per character.
+    The worker's own tests cover the real app; this checks that the backend speaks its protocol."""
+
+    TOKEN = "worker-secret"
+
+    def __init__(self):
+        self.down = False            # connection refused
+        self.fail_with: int | None = None   # answer the next request with this status, once
+        self.loaded: str | None = None
+        self.load_log: list[str] = []
+        self.requests: list[dict] = []
+        self.client = httpx.Client(base_url="http://worker.test", transport=httpx.MockTransport(self.handle))
+
+    def handle(self, request: httpx.Request) -> httpx.Response:
+        if self.down:
+            raise httpx.ConnectError("connection refused", request=request)
+        if request.url.path == "/health":
+            return httpx.Response(200, json={"status": "ok", "loaded": self.loaded})
+        if request.url.path != "/v1/synthesize" or request.method != "POST":
+            return httpx.Response(404)
+        if request.headers.get("authorization") != f"Bearer {self.TOKEN}":
+            return httpx.Response(401, json={"detail": "Bad or missing worker token"})
+        if self.fail_with:
+            status, self.fail_with = self.fail_with, None
+            return httpx.Response(status, json={"detail": "worker trouble"})
+        fields, files = self._form(request)
+        self.requests.append({**fields, **{k: len(v) for k, v in files.items()}})
+        text = fields["text"]
+        if "boom" in text:
+            return httpx.Response(500, json={"detail": "RuntimeError: fake engine failure"})
+        if fields["kind"] == "clone" and "ref_audio" not in files:
+            return httpx.Response(422, json={"detail": "Cloning needs ref_audio and ref_text."})
+        if self.loaded != fields["kind"]:
+            self.loaded = fields["kind"]
+            self.load_log.append(self.loaded)
+        t = np.arange(int(24000 * 0.04 * len(text))) / 24000
+        buffer = io.BytesIO()
+        sf.write(buffer, (0.2 * np.sin(2 * np.pi * 220 * t)).astype(np.float32), 24000, format="WAV", subtype="PCM_16")
+        return httpx.Response(200, content=buffer.getvalue(), headers={"content-type": "audio/wav",
+                                                                       "x-loaded-kind": self.loaded})
+
+    @staticmethod
+    def _form(request: httpx.Request) -> tuple[dict[str, str], dict[str, bytes]]:
+        if request.headers["content-type"].startswith("application/x-www-form-urlencoded"):
+            return {k: v for k, v in parse_qsl(request.read().decode())}, {}
+        raw = b"Content-Type: " + request.headers["content-type"].encode() + b"\r\n\r\n" + request.read()
+        message = BytesParser(policy=email_policy).parsebytes(raw)
+        fields, files = {}, {}
+        for part in message.iter_parts():
+            name = part.get_param("name", header="content-disposition")
+            if part.get_filename():
+                files[name] = part.get_payload(decode=True)
+            else:
+                fields[name] = part.get_content().strip("\r\n")
+        return fields, files

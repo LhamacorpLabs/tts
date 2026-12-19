@@ -1,14 +1,15 @@
 # TTS backend
 
-API and GPU worker. Users sign in through your auth-service; every job goes through an SMQ queue and runs one at a time on the GPU.
+API, database and audio storage. Users sign in through your auth-service; every job goes through an SMQ queue, and this service feeds it one chunk at a time to the [GPU worker](../gpu-worker/README.md) on the GPU server, then stores the audio. It needs no GPU, so it can run on any server that can reach the worker.
 
 ## Run
 
 1. In auth-service, register an account for the backend (not ADMIN, email verified).
 2. Give it an IAM policy on `smq:tts/*`: CreateQueue, GetQueueAttributes, SendMessage, ReceiveMessage, DeleteMessage, ChangeMessageVisibility.
-3. `cp .env.example .env` and fill in `AUTH_API`, `SMQ_API`, `SMQ_USERNAME`, `SMQ_PASSWORD`, `CORS_ORIGINS`.
-4. `docker compose up -d --build` (needs Docker with the NVIDIA Container Toolkit).
-5. Check `curl localhost:8000/api/health`.
+3. Start the GPU worker first (see its README) and note its URL and `WORKER_TOKEN`.
+4. `cp .env.example .env` and fill in `AUTH_API`, `SMQ_API`, `SMQ_USERNAME`, `SMQ_PASSWORD`, `WORKER_URL`, `WORKER_TOKEN`, `CORS_ORIGINS`.
+5. `docker compose up -d --build`.
+6. Check `curl localhost:8000/api/health`: `"gpu": true` means the worker answered.
 
 The model is freed from GPU memory after 5 idle minutes (`IDLE_UNLOAD_SECONDS`, 0 to keep it loaded) and loaded again by the next job, which then takes a little longer.
 
@@ -33,6 +34,6 @@ A sweeper re-sends the queue message of any job still `queued` after `SWEEP_AFTE
 
 ## Known gaps
 
-- Emotion instructions are ignored until `instruct_arg` in `models.yaml` is set.
+- Emotion instructions are ignored until `instruct_arg` in the worker's `models.yaml` is set.
 - The fp32 0.6B cloning model is untested on the GTX 1070.
 - SMQ and IAM images are arm64-only.

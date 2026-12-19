@@ -24,7 +24,11 @@ class Settings:
     smq_password: str
     queue_prefix: str = "tts"
     data_dir: Path = Path("/data")
-    models_config: Path = Path("models.yaml")
+    worker_url: str = "http://localhost:9000"
+    worker_token: str = ""
+    worker_timeout: float = 900.0
+    catalog_path: Path = Path("catalog.yaml")
+    retry_delay_seconds: int = 30   # how long a job waits after the worker failed under it
     cors_origins: tuple[str, ...] = ()
     run_consumer: bool = True
     poll_interval: float = 2.0
@@ -32,7 +36,6 @@ class Settings:
     max_attempts: int = 3
     max_streak: int = 5
     sweep_after_seconds: float = 600.0  # a job still queued this long gets its message sent again; 0 disables
-    idle_unload_seconds: float = 300.0  # 0 keeps the model loaded forever
     max_text_chars: int = 5000
     chunk_chars: int = 300
     max_queued_per_user: int = 5
@@ -48,7 +51,7 @@ class Settings:
     @classmethod
     def from_env(cls) -> "Settings":
         env = os.environ
-        required = ["AUTH_API", "SMQ_API", "SMQ_USERNAME", "SMQ_PASSWORD"]
+        required = ["AUTH_API", "SMQ_API", "SMQ_USERNAME", "SMQ_PASSWORD", "WORKER_URL", "WORKER_TOKEN"]
         missing = [name for name in required if not env.get(name)]
         if missing:
             raise RuntimeError("Missing environment variables: " + ", ".join(missing))
@@ -59,7 +62,11 @@ class Settings:
             smq_password=env["SMQ_PASSWORD"],
             queue_prefix=env.get("QUEUE_PREFIX", "tts").strip("/"),
             data_dir=Path(env.get("DATA_DIR", "/data")),
-            models_config=Path(env.get("MODELS_CONFIG", "models.yaml")),
+            worker_url=env["WORKER_URL"].rstrip("/"),
+            worker_token=env["WORKER_TOKEN"],
+            worker_timeout=float(env.get("WORKER_TIMEOUT_SECONDS", "900")),
+            retry_delay_seconds=int(env.get("RETRY_DELAY_SECONDS", "30")),
+            catalog_path=Path(env.get("CATALOG_PATH", "catalog.yaml")),
             cors_origins=tuple(o.strip() for o in env.get("CORS_ORIGINS", "").split(",") if o.strip()),
             run_consumer=_bool(env.get("RUN_CONSUMER", "true")),
             poll_interval=float(env.get("POLL_INTERVAL_SECONDS", "2")),
@@ -67,7 +74,6 @@ class Settings:
             max_attempts=int(env.get("MAX_ATTEMPTS", "3")),
             max_streak=int(env.get("MAX_STREAK", "5")),
             sweep_after_seconds=float(env.get("SWEEP_AFTER_SECONDS", "600")),
-            idle_unload_seconds=float(env.get("IDLE_UNLOAD_SECONDS", "300")),
             max_text_chars=int(env.get("MAX_TEXT_CHARS", "5000")),
             max_queued_per_user=int(env.get("MAX_QUEUED_PER_USER", "5")),
         )

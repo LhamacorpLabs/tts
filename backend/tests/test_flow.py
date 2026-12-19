@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from .conftest import wav_bytes, with_settings
+import httpx
 from fastapi.testclient import TestClient
 
 
@@ -64,7 +65,7 @@ def test_cancelling_a_queued_job_skips_it_without_loading_a_model(client, app, t
     assert cancelled.json()["state"] == "cancelled"
     drain()
     assert client.get(f"/api/jobs/{job['id']}", headers=tokens["alice"]).json()["state"] == "cancelled"
-    assert app.state.manager.load_log == []
+    assert app.state.gpu.load_log == []
     assert queue_counts(client, tokens["alice"])["preset"] == {"available": 0, "inFlight": 0, "delayed": 0}
     assert client.post(f"/api/jobs/{job['id']}/cancel", headers=tokens["alice"]).status_code == 409
 
@@ -89,7 +90,7 @@ def test_jobs_are_batched_by_model_to_limit_swaps(client, app, tokens, drain):
     jobs = client.get("/api/jobs", headers=tokens["alice"]).json()
     assert len(jobs) == 5 and all(j["state"] == "done" for j in jobs)
     # max_streak is 2 in these tests: preset, preset, then clone, clone, then the leftover preset.
-    assert app.state.manager.load_log == ["preset", "clone", "preset"]
+    assert app.state.gpu.load_log == ["preset", "clone", "preset"]
 
 
 # --- redelivery ---------------------------------------------------------------------------------------------
@@ -252,27 +253,6 @@ def test_effect_presets_are_saved_per_user_and_overwritten_by_name(client, token
                        json={"name": " ", "settings": {}}).status_code == 422
 
 
-# --- idle unload --------------------------------------------------------------------------------------------
-
-def test_the_model_is_freed_after_idle_time_and_reloaded_on_demand(client, app, tokens, drain):
-    clock = [1000.0]
-    app.state.consumer.clock = lambda: clock[0]
-    manager = app.state.manager
-    make_job(client, tokens["alice"])
-    drain()
-    assert manager.loaded_kind == "preset"
-    clock[0] += 299
-    drain()
-    assert manager.loaded_kind == "preset"          # inside the warm time
-    clock[0] += 2
-    drain()
-    assert manager.loaded_kind is None              # past 300 s: GPU freed
-    job = make_job(client, tokens["alice"]).json()
-    drain()
-    assert client.get(f"/api/jobs/{job['id']}", headers=tokens["alice"]).json()["state"] == "done"
-    assert manager.load_log == ["preset", "preset"]  # loaded again for the new request
-
-
 # --- sweeper ------------------------------------------------------------------------------------------------
 
 def test_the_sweeper_resends_a_job_whose_message_was_lost(client, app, world, settings, tokens, drain):
@@ -299,5 +279,88 @@ def test_a_duplicate_message_from_the_sweeper_is_skipped(client, app, settings, 
     assert consumer.sweep() == 1                                 # still in the queue, so now there are two
     drain()
     assert client.get(f"/api/jobs/{job['id']}", headers=tokens["alice"]).json()["state"] == "done"
-    assert app.state.manager.load_log == ["preset"]
+    assert app.state.gpu.load_log == ["preset"]
     assert queue_counts(client, tokens["alice"])["preset"] == {"available": 0, "inFlight": 0, "delayed": 0}
+
+
+# --- the GPU worker is a separate server --------------------------------------------------------------------
+
+def test_jobs_wait_in_the_queue_while_the_gpu_server_is_off(client, app, tokens, drain):
+    gpu = app.state.gpu
+    gpu.down = True
+    job = make_job(client, tokens["alice"]).json()                     # accepted: the queue absorbs it
+    assert drain() == 0
+    assert gpu.requests == []
+    status = client.get("/api/queue", headers=tokens["alice"]).json()
+    assert status["gpu"] is False and status["queues"]["preset"]["available"] == 1
+    assert client.get(f"/api/jobs/{job['id']}", headers=tokens["alice"]).json()["state"] == "queued"
+    gpu.down = False                                                   # the GPU server comes back
+    drain()
+    assert client.get(f"/api/jobs/{job['id']}", headers=tokens["alice"]).json()["state"] == "done"
+    assert client.get("/api/queue", headers=tokens["alice"]).json()["gpu"] is True
+
+
+def test_a_worker_that_fails_mid_job_gets_the_job_retried(client, app, world, settings, tokens, drain):
+    gpu = app.state.gpu
+    job = make_job(client, tokens["alice"]).json()
+    gpu.fail_with = 503                                                # overloaded for one request
+    drain()
+    again = client.get(f"/api/jobs/{job['id']}", headers=tokens["alice"]).json()
+    assert again["state"] == "queued" and again["progress"]["done"] == 0   # not failed, waiting for its retry
+    assert drain() == 0                                                # the message is hidden for a while
+    world.now += settings.retry_delay_seconds + 1
+    drain()
+    assert client.get(f"/api/jobs/{job['id']}", headers=tokens["alice"]).json()["state"] == "done"
+
+
+def test_a_connection_lost_mid_job_is_also_retried(client, app, world, settings, tokens, drain):
+    gpu = app.state.gpu
+    original = gpu.handle
+
+    def drop_once(request):
+        if request.url.path == "/v1/synthesize":
+            gpu.handle = original
+            raise httpx.ReadTimeout("worker died", request=request)
+        return original(request)
+
+    gpu.handle = drop_once
+    gpu.client = httpx.Client(base_url="http://worker.test", transport=httpx.MockTransport(lambda r: gpu.handle(r)))
+    app.state.manager.http = gpu.client
+    job = make_job(client, tokens["alice"]).json()
+    drain()
+    assert client.get(f"/api/jobs/{job['id']}", headers=tokens["alice"]).json()["state"] == "queued"
+    world.now += settings.retry_delay_seconds + 1
+    drain()
+    assert client.get(f"/api/jobs/{job['id']}", headers=tokens["alice"]).json()["state"] == "done"
+
+
+def test_a_job_the_worker_refuses_fails_with_its_message(client, app, tokens, drain):
+    job = make_job(client, tokens["alice"], text="this will go boom").json()
+    drain()
+    failed = client.get(f"/api/jobs/{job['id']}", headers=tokens["alice"]).json()
+    assert failed["state"] == "failed" and "fake engine failure" in failed["error"]
+
+
+def test_a_clone_job_sends_the_reference_clip_with_every_chunk(client, app, tokens, drain):
+    voice = add_voice(client, tokens["alice"]).json()
+    long_text = " ".join(["This is a fairly long sentence that needs a few chunks."] * 12)
+    job = make_job(client, tokens["alice"], kind="clone", voice=voice["id"], text=long_text).json()
+    drain()
+    assert client.get(f"/api/jobs/{job['id']}", headers=tokens["alice"]).json()["state"] == "done"
+    sent = app.state.gpu.requests
+    assert len(sent) >= 2 and all(r["kind"] == "clone" and r["ref_audio"] > 1000 and r["ref_text"] == "hello there"
+                                  for r in sent)
+
+
+def test_a_wrong_worker_token_fails_the_job_with_a_clear_message(settings, world, tokens):
+    import dataclasses
+    from .conftest import make_app
+    bad = dataclasses.replace(settings, worker_token="wrong")
+    app = make_app(bad, world)
+    app.state.manager.headers = {"Authorization": "Bearer wrong"}
+    client = TestClient(app)
+    job = make_job(client, tokens["alice"]).json()
+    while app.state.consumer.run_once():
+        pass
+    failed = client.get(f"/api/jobs/{job['id']}", headers=tokens["alice"]).json()
+    assert failed["state"] == "failed" and "WORKER_TOKEN" in failed["error"]

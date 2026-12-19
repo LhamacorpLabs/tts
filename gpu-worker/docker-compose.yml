@@ -1,0 +1,16 @@
+services:
+  tts-gpu-worker:
+    build: .
+    env_file: .env
+    ports:
+      - "9000:9000"
+    volumes:
+      - ${HOME}/.cache/huggingface:/root/.cache/huggingface
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
