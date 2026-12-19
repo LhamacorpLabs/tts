@@ -56,14 +56,17 @@ def test_chunks_respect_the_limit_and_keep_the_words_in_order():
 
 
 
-def test_secrets_can_come_from_files(tmp_path, monkeypatch):
+def test_secrets_come_from_the_secrets_folder_or_files(tmp_path, monkeypatch):
     from app.config import Settings
-    (tmp_path / "key").write_text("tts-backend\n")
-    (tmp_path / "secret").write_text("s3cret\n")
-    for name, value in {"AUTH_API": "http://a/api", "SMQ_API": "http://q", "WORKER_URL": "http://w", "WORKER_TOKEN": "t",
-                        "SMQ_USERNAME_FILE": str(tmp_path / "key"), "SMQ_PASSWORD_FILE": str(tmp_path / "secret")}.items():
+    folder = tmp_path / "run-secrets"
+    folder.mkdir()
+    (folder / "iam_key").write_text("tts-backend\n")        # the names an existing stack already has
+    (folder / "iam_secret").write_text("s3cret\n")
+    (tmp_path / "token").write_text("worker-token\n")
+    for name, value in {"AUTH_API": "http://a/api", "SMQ_API": "http://q", "WORKER_URL": "http://w",
+                        "SECRETS_DIR": str(folder), "WORKER_TOKEN_FILE": str(tmp_path / "token")}.items():
         monkeypatch.setenv(name, value)
-    monkeypatch.delenv("SMQ_USERNAME", raising=False)
-    monkeypatch.delenv("SMQ_PASSWORD", raising=False)
+    for name in ("SMQ_USERNAME", "SMQ_PASSWORD", "WORKER_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
     settings = Settings.from_env()
-    assert (settings.smq_username, settings.smq_password) == ("tts-backend", "s3cret")
+    assert (settings.smq_username, settings.smq_password, settings.worker_token) == ("tts-backend", "s3cret", "worker-token")

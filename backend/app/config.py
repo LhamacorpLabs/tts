@@ -11,16 +11,28 @@ CONSENT_TEXT = (
 )
 
 
+# Secret files in the secrets folder that stand in for a setting when the stack already has them under these names.
+SECRET_ALIASES = {"SMQ_USERNAME": ("iam_key",), "SMQ_PASSWORD": ("iam_secret",)}
+
+
 def _secret(env: "os._Environ[str] | dict[str, str]", name: str) -> str:
-    """The value of NAME, or the contents of the file named by NAME_FILE (how Docker secrets are mounted, e.g.
-    /run/secrets/iam_key). Empty if neither is set."""
+    """A secret setting, from the first of: NAME_FILE (a path), NAME, or a file in the secrets folder
+    (SECRETS_DIR, default /run/secrets, where Docker mounts secrets) called like the setting in lower case
+    (smq_password) or one of its aliases (iam_secret). Empty if none exists."""
     path = env.get(f"{name}_FILE", "").strip()
     if path:
         try:
             return Path(path).read_text().strip()
         except OSError as exc:
             raise RuntimeError(f"{name}_FILE is set to {path}, which cannot be read: {exc.strerror}") from exc
-    return env.get(name, "")
+    if env.get(name):
+        return env[name]
+    folder = Path(env.get("SECRETS_DIR", "/run/secrets"))
+    for file_name in (name.lower(), *SECRET_ALIASES.get(name, ())):
+        candidate = folder / file_name
+        if candidate.is_file():
+            return candidate.read_text().strip()
+    return ""
 
 
 def _bool(value: str) -> bool:

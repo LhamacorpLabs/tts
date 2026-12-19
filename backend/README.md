@@ -26,17 +26,24 @@ A sweeper re-sends the queue message of any job still `queued` after `SWEEP_AFTE
 
 ## Secrets from files (Docker secrets)
 
-`SMQ_USERNAME`, `SMQ_PASSWORD` and `WORKER_TOKEN` can each be given as a file instead, with `<NAME>_FILE` pointing at it. In a stack, mount the secrets and point at them:
+Like Spring's `configtree`, the backend looks in the secrets folder (`/run/secrets`, or `SECRETS_DIR`) on its own. Mount the secrets and it picks them up, with no extra environment lines:
 
     services:
       be:
         image: lhamacorp/tts-be:latest
-        environment:
-          SMQ_USERNAME_FILE: /run/secrets/iam_key
-          SMQ_PASSWORD_FILE: /run/secrets/iam_secret
-        secrets: [iam_key, iam_secret]
+        secrets:
+          - source: iam_key
+            target: iam_key
+          - source: iam_secret
+            target: iam_secret
 
-The file's contents (trailing newline removed) are used as the value. If both `NAME` and `NAME_FILE` are set, the file wins.
+| Setting | Read from (first found wins) |
+| --- | --- |
+| `SMQ_USERNAME` | `SMQ_USERNAME_FILE` (a path), the variable, then the file `smq_username` or `iam_key` |
+| `SMQ_PASSWORD` | `SMQ_PASSWORD_FILE`, the variable, then the file `smq_password` or `iam_secret` |
+| `WORKER_TOKEN` | `WORKER_TOKEN_FILE`, the variable, then the file `worker_token` |
+
+File contents are used with the trailing newline removed.
 
 ## Importing existing voices
 
