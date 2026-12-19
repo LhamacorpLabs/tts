@@ -20,7 +20,7 @@ Goal: a self-hosted, ElevenLabs-like text-to-speech service for several users, r
 | --- | --- | --- |
 | 1 | Backend: auth, SMQ queue, model-aware worker, voice library, history, limits, Docker | Merged (#1) |
 | 2 | Frontend: login, studio, voice library, history, queue status, player | PR #2 |
-| 3 | Effects: reverb, pitch, speed, EQ and similar, applied on the CPU to the stored raw audio so sliders never use the GPU; saved effect presets | Not started |
+| 3 | Effects: reverb, pitch, speed, EQ and similar, applied on the CPU to the stored raw audio so sliders never use the GPU; saved effect presets | Done on this branch (untested on the server) |
 | 4 | Voice design from a text description, in-browser recording with auto-transcript, OpenAI-compatible `/v1/audio/speech` | Not started |
 
 ## Next steps
@@ -28,11 +28,10 @@ Goal: a self-hosted, ElevenLabs-like text-to-speech service for several users, r
 1. Deploy the backend on the GPU server and run one preset job and one clone job end to end.
 2. Deploy the frontend and try it in a real browser.
 3. Fix what breaks. The likely spots are the SMQ and auth API details, the fp32 0.6B clone model on the 1070, and the `instruct_arg` name for emotions.
-4. Start Phase 3.
+4. Start Phase 4.
 
 ## Open questions and known gaps
 
-- A job can stay `queued` if the backend dies between saving it and sending its message. A sweeper that re-sends old queued jobs would fix this.
 - Emotion instructions are ignored until `instruct_arg` in `models.yaml` is set to the real argument name.
 - The fp32 0.6B cloning model has not been confirmed on the GTX 1070.
 - SMQ and IAM images are arm64-only.

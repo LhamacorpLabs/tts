@@ -29,3 +29,7 @@ button.link { background:none; border:none; color:var(--accent); }
 .badge.running { color:var(--accent); border-color:var(--accent); } .badge.done { color:var(--good); border-color:var(--good); } .badge.failed { color:var(--bad); border-color:var(--bad); }
 .player { display:flex; gap:.6rem; align-items:center; } audio { height:36px; }
 form { display:flex; flex-direction:column; gap:.7rem; }
+.fx { border-top:1px solid var(--line); margin-top:.5rem; padding-top:.5rem; }
+.fxgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:.5rem .9rem; }
+.fxgrid input[type=range] { padding:0; }
+.fxgrid .val { color:var(--text); }

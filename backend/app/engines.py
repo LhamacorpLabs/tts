@@ -139,11 +139,24 @@ class ModelManager:
         self.languages: list[str] = list(config.get("languages", ["English"]))
         self._engines = {kind: ENGINE_CLASSES[spec["engine"]](spec) for kind, spec in config["engines"].items()}
         self.loaded_kind: str | None = None
+        self.last_used = 0.0            # monotonic time of the last job; used by unload_if_idle
         self.load_log: list[str] = []   # every load, in order; handy for tests and for spotting thrashing
 
     @property
     def kinds(self) -> list[str]:
         return list(self._engines)
+
+    def touch(self, now: float) -> None:
+        self.last_used = now
+
+    def unload_if_idle(self, now: float, idle_seconds: float) -> bool:
+        """Free the GPU when nothing has run for idle_seconds. The next job reloads the model on demand."""
+        if self.loaded_kind is None or idle_seconds <= 0 or now - self.last_used < idle_seconds:
+            return False
+        log.info("unloading %s after %.0fs idle", self.loaded_kind, now - self.last_used)
+        self._engines[self.loaded_kind].unload()
+        self.loaded_kind = None
+        return True
 
     def engine_for(self, kind: str) -> Engine:
         if self.loaded_kind != kind:

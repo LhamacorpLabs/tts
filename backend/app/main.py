@@ -20,6 +20,7 @@ from .auth import AuthClient, AuthUnavailable, Unauthorized, User
 from .config import Settings
 from .consumer import Consumer
 from .db import Store, new_id
+from .effects import Effects, render_wav
 from .engines import ModelManager
 from .smq import SmqClient, SmqError
 
@@ -35,6 +36,16 @@ class JobCreate(BaseModel):
     text: str
     language: str = "English"
     instruct: str | None = None
+
+
+class EffectPresetCreate(BaseModel):
+    name: str
+    settings: Effects
+
+
+def preset_view(preset: dict) -> dict:
+    return {"id": preset["id"], "name": preset["name"], "settings": json.loads(preset["settings"]),
+            "created_at": preset["created_at"]}
 
 
 def job_view(job: dict) -> dict:
@@ -243,6 +254,33 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         if job["state"] != "done" or not job["raw_path"] or not Path(job["raw_path"]).exists():
             raise HTTPException(404, "No audio for this job")
         return FileResponse(job["raw_path"], media_type="audio/wav")
+
+    @app.post("/api/jobs/{job_id}/render")
+    def render_job(job_id: str, fx: Effects, user: User = Depends(get_user)):
+        """Apply effects to the stored raw audio on the CPU. Nothing is saved; the original stays untouched."""
+        job = job_for(user, job_id)
+        if job["state"] != "done" or not job["raw_path"] or not Path(job["raw_path"]).exists():
+            raise HTTPException(404, "No audio for this job")
+        return Response(render_wav(job["raw_path"], fx), media_type="audio/wav")
+
+    @app.get("/api/effect-presets")
+    def list_effect_presets(user: User = Depends(get_user)):
+        return [preset_view(p) for p in store.list_effect_presets(user.id)]
+
+    @app.post("/api/effect-presets", status_code=201)
+    def save_effect_preset(body: EffectPresetCreate, user: User = Depends(get_user)):
+        name = body.name.strip()
+        if not 1 <= len(name) <= 40:
+            raise HTTPException(422, "The preset name must be 1 to 40 characters.")
+        return preset_view(store.save_effect_preset(user.id, name, body.settings.model_dump_json()))
+
+    @app.delete("/api/effect-presets/{preset_id}", status_code=204)
+    def delete_effect_preset(preset_id: str, user: User = Depends(get_user)):
+        preset = store.get_effect_preset(preset_id)
+        if preset is None or preset["owner_id"] != user.id:
+            raise HTTPException(404, "Preset not found")
+        store.delete_effect_preset(preset_id)
+        return Response(status_code=204)
 
     @app.post("/api/jobs/{job_id}/cancel")
     def cancel_job(job_id: str, user: User = Depends(get_user)):

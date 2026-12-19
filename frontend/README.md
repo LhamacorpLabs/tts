@@ -13,6 +13,8 @@ Web UI for the TTS backend: sign in, type text, pick a voice, generate, clone vo
 The frontend only talks to this container. It forwards `/api` to the backend and `/auth` to the auth-service,
 so neither needs CORS settings.
 
+Finished jobs have an **Effects…** panel: sliders for speed, pitch, EQ, reverb and more, plus saved presets. Rendering happens on the server's CPU.
+
 ## Develop
 
     npm install

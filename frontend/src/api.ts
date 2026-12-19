@@ -86,6 +86,25 @@ export function uploadVoice(form: { name: string; transcript: string; consent: b
   return json<CloneVoice>("/api/voices", { method: "POST", body });
 }
 
+// --- effects ----------------------------------------------------------------------------------------------
+
+export interface Effects {
+  speed: number; pitch: number; bass: number; treble: number; reverb: number; room_size: number
+  compress: boolean; telephone: boolean; volume: number
+}
+export const NEUTRAL_EFFECTS: Effects = {
+  speed: 1, pitch: 0, bass: 0, treble: 0, reverb: 0, room_size: 0.5, compress: false, telephone: false, volume: 0,
+};
+export interface EffectPreset { id: string; name: string; settings: Effects; created_at: string }
+export const getEffectPresets = () => json<EffectPreset[]>("/api/effect-presets");
+export const saveEffectPreset = (name: string, settings: Effects) =>
+  json<EffectPreset>("/api/effect-presets", { method: "POST", body: JSON.stringify({ name, settings }) });
+export const deleteEffectPreset = async (id: string) => { await call(`/api/effect-presets/${id}`, { method: "DELETE" }); };
+export async function renderAudioUrl(jobId: string, fx: Effects): Promise<string> {
+  const res = await call(`/api/jobs/${jobId}/render`, { method: "POST", body: JSON.stringify(fx) });
+  return URL.createObjectURL(await res.blob());
+}
+
 // <audio src> cannot send an Authorization header, so audio is fetched with the token and played from a blob.
 export async function fetchAudioUrl(path: string): Promise<string> {
   const blob = await (await call(path)).blob();

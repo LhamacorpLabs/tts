@@ -6,3 +6,4 @@ soundfile>=0.12
 numpy>=1.26
 python-multipart>=0.0.9
 qwen-tts
+pedalboard>=0.9
