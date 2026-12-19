@@ -26,7 +26,7 @@ GitHub Actions builds each service separately, and only when that service change
 | `frontend/` | `frontend-build.yml` | `frontend-deploy.yml` | `lhamacorp/tts-fe` | arm64 |
 | `gpu-worker/` | `gpu-worker-build.yml` | `gpu-worker-deploy.yml` | `lhamacorp/tts-gpu-worker` | amd64 (the CUDA PyTorch build has no arm64) |
 
-A change under `backend/` only builds the backend, and so on. Docs, scripts and the other services' files start nothing. Each image gets `latest` and a short-commit tag for rollbacks. A workflow can also be run by hand from the Actions tab.
+The worker image is split in two so its builds are fast: the slow part (PyTorch and dependencies, `gpu-worker/Dockerfile.base`, workflow `gpu-worker-base.yml`) is rebuilt only when `Dockerfile.base`, `requirements.txt` or `constraints.txt` change, and every other change just adds the app code on top (seconds, no emulation). A change under `backend/` only builds the backend, and so on. Docs, scripts and the other services' files start nothing. Each image gets `latest` and a short-commit tag for rollbacks. A workflow can also be run by hand from the Actions tab.
 
 Secrets (repository or organisation level):
 
