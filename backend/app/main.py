@@ -66,7 +66,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
     if not logging.getLogger().handlers:
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     settings = settings or Settings.from_env()
-    store = Store(settings.data_dir / "tts.db")
+    store = Store(settings.data_dir / "tts.db", settings.sqlite_journal_mode)
     manager = manager or RemoteManager.from_file(settings.catalog_path, settings.worker_url, settings.worker_token,
                                                  timeout=settings.worker_timeout)
     smq = smq or SmqClient(settings.auth_api, settings.smq_api, settings.smq_username, settings.smq_password)

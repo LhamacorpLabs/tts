@@ -24,6 +24,19 @@ Tests use fakes of auth-service, SMQ and the models. They do not touch the real 
 
 A sweeper re-sends the queue message of any job still `queued` after `SWEEP_AFTER_SECONDS` (default 600, 0 to disable), so a crash between saving a job and queueing it no longer strands it. Duplicate messages are skipped.
 
+## Storing the data on an NFS share
+
+The backend keeps its SQLite database, cloned voices and generated audio under `DATA_DIR` (`/data` in the image), so mounting an NFS folder there works:
+
+    volumes:
+      - /mnt/shared/tts/data:/data
+
+- The database uses SQLite's classic rollback journal (`SQLITE_JOURNAL_MODE=DELETE`, the default), which is the safe mode on a network share. `WAL` is only for a local disk. A database left in WAL mode by an older version is converted on start.
+- Run **one replica**. SQLite on NFS is safe for one process at a time, not for several instances writing at once. Use `stop-first` updates so the old container has released the file before the new one starts.
+- The mount needs working file locking (NFSv4, or NFSv3 with the lock daemon) and a hard mount (`hard`, not `soft`).
+- The container runs as root. An export with `root_squash` refuses its writes: make the folder writable by everyone, or use `no_root_squash`.
+- If the database can't be opened, the backend stops with a message that says which of these to check.
+
 ## Secrets from files (Docker secrets)
 
 Like Spring's `configtree`, the backend looks in the secrets folder (`/run/secrets`, or `SECRETS_DIR`) on its own. Mount the secrets and it picks them up, with no extra environment lines:

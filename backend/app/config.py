@@ -52,6 +52,7 @@ class Settings:
     worker_token: str = ""
     worker_timeout: float = 900.0
     catalog_path: Path = Path("catalog.yaml")
+    sqlite_journal_mode: str = "DELETE"   # DELETE is safe on NFS; WAL only on a local disk
     retry_delay_seconds: int = 30   # how long a job waits after the worker failed under it
     cors_origins: tuple[str, ...] = ()
     run_consumer: bool = True
@@ -86,6 +87,7 @@ class Settings:
             worker_url=env["WORKER_URL"].rstrip("/"),
             worker_token=secrets["WORKER_TOKEN"],
             worker_timeout=float(env.get("WORKER_TIMEOUT_SECONDS", "900")),
+            sqlite_journal_mode=env.get("SQLITE_JOURNAL_MODE", "DELETE"),
             retry_delay_seconds=int(env.get("RETRY_DELAY_SECONDS", "30")),
             catalog_path=Path(env.get("CATALOG_PATH", "catalog.yaml")),
             cors_origins=tuple(o.strip() for o in env.get("CORS_ORIGINS", "").split(",") if o.strip()),

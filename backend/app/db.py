@@ -67,15 +67,30 @@ def new_id() -> str:
     return uuid.uuid4().hex
 
 
+# DELETE is SQLite's classic rollback journal and the one that is safe on a network share such as NFS. WAL is faster
+# for many concurrent writers on a local disk, but SQLite documents that it does not work over a network filesystem.
+JOURNAL_MODES = ("DELETE", "TRUNCATE", "PERSIST", "WAL")
+
+
 class Store:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, journal_mode: str = "DELETE"):
+        mode = journal_mode.strip().upper()
+        if mode not in JOURNAL_MODES:
+            raise ValueError(f"SQLITE_JOURNAL_MODE must be one of {', '.join(JOURNAL_MODES)}, not '{journal_mode}'.")
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with closing(self._connect()) as conn, conn:
-            conn.execute("PRAGMA journal_mode=WAL")
-            conn.executescript(SCHEMA)
-            if "queued_at" not in {r["name"] for r in conn.execute("PRAGMA table_info(jobs)")}:  # older databases
-                conn.execute("ALTER TABLE jobs ADD COLUMN queued_at TEXT")
+        try:
+            with closing(self._connect()) as conn, conn:
+                conn.execute(f"PRAGMA journal_mode={mode}")
+                conn.executescript(SCHEMA)
+                if "queued_at" not in {r["name"] for r in conn.execute("PRAGMA table_info(jobs)")}:  # older databases
+                    conn.execute("ALTER TABLE jobs ADD COLUMN queued_at TEXT")
+        except sqlite3.OperationalError as exc:
+            raise RuntimeError(
+                f"Cannot use the database at {self.path}: {exc}. Check that the folder is writable by the container's "
+                "user (an NFS export with root_squash refuses root) and that no other process has the file open. On a "
+                "network share, file locking must work (NFSv4, or NFSv3 with the lock daemon) and the service must run "
+                "as a single replica.") from exc
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.path, timeout=30)

@@ -70,3 +70,22 @@ def test_secrets_come_from_the_secrets_folder_or_files(tmp_path, monkeypatch):
         monkeypatch.delenv(name, raising=False)
     settings = Settings.from_env()
     assert (settings.smq_username, settings.smq_password, settings.worker_token) == ("tts-backend", "s3cret", "worker-token")
+
+
+def test_the_database_defaults_to_the_nfs_safe_journal_and_converts_an_old_wal_file(tmp_path):
+    import sqlite3
+    from app.db import Store
+    path = tmp_path / "db" / "tts.db"
+    Store(path, "WAL")                                              # a database left in WAL mode by an older version
+    def mode():
+        conn = sqlite3.connect(path)
+        try:
+            return conn.execute("PRAGMA journal_mode").fetchone()[0]
+        finally:
+            conn.close()
+    assert mode() == "wal"
+    store = Store(path)                                             # default: converted for network shares
+    assert mode() == "delete"
+    assert store.list_jobs(None, 10, 0) == []
+    with pytest.raises(ValueError):
+        Store(tmp_path / "x.db", "MEMORY")
