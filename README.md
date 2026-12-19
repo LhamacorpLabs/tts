@@ -4,6 +4,7 @@ Self-hosted text-to-speech with queued jobs, a voice library and multiple users.
 
 - [`backend/`](backend/README.md): API and GPU worker (needs auth-service and SMQ)
 - [`frontend/`](frontend/README.md): web UI
+- [`PLAN.md`](PLAN.md): architecture, phases and next steps
 
 ## Run
 
