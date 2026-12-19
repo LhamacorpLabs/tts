@@ -25,8 +25,9 @@ export function Wave({ seed }: { seed: string }) {
   return <span className="wave" aria-hidden="true">{bars.map((b, i) => <i key={i} style={{ height: b }} />)}</span>;
 }
 
-type IconName = "mic" | "users" | "play" | "pause" | "download" | "trash" | "clock" | "x" | "upload";
+type IconName = "chevron" | "mic" | "users" | "play" | "pause" | "download" | "trash" | "clock" | "x" | "upload";
 const PATHS: Record<IconName, ReactNode> = {
+  chevron: <path d="M6 9l6 6 6-6" />,
   mic: <><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z" /><path d="M19 11a7 7 0 0 1-14 0M12 18v3" /></>,
   users: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.5A6 6 0 0 1 21.5 20" /></>,
   play: <path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z" fill="currentColor" stroke="none" />,

@@ -82,7 +82,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
             </label>
             {isPreset && (
               <label className="chip grow">
-                <input value={instruct} onChange={(e) => setInstruct(e.target.value)} placeholder="Style: calm, whispering…" aria-label="Style" />
+                <input value={instruct} onChange={(e) => setInstruct(e.target.value)} placeholder="Style (optional)" aria-label="Style" />
               </label>
             )}
             <span className="spacer" />
