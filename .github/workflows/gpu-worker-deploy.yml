@@ -21,9 +21,9 @@ jobs:
       - uses: actions/checkout@v7
       - name: Run the tests
         run: |
-          docker run --rm -v "$PWD/gpu-worker:/app" -w /app python:3.12-slim sh -c \
+          docker run --rm -e PYTHONDONTWRITEBYTECODE=1 -v "$PWD/gpu-worker:/app:ro" -w /app python:3.12-slim sh -c \
             "apt-get update -qq && apt-get install -y -qq --no-install-recommends libsndfile1 >/dev/null \
-             && pip install -q -r requirements-test.txt && python -m pytest -q"
+             && pip install -q -r requirements-test.txt && python -m pytest -q -p no:cacheprovider"
 
   build-and-release:
     name: Build & Release

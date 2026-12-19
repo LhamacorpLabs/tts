@@ -16,9 +16,9 @@ jobs:
 
       - name: Run the tests (in the same base image as production)
         run: |
-          docker run --rm -v "$PWD/backend:/app" -w /app python:3.12-slim sh -c \
+          docker run --rm -e PYTHONDONTWRITEBYTECODE=1 -v "$PWD/backend:/app:ro" -w /app python:3.12-slim sh -c \
             "apt-get update -qq && apt-get install -y -qq --no-install-recommends libsndfile1 libatomic1 >/dev/null \
-             && pip install -q -r requirements-dev.txt && python -m pytest -q"
+             && pip install -q -r requirements-dev.txt && python -m pytest -q -p no:cacheprovider"
 
       - name: Build the image and check that the app starts importing
         run: |
