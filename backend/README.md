@@ -19,6 +19,10 @@ Models download to `~/.cache/huggingface` on first use. To change the cloning mo
 
 Tests use fakes of auth-service, SMQ and the models. They do not touch the real services or the GPU.
 
+## Effects
+
+`POST /api/jobs/{id}/render` applies speed, pitch, bass, treble, reverb, room size, compressor, telephone and volume to the stored raw audio with [pedalboard](https://github.com/spotify/pedalboard) on the CPU and returns a WAV. Nothing is saved, so the original stays intact. Saved presets live under `/api/effect-presets` and are private to their owner.
+
 ## Limits
 
 5 waiting jobs per user, 5000 characters of text, reference clips of 1 to 30 seconds. Cloned voices are private to their owner and need the consent checkbox.

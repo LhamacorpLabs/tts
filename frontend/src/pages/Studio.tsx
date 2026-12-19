@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { AppConfig, Job, QueueStatus, Voices, cancelJob, createJob, deleteJob, getJobs, getQueue, getVoices } from "../api";
 import AudioPlayer from "../components/AudioPlayer";
+import EffectsPanel from "../components/EffectsPanel";
 import { usePoll } from "../usePoll";
 
 const STATE_LABEL: Record<Job["state"], string> = {
@@ -105,6 +106,7 @@ export default function Studio({ config, isAdmin }: { config: AppConfig; isAdmin
             </div>
             <p className="jobtext">{j.text}</p>
             {j.state === "failed" && <p className="error">{j.error}</p>}
+            {j.state === "done" && <EffectsPanel jobId={j.id} filename={`${j.voice_label}-${j.id.slice(0, 6)}`} />}
             <div className="row">
               {j.state === "done" && j.audio_url && <AudioPlayer path={j.audio_url} filename={`${j.voice_label}-${j.id.slice(0, 6)}.wav`} />}
               <span className="spacer" />

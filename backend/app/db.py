@@ -44,6 +44,15 @@ CREATE TABLE IF NOT EXISTS jobs (
   finished_at TEXT
 );
 CREATE INDEX IF NOT EXISTS jobs_owner ON jobs(owner_id, created_at);
+
+CREATE TABLE IF NOT EXISTS effect_presets (
+  id TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  settings TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE(owner_id, name)
+);
 """
 
 ACTIVE = ("queued", "running")
@@ -154,3 +163,22 @@ class Store:
 
     def delete_job(self, job_id: str) -> None:
         self._exec("DELETE FROM jobs WHERE id=?", (job_id,))
+
+    # --- effect presets -------------------------------------------------------------------------------------
+
+    def save_effect_preset(self, owner_id: str, name: str, settings_json: str) -> dict:
+        """Create, or overwrite the owner's preset with the same name."""
+        self._exec(
+            "INSERT INTO effect_presets(id, owner_id, name, settings, created_at) VALUES (?,?,?,?,?)"
+            " ON CONFLICT(owner_id, name) DO UPDATE SET settings=excluded.settings",
+            (new_id(), owner_id, name, settings_json, now_iso()))
+        return self._one("SELECT * FROM effect_presets WHERE owner_id=? AND name=?", (owner_id, name))  # type: ignore[return-value]
+
+    def list_effect_presets(self, owner_id: str) -> list[dict]:
+        return self._all("SELECT * FROM effect_presets WHERE owner_id=? ORDER BY name", (owner_id,))
+
+    def get_effect_preset(self, preset_id: str) -> dict | None:
+        return self._one("SELECT * FROM effect_presets WHERE id=?", (preset_id,))
+
+    def delete_effect_preset(self, preset_id: str) -> None:
+        self._exec("DELETE FROM effect_presets WHERE id=?", (preset_id,))

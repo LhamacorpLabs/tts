@@ -193,3 +193,60 @@ def test_when_the_queue_is_down_the_job_fails_cleanly(client, world, tokens):
     assert make_job(client, tokens["alice"]).status_code == 503
     jobs = client.get("/api/jobs", headers=tokens["alice"]).json()
     assert [j["state"] for j in jobs] == ["failed"]
+
+
+# --- effects (phase 3) --------------------------------------------------------------------------------------
+
+def finished_job(client, tokens, drain):
+    job = make_job(client, tokens["alice"]).json()
+    drain()
+    return job["id"]
+
+
+def wav_info(content: bytes):
+    import io
+    import soundfile as sf
+    return sf.info(io.BytesIO(content))
+
+
+def test_render_applies_effects_without_touching_the_original(client, tokens, drain):
+    job_id = finished_job(client, tokens, drain)
+    original = client.get(f"/api/jobs/{job_id}/audio", headers=tokens["alice"]).content
+    fast = client.post(f"/api/jobs/{job_id}/render", json={"speed": 2.0}, headers=tokens["alice"])
+    assert fast.status_code == 200 and fast.content[:4] == b"RIFF"
+    assert wav_info(fast.content).duration < wav_info(original).duration * 0.6
+    wet = client.post(f"/api/jobs/{job_id}/render", json={"reverb": 0.8, "bass": 6, "pitch": -3, "telephone": True,
+                                                         "compress": True}, headers=tokens["alice"])
+    assert wet.status_code == 200
+    assert client.get(f"/api/jobs/{job_id}/audio", headers=tokens["alice"]).content == original
+
+
+def test_render_neutral_keeps_length_and_validates_ranges(client, tokens, drain):
+    job_id = finished_job(client, tokens, drain)
+    original = client.get(f"/api/jobs/{job_id}/audio", headers=tokens["alice"]).content
+    same = client.post(f"/api/jobs/{job_id}/render", json={}, headers=tokens["alice"])
+    assert abs(wav_info(same.content).duration - wav_info(original).duration) < 0.01
+    assert client.post(f"/api/jobs/{job_id}/render", json={"speed": 9}, headers=tokens["alice"]).status_code == 422
+
+
+def test_render_is_private_and_needs_finished_audio(client, tokens, drain):
+    job_id = finished_job(client, tokens, drain)
+    assert client.post(f"/api/jobs/{job_id}/render", json={}, headers=tokens["bob"]).status_code == 404
+    assert client.post(f"/api/jobs/{job_id}/render", json={}).status_code == 401
+    queued = make_job(client, tokens["alice"]).json()
+    assert client.post(f"/api/jobs/{queued['id']}/render", json={}, headers=tokens["alice"]).status_code == 404
+
+
+def test_effect_presets_are_saved_per_user_and_overwritten_by_name(client, tokens):
+    made = client.post("/api/effect-presets", headers=tokens["alice"],
+                       json={"name": "Radio", "settings": {"telephone": True, "reverb": 0.2}})
+    assert made.status_code == 201 and made.json()["settings"]["telephone"] is True
+    client.post("/api/effect-presets", headers=tokens["alice"], json={"name": "Radio", "settings": {"pitch": 2}})
+    mine = client.get("/api/effect-presets", headers=tokens["alice"]).json()
+    assert len(mine) == 1 and mine[0]["settings"]["pitch"] == 2 and mine[0]["settings"]["telephone"] is False
+    assert client.get("/api/effect-presets", headers=tokens["bob"]).json() == []
+    assert client.delete(f"/api/effect-presets/{mine[0]['id']}", headers=tokens["bob"]).status_code == 404
+    assert client.delete(f"/api/effect-presets/{mine[0]['id']}", headers=tokens["alice"]).status_code == 204
+    assert client.get("/api/effect-presets", headers=tokens["alice"]).json() == []
+    assert client.post("/api/effect-presets", headers=tokens["alice"],
+                       json={"name": " ", "settings": {}}).status_code == 422
