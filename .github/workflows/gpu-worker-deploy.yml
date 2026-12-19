@@ -65,7 +65,7 @@ jobs:
     steps:
       - name: Trigger Portainer Webhook
         if: env.WEBHOOK != ''
-        run: curl --fail-with-body --show-error --max-time 30 --location --request POST "$WEBHOOK"
+        run: curl --fail-with-body --show-error --max-time 120 --location --request POST "$WEBHOOK"
       - name: No webhook configured
         if: env.WEBHOOK == ''
         run: echo "TTS_GPU_WORKER_DEPLOY_WEBHOOK is not set; the new image is pushed but nothing was redeployed."
