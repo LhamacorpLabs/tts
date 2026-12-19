@@ -27,10 +27,11 @@ Goal: a self-hosted, ElevenLabs-like text-to-speech service for several users, r
 
 ## Next steps
 
-1. Deploy the GPU worker and try it with curl. Then deploy the backend and run one preset job and one clone job end to end.
-2. Deploy the frontend and try it in a real browser.
-3. Fix what breaks. The likely spots are the SMQ and auth API details, the fp32 0.6B clone model on the 1070, and the `instruct_arg` name for emotions.
-4. Start Phase 4.
+Verified end to end on the real servers: sign in through the login page, a preset job through the queue and the GPU worker, playback in the browser.
+
+1. Check the rest on the real setup: a clone job (the fp32 0.6B model on the 1070), the Effects panel, and the idle unload (GPU memory drops after 5 minutes).
+2. Fix what breaks. The likely spot left is the `instruct_arg` name for emotions.
+3. Start Phase 4.
 
 ## Open questions and known gaps
 
