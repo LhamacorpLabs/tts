@@ -1,0 +1,37 @@
+name: GPU Worker Base Image
+
+# Builds the slow part of the worker image (PyTorch and the model libraries). gpu-worker-deploy.yml calls it only when
+# gpu-worker/Dockerfile.base, requirements.txt or constraints.txt change; it can also be run by hand. The runners are
+# amd64, like the image, so it builds natively and needs no emulation; it is slow only because PyTorch is large.
+on:
+  workflow_call:
+  workflow_dispatch: { }
+
+concurrency:
+  group: gpu-worker-base
+  cancel-in-progress: false
+
+jobs:
+  base:
+    name: Build base image
+    runs-on: self-hosted
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_TOKEN }}
+
+      # amd64 only: the CUDA build of PyTorch that supports the GTX 1070 has no arm64 version.
+      - name: Build and push the base image
+        run: |
+          docker buildx build --platform linux/amd64 -f gpu-worker/Dockerfile.base \
+            --cache-from type=registry,ref=lhamacorp/tts-gpu-worker:buildcache-base \
+            --cache-to type=registry,ref=lhamacorp/tts-gpu-worker:buildcache-base,mode=max \
+            -t lhamacorp/tts-gpu-worker:base gpu-worker --push

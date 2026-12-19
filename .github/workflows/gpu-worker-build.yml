@@ -17,6 +17,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Run the tests
         run: |
-          docker run --rm -e PYTHONDONTWRITEBYTECODE=1 -v "$PWD/gpu-worker:/app:ro" -w /app python:3.12-slim sh -c \
-            "apt-get update -qq && apt-get install -y -qq --no-install-recommends libsndfile1 >/dev/null \
-             && pip install -q -r requirements-test.txt && python -m pytest -q -p no:cacheprovider"
+          mkdir -p "$HOME/.cache/ci-pip"
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e PIP_CACHE_DIR=/cache -e PYTHONDONTWRITEBYTECODE=1 \
+            -v "$HOME/.cache/ci-pip:/cache" -v "$PWD/gpu-worker:/app:ro" -w /app python:3.12-slim sh -c \
+            "pip install -q --user --no-warn-script-location -r requirements-test.txt && python -m pytest -q -p no:cacheprovider"

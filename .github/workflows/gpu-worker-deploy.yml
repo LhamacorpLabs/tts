@@ -6,36 +6,82 @@ on:
     paths:
       - 'gpu-worker/**'
       - '.github/workflows/gpu-worker-deploy.yml'
-  workflow_dispatch: { }
+      - '.github/workflows/gpu-worker-base.yml'
+  workflow_dispatch:
+    inputs:
+      rebuild_base:
+        description: 'Also rebuild the base image (PyTorch and dependencies; slow)'
+        type: boolean
+        default: false
 
 concurrency:
   group: deploy-gpu-worker
   cancel-in-progress: true
 
 jobs:
+  # The test, the "does the base need rebuilding?" check and (if so) the base build run side by side. The everyday
+  # image build only adds the app code to the base image, so it takes seconds and needs no emulation.
+  changes:
+    name: Do the dependencies need a new base image?
+    runs-on: self-hosted
+    timeout-minutes: 5
+    outputs:
+      base: ${{ steps.diff.outputs.base }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Look at what changed
+        id: diff
+        env:
+          BEFORE: ${{ github.event.before }}
+          REBUILD: ${{ inputs.rebuild_base }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "base=${REBUILD:-false}" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          # A first push, or a previous commit that is gone: rebuild rather than guess.
+          if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            echo "base=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          files=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
+          echo "$files"
+          if echo "$files" | grep -qE '^(gpu-worker/(Dockerfile\.base|requirements\.txt|constraints\.txt)|\.github/workflows/gpu-worker-base\.yml)$'; then
+            echo "base=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "base=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  base:
+    name: Base image
+    needs: changes
+    if: needs.changes.outputs.base == 'true'
+    uses: ./.github/workflows/gpu-worker-base.yml
+    secrets: inherit
+
   test:
     name: Test
     runs-on: self-hosted
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+      # As the runner's own user, with the code mounted read-only and pip's downloads cached on the runner:
+      # nothing root-owned is left behind and a repeat run does not download the packages again.
       - name: Run the tests
         run: |
-          docker run --rm -e PYTHONDONTWRITEBYTECODE=1 -v "$PWD/gpu-worker:/app:ro" -w /app python:3.12-slim sh -c \
-            "apt-get update -qq && apt-get install -y -qq --no-install-recommends libsndfile1 >/dev/null \
-             && pip install -q -r requirements-test.txt && python -m pytest -q -p no:cacheprovider"
+          mkdir -p "$HOME/.cache/ci-pip"
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e PIP_CACHE_DIR=/cache -e PYTHONDONTWRITEBYTECODE=1 \
+            -v "$HOME/.cache/ci-pip:/cache" -v "$PWD/gpu-worker:/app:ro" -w /app python:3.12-slim sh -c \
+            "pip install -q --user --no-warn-script-location -r requirements-test.txt && python -m pytest -q -p no:cacheprovider"
 
   build-and-release:
     name: Build & Release
-    needs: test
+    needs: [ test, base ]
+    if: ${{ !cancelled() && needs.test.result == 'success' && (needs.base.result == 'success' || needs.base.result == 'skipped') }}
     runs-on: self-hosted
-    timeout-minutes: 60
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-
-      - name: Allow building for another CPU architecture
-        continue-on-error: true
-        run: docker run --privileged --rm tonistiigi/binfmt --install all
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -46,14 +92,10 @@ jobs:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_TOKEN }}
 
-      # amd64 only: the CUDA build of PyTorch that supports the GTX 1070 has no arm64 version. The layer cache keeps
-      # the multi-gigabyte PyTorch layer from being downloaded again unless requirements change.
+      # amd64 only (see the base image). This adds only the app code to the base image: no emulation is needed.
       - name: Build and push the image
         run: |
-          docker buildx create --use
           docker buildx build --platform linux/amd64 \
-            --cache-from type=registry,ref=lhamacorp/tts-gpu-worker:buildcache \
-            --cache-to type=registry,ref=lhamacorp/tts-gpu-worker:buildcache,mode=max \
             -t lhamacorp/tts-gpu-worker:latest -t "lhamacorp/tts-gpu-worker:${GITHUB_SHA::7}" gpu-worker --push
 
   deploy:
