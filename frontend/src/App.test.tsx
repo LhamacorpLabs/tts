@@ -61,3 +61,19 @@ test("creating a voice needs the consent box ticked", async () => {
   expect(create).toBeEnabled();
 });
 
+
+test("a failed job shows why and can be retried", async () => {
+  jobs = [{ id: "f1", kind: "preset", voice: "aiden", voice_label: "aiden", text: "x", language: "English", instruct: null, state: "failed",
+    error: "The GPU ran out of memory.", duration_seconds: null, created_at: "", owner: "alice", progress: { done: 0, total: 0 } }];
+  const base = (globalThis.fetch as unknown as { getMockImplementation(): typeof fetch }).getMockImplementation();
+  const retried: string[] = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+    if (String(input) === "/api/jobs/f1/retry") { retried.push("f1"); jobs = [{ ...(jobs[0] as object), state: "queued", error: null }]; return json(jobs[0]); }
+    return base!(input, init);
+  });
+  const user = await signIn();
+  expect(await screen.findByText("The GPU ran out of memory.")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByText("Waiting")).toBeInTheDocument();
+  expect(retried).toEqual(["f1"]);
+});

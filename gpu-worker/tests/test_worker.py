@@ -88,8 +88,16 @@ def test_a_stuck_synthesis_is_abandoned_with_a_504_and_the_worker_restarts():
                      exit_fn=exits.append, restart_delay=0.05)
     client = TestClient(app)
     res = preset(client, "this will hang")
-    assert res.status_code == 504 and "abandoned" in res.json()["detail"]
+    assert res.status_code == 504 and "abandoned" in res.json()["detail"] and "Retry" in res.json()["detail"]
     time.sleep(0.3)
     assert exits == [1]                                            # the process asked to restart
     assert client.get("/health").status_code == 503                # so callers stop sending work meanwhile
     assert preset(client, "anything").status_code == 503
+
+
+def test_running_out_of_memory_is_reported_in_plain_words(client, monkeypatch):
+    import app.engines as engines
+    monkeypatch.setattr(engines.FakeEngine, "_generate_chunk",
+                        lambda self, request, chunk: (_ for _ in ()).throw(RuntimeError("CUDA out of memory. Tried to allocate 2 GiB")))
+    res = preset(client, "anything")
+    assert res.status_code == 500 and "ran out of memory" in res.json()["detail"] and "shorter text" in res.json()["detail"]

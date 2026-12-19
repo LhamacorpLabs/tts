@@ -99,7 +99,7 @@ class Consumer:
     def _handle(self, queue: str, message: dict) -> bool:
         """Returns True if a job actually ran."""
         receipt = message["receiptHandle"]
-        ran = retry = False
+        ran = False
         try:
             try:
                 job_id = json.loads(message["body"])["jobId"]
@@ -113,16 +113,14 @@ class Consumer:
             if job is None:
                 return False  # cancelled, already finished, or unknown
             ran = True
-            retry = self._run(job, queue, receipt)
+            self._run(job, queue, receipt)
         finally:
-            if retry:
-                self._retry_later(queue, receipt)
-            else:
-                self._delete(queue, receipt)
+            self._delete(queue, receipt)
         return ran
 
-    def _run(self, job: dict, queue: str, receipt: str) -> bool:
-        """Runs the job. Returns True if the worker failed under it and the message should come back later."""
+    def _run(self, job: dict, queue: str, receipt: str) -> None:
+        """Runs the job. Whatever goes wrong (worker error, timeout, out of memory, worker unreachable), the job ends
+        as failed with the reason, so the person can retry it. Nothing is retried behind their back."""
         job_id = job["id"]
         try:
             request = self._request_for(job)
@@ -147,17 +145,12 @@ class Consumer:
             self.store.finish(job_id, str(path), len(audio) / rate)
         except Cancelled:
             log.info("job %s cancelled while running", job_id)
-        except WorkerUnavailable as exc:
-            log.warning("job %s: %s; it will be retried", job_id, exc)
-            self.store.requeue(job_id)
-            return True
-        except WorkerError as exc:
+        except (WorkerUnavailable, WorkerError) as exc:
             log.error("job %s failed in the worker: %s", job_id, exc)
             self.store.fail(job_id, str(exc)[:500])
         except Exception as exc:
             log.exception("job %s failed", job_id)
             self.store.fail(job_id, f"{type(exc).__name__}: {exc}"[:500])
-        return False
 
     def _request_for(self, job: dict) -> SpeechRequest:
         if job["kind"] == "preset":
@@ -176,12 +169,6 @@ class Consumer:
             self.smq.change_visibility(queue, receipt, self.settings.visibility_seconds)
         except SmqError as exc:
             log.warning("could not extend visibility: %s", exc)
-
-    def _retry_later(self, queue: str, receipt: str) -> None:
-        try:
-            self.smq.change_visibility(queue, receipt, self.settings.retry_delay_seconds)
-        except SmqError as exc:
-            log.warning("could not delay the retry: %s", exc)
 
     def _delete(self, queue: str, receipt: str) -> None:
         try:

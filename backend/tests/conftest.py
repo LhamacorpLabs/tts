@@ -51,7 +51,7 @@ def world() -> FakeWorld:
 @pytest.fixture
 def settings(tmp_path) -> Settings:
     return Settings(auth_api="http://auth.test/api", smq_api="http://smq.test", smq_username="tts-backend",
-                    smq_password="pw", data_dir=tmp_path, catalog_path=CATALOG, worker_token=FakeWorker.TOKEN, retry_delay_seconds=30,
+                    smq_password="pw", data_dir=tmp_path, catalog_path=CATALOG, worker_token=FakeWorker.TOKEN,
                     visibility_seconds=60, max_attempts=3, max_queued_per_user=5, poll_interval=0.0)
 
 

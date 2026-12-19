@@ -48,9 +48,10 @@ def create_app(config: dict | None = None, *, token: str | None = None, idle_unl
     idle = idle_unload_seconds if idle_unload_seconds is not None else float(os.environ.get("IDLE_UNLOAD_SECONDS", "300"))
     max_chars = max_chunk_chars or int(os.environ.get("MAX_CHUNK_CHARS", "1000"))
 
-    # A synthesis that runs longer than this is treated as stuck. 0 turns the limit off. Loading a model is not counted.
+    # A synthesis (or a model load) that runs longer than its limit is treated as stuck. 0 turns a limit off.
     synth_limit = (synthesis_timeout_seconds if synthesis_timeout_seconds is not None
                    else float(os.environ.get("SYNTHESIS_TIMEOUT_SECONDS", "300")))
+    load_limit = float(os.environ.get("MODEL_LOAD_TIMEOUT_SECONDS", "1800"))   # a first download can be slow
     exit_fn = exit_fn or os._exit
     stuck = threading.Event()                    # set once a synthesis was abandoned: the process is about to restart
 
@@ -116,6 +117,43 @@ def create_app(config: dict | None = None, *, token: str | None = None, idle_unl
             path.write_bytes(data)
         return str(path)
 
+    def limited(fn, seconds: float):
+        """Run fn in its own thread so this request can stop waiting. Returns ("done", result), ("error", exception)
+        or ("timeout", None). A thread stuck in a GPU call cannot be killed, which is why a timeout ends in a restart."""
+        outcome: dict = {}
+
+        def run() -> None:
+            try:
+                outcome["value"] = fn()
+            except BaseException as exc:                 # handed back to the request
+                outcome["error"] = exc
+
+        thread = threading.Thread(target=run, name="gpu-call", daemon=True)
+        thread.start()
+        thread.join(seconds or None)
+        if thread.is_alive():
+            return "timeout", None
+        return ("error", outcome["error"]) if "error" in outcome else ("done", outcome["value"])
+
+    def abandon(reason: str) -> JSONResponse:
+        """Give up on a stuck GPU call: answer 504, then exit so Docker's restart policy starts a clean process."""
+        stuck.set()
+        log.error("%s: abandoning it and restarting the worker", reason)
+        threading.Timer(restart_delay, exit_fn, args=(1,)).start()
+        return JSONResponse({"detail": f"{reason}, so it was abandoned and the worker is restarting. "
+                                       "Retry the job in a minute."}, status_code=504)
+
+    def describe(exc: BaseException) -> str:
+        message = f"{type(exc).__name__}: {exc}"
+        if "out of memory" in message.lower():
+            try:
+                import torch
+                torch.cuda.empty_cache()                 # give back what the failed call held
+            except Exception:
+                pass
+            return ("The GPU ran out of memory. Retry in a moment, or use shorter text. " + message)[:500]
+        return message[:500]
+
     @app.get("/health")
     def health():
         if stuck.is_set():
@@ -157,38 +195,26 @@ def create_app(config: dict | None = None, *, token: str | None = None, idle_unl
             request = SpeechRequest(kind=kind, language=language, ref_audio=ref_path(data), ref_text=ref_text.strip())
 
         if stuck.is_set():
-            raise HTTPException(503, "The worker is restarting after a stuck synthesis. Try again shortly.")
+            raise HTTPException(503, "The worker is restarting after a stuck job. Try again shortly.")
         with gpu:
             if stuck.is_set():
-                raise HTTPException(503, "The worker is restarting after a stuck synthesis. Try again shortly.")
+                raise HTTPException(503, "The worker is restarting after a stuck job. Try again shortly.")
             try:
-                engine = manager.engine_for(kind)       # may load or swap a model: this can take a while
-                outcome: dict = {}
-
-                def generate() -> None:
-                    try:
-                        outcome["audio"] = engine.synthesize(request, [text], lambda done, total: None)
-                    except BaseException as exc:         # handed back to this request below
-                        outcome["error"] = exc
-
-                # Run in its own thread so this request can stop waiting. A thread stuck in a GPU call cannot be
-                # killed, so the only reliable recovery is to answer, then restart the whole process; Docker's
-                # restart policy brings it back with a clean GPU. The backend sees a 504 and retries the job.
-                runner = threading.Thread(target=generate, name="synthesis", daemon=True)
-                runner.start()
-                runner.join(synth_limit or None)
-                if runner.is_alive():
-                    stuck.set()
-                    log.error("synthesis still running after %.0f s: abandoning it and restarting the worker", synth_limit)
-                    threading.Timer(restart_delay, exit_fn, args=(1,)).start()
-                    return JSONResponse({"detail": f"The synthesis took longer than {synth_limit:g} s and was abandoned. "
-                                                   "The worker is restarting; the job will be retried."}, status_code=504)
-                if "error" in outcome:
-                    raise outcome["error"]
-                audio, rate = outcome["audio"]
+                state, value = limited(lambda: manager.engine_for(kind), load_limit)   # may load or swap a model
+                if state == "timeout":
+                    return abandon(f"Loading the model took longer than {load_limit:g} s")
+                if state == "error":
+                    raise value
+                engine = value
+                state, value = limited(lambda: engine.synthesize(request, [text], lambda done, total: None), synth_limit)
+                if state == "timeout":
+                    return abandon(f"The synthesis took longer than {synth_limit:g} s")
+                if state == "error":
+                    raise value
+                audio, rate = value
             except Exception as exc:
                 log.exception("synthesis failed")
-                return JSONResponse({"detail": f"{type(exc).__name__}: {exc}"[:500]}, status_code=500)
+                return JSONResponse({"detail": describe(exc)}, status_code=500)
             finally:
                 manager.touch(clock())
             loaded = manager.loaded_kind

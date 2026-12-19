@@ -163,6 +163,20 @@ class Store:
     def mark_requeued(self, job_id: str) -> None:
         self._exec("UPDATE jobs SET queued_at=? WHERE id=? AND state='queued'", (now_iso(), job_id))
 
+    def stale_waiting(self, cutoff: str) -> list[dict]:
+        return self._all("SELECT id FROM jobs WHERE state='queued' AND created_at < ?", (cutoff,))
+
+    def stale_running(self, cutoff: str) -> list[dict]:
+        return self._all("SELECT id FROM jobs WHERE state='running' AND started_at < ?", (cutoff,))
+
+    def retry(self, job_id: str) -> bool:
+        """Put a failed or cancelled job back in the queue, as if it had just been made."""
+        now = now_iso()
+        return self._exec(
+            "UPDATE jobs SET state='queued', error=NULL, claimed_by=NULL, progress_done=0, progress_total=0, raw_path=NULL,"
+            " duration_seconds=NULL, started_at=NULL, finished_at=NULL, created_at=?, queued_at=?"
+            " WHERE id=? AND state IN ('failed','cancelled')", (now, now, job_id)) > 0
+
     def claim(self, job_id: str, instance_id: str) -> dict | None:
         """Take a queued job, or one left 'running' by a consumer that died. Returns None if it is not claimable."""
         changed = self._exec(
@@ -170,11 +184,6 @@ class Store:
             " WHERE id=? AND (state='queued' OR (state='running' AND claimed_by IS NOT ?))",
             (instance_id, now_iso(), job_id, instance_id))
         return self.get_job(job_id) if changed else None
-
-    def requeue(self, job_id: str) -> None:
-        """Put a running job back to 'queued' (its message is redelivered later)."""
-        self._exec("UPDATE jobs SET state='queued', claimed_by=NULL, progress_done=0, queued_at=? WHERE id=? AND state='running'",
-                   (now_iso(), job_id))
 
     def set_progress(self, job_id: str, done: int, total: int) -> None:
         self._exec("UPDATE jobs SET progress_done=?, progress_total=? WHERE id=?", (done, total, job_id))

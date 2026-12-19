@@ -74,7 +74,7 @@ class RemoteEngine:
 
 class RemoteManager:
     def __init__(self, catalog: dict, url: str, token: str, *, http: httpx.Client | None = None,
-                 timeout: float = 900.0, health_ttl: float = 5.0, clock=time.monotonic):
+                 timeout: float = 2400.0, health_ttl: float = 5.0, clock=time.monotonic):
         self.kinds: list[str] = list(catalog["kinds"])
         self.presets: list[str] = list(catalog["presets"])
         self.languages: list[str] = list(catalog["languages"])
@@ -128,7 +128,7 @@ class RemoteManager:
             raise WorkerUnavailable(f"The GPU worker is unreachable ({type(exc).__name__})") from exc
         if res.status_code in (502, 503, 504):
             self._up = False
-            raise WorkerUnavailable(f"The GPU worker is unavailable ({res.status_code})")
+            raise WorkerUnavailable(_detail(res) if "detail" in res.text else f"The GPU worker is unavailable ({res.status_code}).")
         if res.status_code in (401, 403):
             raise WorkerError("The GPU worker rejected the backend's token (check WORKER_TOKEN).")
         if res.status_code != 200:

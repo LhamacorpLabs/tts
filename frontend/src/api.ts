@@ -57,6 +57,7 @@ export const getQueue = () => json<QueueStatus>("/api/queue");
 export const getJobs = (limit = 50, all = false) => json<Job[]>(`/api/jobs?limit=${limit}${all ? "&all=true" : ""}`);
 export const createJob = (body: { kind: string; voice: string; text: string; language: string; instruct?: string }) =>
   json<Job>("/api/jobs", { method: "POST", body: JSON.stringify(body) });
+export const retryJob = (id: string) => json<Job>(`/api/jobs/${id}/retry`, { method: "POST" });
 export const cancelJob = (id: string) => json<Job>(`/api/jobs/${id}/cancel`, { method: "POST" });
 export const deleteJob = async (id: string) => { await call(`/api/jobs/${id}`, { method: "DELETE" }); };
 export const deleteVoice = async (id: string) => { await call(`/api/voices/${id}`, { method: "DELETE" }); };

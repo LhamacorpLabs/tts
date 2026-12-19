@@ -50,10 +50,11 @@ class Settings:
     data_dir: Path = Path("/data")
     worker_url: str = "http://localhost:9000"
     worker_token: str = ""
-    worker_timeout: float = 900.0
+    worker_timeout: float = 2400.0
     catalog_path: Path = Path("catalog.yaml")
     sqlite_journal_mode: str = "DELETE"   # DELETE is safe on NFS; WAL only on a local disk
-    retry_delay_seconds: int = 30   # how long a job waits after the worker failed under it
+    job_max_wait_seconds: float = 3600.0   # a job still waiting for the GPU after this long is failed; 0 = never
+    job_max_run_seconds: float = 3600.0    # a job still running after this long is failed; 0 = never
     cors_origins: tuple[str, ...] = ()
     run_consumer: bool = True
     poll_interval: float = 2.0         # seconds between polls while there is work
@@ -87,9 +88,10 @@ class Settings:
             data_dir=Path(env.get("DATA_DIR", "/data")),
             worker_url=env["WORKER_URL"].rstrip("/"),
             worker_token=secrets["WORKER_TOKEN"],
-            worker_timeout=float(env.get("WORKER_TIMEOUT_SECONDS", "900")),
+            worker_timeout=float(env.get("WORKER_TIMEOUT_SECONDS", "2400")),
             sqlite_journal_mode=env.get("SQLITE_JOURNAL_MODE", "DELETE"),
-            retry_delay_seconds=int(env.get("RETRY_DELAY_SECONDS", "30")),
+            job_max_wait_seconds=float(env.get("JOB_MAX_WAIT_SECONDS", "3600")),
+            job_max_run_seconds=float(env.get("JOB_MAX_RUN_SECONDS", "3600")),
             catalog_path=Path(env.get("CATALOG_PATH", "catalog.yaml")),
             cors_origins=tuple(o.strip() for o in env.get("CORS_ORIGINS", "").split(",") if o.strip()),
             run_consumer=_bool(env.get("RUN_CONSUMER", "true")),

@@ -22,6 +22,7 @@ from .db import Store, new_id
 from .effects import Effects, render_wav
 from .remote import RemoteManager
 from .smq import SmqClient, SmqError
+from .watchdog import reap
 
 log = logging.getLogger("api")
 
@@ -75,6 +76,13 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
     run_consumer = settings.run_consumer if start_consumer is None else start_consumer
     stop = threading.Event()
 
+    def watch() -> None:
+        while not stop.wait(30):
+            try:
+                reap(store, settings)
+            except Exception:
+                log.exception("watchdog error")
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         try:
@@ -85,6 +93,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         if run_consumer:
             thread = threading.Thread(target=consumer.run_forever, args=(stop,), name="consumer", daemon=True)
             thread.start()
+            threading.Thread(target=watch, name="watchdog", daemon=True).start()
         yield
         stop.set()
         consumer.wake()
@@ -223,6 +232,9 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
             raise HTTPException(429, f"You already have {settings.max_queued_per_user} jobs waiting.")
         job = store.create_job(owner_id=user.id, owner_name=user.username, kind=body.kind, voice=body.voice,
                                voice_label=label, text=text, language=body.language, instruct=body.instruct or None)
+        return job_view(enqueue(job))
+
+    def enqueue(job: dict) -> dict:
         try:
             smq.send(settings.queue, json.dumps({"jobId": job["id"]}))
             consumer.wake()                      # start now, however long the idle poll delay has grown
@@ -230,7 +242,20 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
             log.error("could not queue job %s: %s", job["id"], exc)
             store.fail(job["id"], "Could not put the job in the queue")
             raise HTTPException(503, "The queue is unavailable. Try again shortly.")
-        return job_view(job)
+        return job
+
+    @app.post("/api/jobs/{job_id}/retry")
+    def retry_job(job_id: str, user: User = Depends(get_user)):
+        """Run a failed or cancelled job again, with the same text, voice and settings."""
+        job = job_for(user, job_id)
+        if job["state"] not in ("failed", "cancelled"):
+            raise HTTPException(409, "Only a failed or cancelled job can be retried.")
+        if job["kind"] == "clone" and store.get_voice(job["voice"]) is None:
+            raise HTTPException(404, "The cloned voice for this job no longer exists.")
+        if store.count_active(user.id) >= settings.max_queued_per_user:
+            raise HTTPException(429, f"You already have {settings.max_queued_per_user} jobs waiting.")
+        store.retry(job_id)
+        return job_view(enqueue(store.get_job(job_id)))
 
     def voice_for_owner(user: User, voice_id: str) -> dict:
         # Cloned voices are private: only the owner may speak with one, admins included.

@@ -1,5 +1,5 @@
 import { KeyboardEvent, useCallback, useState } from "react";
-import { AppConfig, Job, Voices, cancelJob, createJob, deleteJob, downloadAudio, getJobs, getVoices } from "../api";
+import { AppConfig, Job, Voices, cancelJob, createJob, deleteJob, downloadAudio, getJobs, getVoices, retryJob } from "../api";
 import EffectsPanel from "../components/EffectsPanel";
 import { Avatar, Icon, Wave, fmtDuration } from "../ui";
 import { useAudioPlayer } from "../useAudioPlayer";
@@ -119,6 +119,9 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
                   <span className="acts">
                     {j.state === "done" && j.audio_url && (
                       <button className="icon-btn" aria-label="Download" onClick={() => act(() => downloadAudio(j.audio_url!, `${j.voice_label}-${j.id.slice(0, 6)}.wav`))}><Icon name="download" /></button>
+                    )}
+                    {(j.state === "failed" || j.state === "cancelled") && (
+                      <button className="icon-btn" aria-label="Retry" title="Run this again" onClick={() => act(() => retryJob(j.id))}><Icon name="retry" /></button>
                     )}
                     <button className="icon-btn" aria-label={active ? "Cancel" : "Delete"}
                       onClick={() => act(() => (active ? cancelJob(j.id) : deleteJob(j.id)))}><Icon name={active ? "x" : "trash"} /></button>

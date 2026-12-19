@@ -184,17 +184,34 @@ def test_jobs_wait_in_the_queue_while_the_gpu_server_is_off(client, app, tokens,
     assert client.get("/api/queue", headers=tokens["alice"]).json()["gpu"] is True
 
 
-def test_a_worker_that_fails_mid_job_gets_the_job_retried(client, app, world, settings, tokens, drain):
-    gpu = app.state.gpu
+def test_a_worker_that_fails_mid_job_fails_the_job_and_the_person_can_retry_it(client, app, tokens, drain):
     job = make_job(client, tokens["alice"]).json()
-    gpu.fail_with = 503                                                # overloaded for one request
+    app.state.gpu.fail_with = 504                                      # e.g. the worker gave up on a stuck synthesis
     drain()
-    again = client.get(f"/api/jobs/{job['id']}", headers=tokens["alice"]).json()
-    assert again["state"] == "queued" and again["progress"]["done"] == 0   # not failed, waiting for its retry
-    assert drain() == 0                                                # the message is hidden for a while
-    world.now += settings.retry_delay_seconds + 1
+    failed = client.get(f"/api/jobs/{job['id']}", headers=tokens["alice"]).json()
+    assert failed["state"] == "failed" and "worker trouble" in failed["error"]      # the worker's own explanation
+    assert queue_counts(client, tokens["alice"]) == {"available": 0, "inFlight": 0, "delayed": 0}   # nothing left to redeliver
+    assert client.post(f"/api/jobs/{job['id']}/retry", headers=tokens["bob"]).status_code == 404    # not someone else's
+    retried = client.post(f"/api/jobs/{job['id']}/retry", headers=tokens["alice"])
+    assert retried.status_code == 200 and retried.json()["state"] == "queued" and retried.json()["error"] is None
     drain()
     assert client.get(f"/api/jobs/{job['id']}", headers=tokens["alice"]).json()["state"] == "done"
+    assert client.post(f"/api/jobs/{job['id']}/retry", headers=tokens["alice"]).status_code == 409   # it is done now
+
+
+def test_the_watchdog_fails_jobs_that_wait_or_run_too_long(client, app, settings, tokens):
+    from datetime import datetime, timedelta, timezone
+    from app.watchdog import reap
+    store = app.state.store
+    waiting = make_job(client, tokens["alice"]).json()
+    running = make_job(client, tokens["alice"]).json()
+    store.claim(running["id"], "some-instance")
+    assert reap(store, settings) == 0                                  # both are young
+    later = datetime.now(timezone.utc) + timedelta(hours=2)
+    assert reap(store, settings, later) == 2
+    for job, word in ((waiting, "waited"), (running, "ran")):
+        failed = client.get(f"/api/jobs/{job['id']}", headers=tokens["alice"]).json()
+        assert failed["state"] == "failed" and word in failed["error"] and "Retry" in failed["error"]
 
 
 def test_a_job_the_worker_refuses_fails_with_its_message(client, app, tokens, drain):

@@ -11,9 +11,18 @@ API, database and audio storage. Users sign in through your auth-service; every 
 5. `docker compose up -d --build`.
 6. Check `curl localhost:8000/api/health`: `"gpu": true` means the worker answered.
 
-The model is freed from GPU memory after 5 idle minutes (`IDLE_UNLOAD_SECONDS`, 0 to keep it loaded) and loaded again by the next job, which then takes a little longer.
+Models, their loading and the idle unload all live in the worker. `catalog.yaml` here lists the kinds, preset voices and languages users can choose; keep it in step with the worker's `models.yaml`.
 
-Models download to `~/.cache/huggingface` on first use. To change the cloning model, edit `models.yaml` and restart.
+## Failures, retries and time limits
+
+Any failure ends the job as **failed**, with the reason shown on the job, and the person retries it with the **Retry** button (`POST /api/jobs/{id}/retry`; it runs the same text, voice and settings again). That covers a model error, running out of GPU memory, a synthesis the worker gave up on, and an unreachable worker. Nothing is retried behind their back.
+
+Nothing waits forever either. A watchdog, on its own thread, fails a job that:
+
+- waited more than `JOB_MAX_WAIT_SECONDS` (default 3600) for the GPU, for example because the GPU server is off. Jobs still wait while it is off, up to that limit;
+- has been running more than `JOB_MAX_RUN_SECONDS` (default 3600).
+
+The wait for one chunk from the worker is capped by `WORKER_TIMEOUT_SECONDS` (default 2400), and the worker has its own, shorter limits (see its README). The one automatic retry left is for crashes: if this backend dies in the middle of a job, SMQ redelivers the message and the job runs again, up to `MAX_ATTEMPTS` (default 3) times.
 
 ## Test
 
