@@ -1,0 +1,71 @@
+name: GPU Worker Deploy
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'gpu-worker/**'
+      - '.github/workflows/gpu-worker-deploy.yml'
+  workflow_dispatch: { }
+
+concurrency:
+  group: deploy-gpu-worker
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test
+    runs-on: self-hosted
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run the tests
+        run: |
+          docker run --rm -v "$PWD/gpu-worker:/app" -w /app python:3.12-slim sh -c \
+            "apt-get update -qq && apt-get install -y -qq --no-install-recommends libsndfile1 >/dev/null \
+             && pip install -q -r requirements-test.txt && python -m pytest -q"
+
+  build-and-release:
+    name: Build & Release
+    needs: test
+    runs-on: self-hosted
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Allow building for another CPU architecture
+        continue-on-error: true
+        run: docker run --privileged --rm tonistiigi/binfmt --install all
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_TOKEN }}
+
+      # amd64 only: the CUDA build of PyTorch that supports the GTX 1070 has no arm64 version. The layer cache keeps
+      # the multi-gigabyte PyTorch layer from being downloaded again unless requirements change.
+      - name: Build and push the image
+        run: |
+          docker buildx create --use
+          docker buildx build --platform linux/amd64 \
+            --cache-from type=registry,ref=lhamacorp/tts-gpu-worker:buildcache \
+            --cache-to type=registry,ref=lhamacorp/tts-gpu-worker:buildcache,mode=max \
+            -t lhamacorp/tts-gpu-worker:latest -t "lhamacorp/tts-gpu-worker:${GITHUB_SHA::7}" gpu-worker --push
+
+  deploy:
+    name: Deploy
+    needs: build-and-release
+    runs-on: self-hosted
+    env:
+      WEBHOOK: ${{ secrets.TTS_GPU_WORKER_DEPLOY_WEBHOOK }}
+    steps:
+      - name: Trigger Portainer Webhook
+        if: env.WEBHOOK != ''
+        run: curl --fail-with-body --show-error --max-time 30 --location --request POST "$WEBHOOK"
+      - name: No webhook configured
+        if: env.WEBHOOK == ''
+        run: echo "TTS_GPU_WORKER_DEPLOY_WEBHOOK is not set; the new image is pushed but nothing was redeployed."

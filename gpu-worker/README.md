@@ -43,7 +43,7 @@ Errors carry `{"detail": "..."}`: 401 bad token, 413 reference clip too large, 4
 
 ## Test
 
-    pip install -r requirements-dev.txt
+    pip install -r requirements-test.txt   # light: no PyTorch (requirements-dev.txt installs everything)
     pytest
 
 The tests use a fake engine, so they need no GPU and download nothing.

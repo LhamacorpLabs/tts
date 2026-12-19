@@ -1,0 +1,26 @@
+name: Backend Build and Test
+
+on:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend-build.yml'
+
+jobs:
+  build:
+    runs-on: self-hosted
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Run the tests (in the same base image as production)
+        run: |
+          docker run --rm -v "$PWD/backend:/app" -w /app python:3.12-slim sh -c \
+            "apt-get update -qq && apt-get install -y -qq --no-install-recommends libsndfile1 libatomic1 >/dev/null \
+             && pip install -q -r requirements-dev.txt && python -m pytest -q"
+
+      - name: Build the image and check that the app starts importing
+        run: |
+          docker build -t tts-be:ci backend
+          docker run --rm tts-be:ci python -c "import app.main"

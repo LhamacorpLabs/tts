@@ -15,3 +15,22 @@ Self-hosted text-to-speech with queued jobs, a voice library and multiple users.
 4. Open the frontend in a browser.
 
 The three can run on three different machines: browser → frontend → backend → GPU worker.
+
+## CI/CD
+
+GitHub Actions builds each service separately, and only when that service changes (`.github/workflows/`):
+
+| Service | Pull request (tests) | Push to `main` (test, build, push, redeploy) | Image | Platform |
+| --- | --- | --- | --- | --- |
+| `backend/` | `backend-build.yml` | `backend-deploy.yml` | `lhamacorp/tts-be` | arm64 |
+| `frontend/` | `frontend-build.yml` | `frontend-deploy.yml` | `lhamacorp/tts-fe` | arm64 |
+| `gpu-worker/` | `gpu-worker-build.yml` | `gpu-worker-deploy.yml` | `lhamacorp/tts-gpu-worker` | amd64 (the CUDA PyTorch build has no arm64) |
+
+A change under `backend/` only builds the backend, and so on. Docs, scripts and the other services' files start nothing. Each image gets `latest` and a short-commit tag for rollbacks. A workflow can also be run by hand from the Actions tab.
+
+Secrets (repository or organisation level):
+
+- `DOCKER_USERNAME`, `DOCKER_TOKEN`: Docker Hub login.
+- `TTS_BACKEND_DEPLOY_WEBHOOK`, `TTS_FRONTEND_DEPLOY_WEBHOOK`, `TTS_GPU_WORKER_DEPLOY_WEBHOOK`: Portainer webhooks that pull the new image and restart the stack. A missing one skips only that redeploy; the image is still pushed.
+
+The jobs run on `self-hosted` runners. If a runner's CPU differs from the target platform, the build needs emulation (the workflows try to install it); building the worker's PyTorch image that way is slow the first time, then cached.
