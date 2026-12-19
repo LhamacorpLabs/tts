@@ -1,9 +1,10 @@
 import { FormEvent, useCallback, useState } from "react";
 import { AppConfig, Voices as VoiceList, deleteVoice, getVoices, uploadVoice } from "../api";
-import AudioPlayer from "../components/AudioPlayer";
+import { Avatar, Icon } from "../ui";
+import { useAudioPlayer } from "../useAudioPlayer";
 import { usePoll } from "../usePoll";
 
-export default function Voices({ config }: { config: AppConfig }) {
+export default function Voices({ config, onUse }: { config: AppConfig; onUse: (voiceId: string) => void }) {
   const [voices, setVoices] = useState<VoiceList | null>(null);
   const [name, setName] = useState("");
   const [transcript, setTranscript] = useState("");
@@ -11,6 +12,7 @@ export default function Voices({ config }: { config: AppConfig }) {
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const player = useAudioPlayer();
 
   const refresh = useCallback(async () => setVoices(await getVoices()), []);
   usePoll(refresh, 60000);
@@ -34,45 +36,64 @@ export default function Voices({ config }: { config: AppConfig }) {
 
   const { min, max } = config.reference_seconds;
   return (
-    <div className="voices">
-      <section className="card">
-        <h2>Clone a voice</h2>
-        <form onSubmit={submit}>
-          <label>Name<input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required /></label>
-          <label>Recording ({min} to {max} seconds, one speaker, little background noise)
-            <input type="file" accept="audio/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} required />
+    <div className="studio">
+      <section className="center">
+        <div className="titlerow"><h1>Voices</h1><span className="muted">Your cloned voices are private to your account.</span></div>
+
+        <div className="section-head"><h2>My voices</h2><span className="mono small">{voices?.clones.length ?? 0}</span></div>
+        {voices && voices.clones.length === 0 && <p className="empty">You have no cloned voices yet. Create one on the right.</p>}
+        <div className="vgrid">
+          {voices?.clones.map((v) => (
+            <article key={v.id} className="vcard">
+              <div className="vhead"><Avatar name={v.name} size={40} /><strong className="ellip">{v.name}</strong></div>
+              <p className="clamp">“{v.ref_text}”</p>
+              <div className="vacts">
+                <button className="play ghost" aria-label={`${player.playing === v.id ? "Pause" : "Play"} sample of ${v.name}`}
+                  onClick={() => player.toggle(v.id, v.audio_url)}><Icon name={player.playing === v.id ? "pause" : "play"} size={11} /></button>
+                <button className="btn grow" onClick={() => onUse(v.id)}>Use</button>
+                <button className="icon-btn" aria-label={`Delete ${v.name}`} onClick={() => remove(v.id, v.name)}><Icon name="trash" /></button>
+              </div>
+            </article>
+          ))}
+        </div>
+        {player.error && <p className="error" role="alert">{player.error}</p>}
+
+        <div className="section-head"><h2>Preset voices</h2><span className="mono small">{voices?.presets.length ?? 0}</span></div>
+        <div className="pgrid">
+          {voices?.presets.map((p) => <div key={p.id} className="ptile"><Avatar name={p.name} size={22} />{p.name}</div>)}
+        </div>
+      </section>
+
+      <aside className="inspector">
+        <form className="fx" onSubmit={submit}>
+          <div>
+            <h2>Clone a voice</h2>
+            <p className="muted small">One speaker, a clean recording, and the exact words said.</p>
+          </div>
+          <label className="step"><span className="stephead"><b className="mono">01</b>Name</span>
+            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required />
           </label>
-          <label>Exact words spoken in the recording
-            <textarea value={transcript} onChange={(e) => setTranscript(e.target.value)} rows={3} required />
+          <label className="step"><span className="stephead"><b className="mono">02</b>Recording</span>
+            <span className="dropzone">
+              <span className="dz-icon"><Icon name="upload" size={17} /></span>
+              <span className="ellip">{file ? <><strong>{file.name}</strong><br /><span className="muted small">click to replace</span></>
+                : <><strong>Choose an audio file</strong><br /><span className="muted small">{min} to {max} seconds · one speaker</span></>}</span>
+              <input type="file" accept="audio/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} required />
+            </span>
+          </label>
+          <label className="step"><span className="stephead"><b className="mono">03</b>Exact words spoken</span>
+            <textarea value={transcript} onChange={(e) => setTranscript(e.target.value)} rows={4} required />
           </label>
           <label className="consent">
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
             <span>{config.consent_text}</span>
           </label>
           {error && <p className="error" role="alert">{error}</p>}
-          <button className="primary" disabled={busy || !consent || !file || !name.trim() || !transcript.trim()}>
+          <button className="btn primary wide" disabled={busy || !consent || !file || !name.trim() || !transcript.trim()}>
             {busy ? "Uploading…" : "Create voice"}
           </button>
         </form>
-      </section>
-
-      <section>
-        <h2>My voices</h2>
-        {voices && voices.clones.length === 0 && <p className="muted">You have no cloned voices yet.</p>}
-        {voices?.clones.map((v) => (
-          <article key={v.id} className="card">
-            <div className="row">
-              <strong>{v.name}</strong>
-              <span className="spacer" />
-              <button onClick={() => remove(v.id, v.name)}>Delete</button>
-            </div>
-            <p className="muted">“{v.ref_text}”</p>
-            <AudioPlayer path={v.audio_url} filename={`${v.name}-reference.wav`} />
-          </article>
-        ))}
-        <h2>Preset voices</h2>
-        <p className="muted">{voices?.presets.map((p) => p.name).join(", ")}</p>
-      </section>
+      </aside>
     </div>
   );
 }

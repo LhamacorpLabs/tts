@@ -52,7 +52,7 @@ test("sign in, type text and queue a job", async () => {
 test("creating a voice needs the consent box ticked", async () => {
   const user = await signIn();
   await user.click(await screen.findByRole("button", { name: "Voices" }));
-  await user.type(await screen.findByLabelText("Name"), "Mine");
+  await user.type(await screen.findByLabelText(/Name$/), "Mine");
   await user.upload(screen.getByLabelText(/Recording/), new File(["x"], "a.wav", { type: "audio/wav" }));
   await user.type(screen.getByLabelText(/Exact words/), "hello");
   const create = screen.getByRole("button", { name: "Create voice" });
