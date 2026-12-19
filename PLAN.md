@@ -32,7 +32,6 @@ Goal: a self-hosted, ElevenLabs-like text-to-speech service for several users, r
 
 ## Open questions and known gaps
 
-- A job can stay `queued` if the backend dies between saving it and sending its message. A sweeper that re-sends old queued jobs would fix this.
 - Emotion instructions are ignored until `instruct_arg` in `models.yaml` is set to the real argument name.
 - The fp32 0.6B cloning model has not been confirmed on the GTX 1070.
 - SMQ and IAM images are arm64-only.

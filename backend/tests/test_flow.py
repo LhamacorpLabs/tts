@@ -271,3 +271,33 @@ def test_the_model_is_freed_after_idle_time_and_reloaded_on_demand(client, app, 
     drain()
     assert client.get(f"/api/jobs/{job['id']}", headers=tokens["alice"]).json()["state"] == "done"
     assert manager.load_log == ["preset", "preset"]  # loaded again for the new request
+
+
+# --- sweeper ------------------------------------------------------------------------------------------------
+
+def test_the_sweeper_resends_a_job_whose_message_was_lost(client, app, world, settings, tokens, drain):
+    job = make_job(client, tokens["alice"]).json()
+    world.messages(settings.queue_name("preset")).clear()       # the API died before the message arrived
+    drain()
+    assert client.get(f"/api/jobs/{job['id']}", headers=tokens["alice"]).json()["state"] == "queued"
+    consumer = app.state.consumer
+    assert consumer.sweep() == 0                                 # too young to be called stuck
+    import dataclasses
+    consumer.settings = dataclasses.replace(settings, sweep_after_seconds=0.001)
+    import time; time.sleep(1.1)                                 # timestamps have 1 s resolution
+    assert consumer.sweep() == 1
+    drain()
+    assert client.get(f"/api/jobs/{job['id']}", headers=tokens["alice"]).json()["state"] == "done"
+
+
+def test_a_duplicate_message_from_the_sweeper_is_skipped(client, app, settings, tokens, drain):
+    import dataclasses, time
+    job = make_job(client, tokens["alice"]).json()
+    consumer = app.state.consumer
+    consumer.settings = dataclasses.replace(settings, sweep_after_seconds=0.001)
+    time.sleep(1.1)
+    assert consumer.sweep() == 1                                 # still in the queue, so now there are two
+    drain()
+    assert client.get(f"/api/jobs/{job['id']}", headers=tokens["alice"]).json()["state"] == "done"
+    assert app.state.manager.load_log == ["preset"]
+    assert queue_counts(client, tokens["alice"])["preset"] == {"available": 0, "inFlight": 0, "delayed": 0}

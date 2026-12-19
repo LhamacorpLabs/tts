@@ -21,6 +21,8 @@ Models download to `~/.cache/huggingface` on first use. To change the cloning mo
 
 Tests use fakes of auth-service, SMQ and the models. They do not touch the real services or the GPU.
 
+A sweeper re-sends the queue message of any job still `queued` after `SWEEP_AFTER_SECONDS` (default 600, 0 to disable), so a crash between saving a job and queueing it no longer strands it. Duplicate messages are skipped.
+
 ## Effects
 
 `POST /api/jobs/{id}/render` applies speed, pitch, bass, treble, reverb, room size, compressor, telephone and volume to the stored raw audio with [pedalboard](https://github.com/spotify/pedalboard) on the CPU and returns a WAV. Nothing is saved, so the original stays intact. Saved presets live under `/api/effect-presets` and are private to their owner.
@@ -31,7 +33,6 @@ Tests use fakes of auth-service, SMQ and the models. They do not touch the real 
 
 ## Known gaps
 
-- A job can stay `queued` if the process dies between saving it and sending its message.
 - Emotion instructions are ignored until `instruct_arg` in `models.yaml` is set.
 - The fp32 0.6B cloning model is untested on the GTX 1070.
 - SMQ and IAM images are arm64-only.

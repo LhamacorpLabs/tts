@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 import uuid
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 SCHEMA = """
@@ -41,7 +41,8 @@ CREATE TABLE IF NOT EXISTS jobs (
   duration_seconds REAL,
   created_at TEXT NOT NULL,
   started_at TEXT,
-  finished_at TEXT
+  finished_at TEXT,
+  queued_at TEXT
 );
 CREATE INDEX IF NOT EXISTS jobs_owner ON jobs(owner_id, created_at);
 
@@ -73,6 +74,8 @@ class Store:
         with closing(self._connect()) as conn, conn:
             conn.execute("PRAGMA journal_mode=WAL")
             conn.executescript(SCHEMA)
+            if "queued_at" not in {r["name"] for r in conn.execute("PRAGMA table_info(jobs)")}:  # older databases
+                conn.execute("ALTER TABLE jobs ADD COLUMN queued_at TEXT")
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.path, timeout=30)
@@ -118,9 +121,9 @@ class Store:
                    language: str, instruct: str | None) -> dict:
         job_id = new_id()
         self._exec(
-            "INSERT INTO jobs(id, owner_id, owner_name, kind, voice, voice_label, text, language, instruct, state, created_at)"
-            " VALUES (?,?,?,?,?,?,?,?,?,'queued',?)",
-            (job_id, owner_id, owner_name, kind, voice, voice_label, text, language, instruct, now_iso()))
+            "INSERT INTO jobs(id, owner_id, owner_name, kind, voice, voice_label, text, language, instruct, state, created_at, queued_at)"
+            " VALUES (?,?,?,?,?,?,?,?,?,'queued',?,?)",
+            (job_id, owner_id, owner_name, kind, voice, voice_label, text, language, instruct, now_iso(), now_iso()))
         return self.get_job(job_id)  # type: ignore[return-value]
 
     def get_job(self, job_id: str) -> dict | None:
@@ -135,6 +138,15 @@ class Store:
     def count_active(self, owner_id: str) -> int:
         row = self._one("SELECT COUNT(*) AS n FROM jobs WHERE owner_id=? AND state IN ('queued','running')", (owner_id,))
         return row["n"] if row else 0
+
+    def stale_queued(self, older_than_seconds: float, limit: int = 50) -> list[dict]:
+        """Jobs still 'queued' whose queue message was sent (or last re-sent) longer ago than this."""
+        cutoff = (datetime.now(timezone.utc) - timedelta(seconds=older_than_seconds)).isoformat(timespec="seconds")
+        return self._all("SELECT id, kind FROM jobs WHERE state='queued' AND COALESCE(queued_at, created_at) < ?"
+                         " ORDER BY created_at LIMIT ?", (cutoff, limit))
+
+    def mark_requeued(self, job_id: str) -> None:
+        self._exec("UPDATE jobs SET queued_at=? WHERE id=? AND state='queued'", (now_iso(), job_id))
 
     def claim(self, job_id: str, instance_id: str) -> dict | None:
         """Take a queued job, or one left 'running' by a consumer that died. Returns None if it is not claimable."""

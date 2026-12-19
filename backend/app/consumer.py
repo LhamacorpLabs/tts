@@ -58,10 +58,32 @@ class Consumer:
             self._streak_kind = kind
         return True
 
+    def sweep(self) -> int:
+        """Send the message again for jobs stuck in 'queued', e.g. because the API died between saving a job and
+        sending its message. A duplicate is harmless: whichever message arrives second finds the job already
+        claimed or finished and is skipped."""
+        if self.settings.sweep_after_seconds <= 0:
+            return 0
+        sent = 0
+        for job in self.store.stale_queued(self.settings.sweep_after_seconds):
+            try:
+                self.smq.send(self.settings.queue_name(job["kind"]), json.dumps({"jobId": job["id"]}))
+            except SmqError as exc:
+                log.warning("sweeper could not re-send job %s: %s", job["id"], exc)
+                break
+            self.store.mark_requeued(job["id"])
+            log.info("re-sent stuck job %s", job["id"])
+            sent += 1
+        return sent
+
     def run_forever(self, stop: threading.Event) -> None:
         delay = self.settings.poll_interval
+        next_sweep = 0.0
         while not stop.is_set():
             try:
+                if self.clock() >= next_sweep:
+                    next_sweep = self.clock() + max(30.0, self.settings.sweep_after_seconds / 4)
+                    self.sweep()
                 handled = self.run_once()
                 delay = self.settings.poll_interval
             except Exception:

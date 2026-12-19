@@ -31,6 +31,7 @@ class Settings:
     visibility_seconds: int = 600
     max_attempts: int = 3
     max_streak: int = 5
+    sweep_after_seconds: float = 600.0  # a job still queued this long gets its message sent again; 0 disables
     idle_unload_seconds: float = 300.0  # 0 keeps the model loaded forever
     max_text_chars: int = 5000
     chunk_chars: int = 300
@@ -65,6 +66,7 @@ class Settings:
             visibility_seconds=int(env.get("VISIBILITY_SECONDS", "600")),
             max_attempts=int(env.get("MAX_ATTEMPTS", "3")),
             max_streak=int(env.get("MAX_STREAK", "5")),
+            sweep_after_seconds=float(env.get("SWEEP_AFTER_SECONDS", "600")),
             idle_unload_seconds=float(env.get("IDLE_UNLOAD_SECONDS", "300")),
             max_text_chars=int(env.get("MAX_TEXT_CHARS", "5000")),
             max_queued_per_user=int(env.get("MAX_QUEUED_PER_USER", "5")),
