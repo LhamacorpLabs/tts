@@ -5,7 +5,7 @@ Web UI for the TTS backend: sign in, type text, pick a voice, generate, clone vo
 ## Run
 
 1. `cp .env.example .env` and set:
-   - `BACKEND_URL`: where the backend runs (the GPU server, port 8000)
+   - `BACKEND_URL`: where the backend runs (port 8000)
    - `AUTH_URL`: your auth-service, ending in `/api`
 2. `docker compose up -d --build`
 3. Open http://localhost:8080 and sign in with your auth-service account, or create one.
