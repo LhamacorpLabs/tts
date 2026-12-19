@@ -1,0 +1,21 @@
+# Which model serves each kind of job. Each kind gets its own SMQ queue: <QUEUE_PREFIX>/<kind>.
+# To use a bigger cloning model later, change `model` (and `dtype` if needed) and restart.
+
+presets: [aiden, dylan, eric, ono_anna, ryan, serena, sohee, uncle_fu, vivian]
+languages: [English, Chinese, Japanese, Korean, German, French, Russian, Portuguese, Spanish, Italian]
+
+engines:
+  preset:
+    engine: qwen_preset
+    model: Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice
+    dtype: float16
+    attn: sdpa
+    # Name of the generate_custom_voice() argument that takes an emotion/style instruction.
+    # Check it with: inspect.signature(model.generate_custom_voice). Empty = instructions are ignored.
+    instruct_arg: ""
+  clone:
+    engine: qwen_clone
+    model: Qwen/Qwen3-TTS-12Hz-0.6B-Base
+    # fp16 produced inf/nan during sampling on the GTX 1070, so this stays in fp32.
+    dtype: float32
+    attn: sdpa

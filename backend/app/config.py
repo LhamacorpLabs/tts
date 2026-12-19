@@ -1,0 +1,69 @@
+"""Settings, read once from environment variables."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+CONSENT_TEXT = (
+    "I confirm that this is my own voice, or that the speaker has given me permission to clone it, "
+    "and that I will not use it to impersonate or deceive anyone."
+)
+
+
+def _bool(value: str) -> bool:
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+@dataclass(frozen=True)
+class Settings:
+    # auth_api is the same value your other apps use (it ends in /api); smq_api is the bare base URL.
+    auth_api: str
+    smq_api: str
+    smq_username: str
+    smq_password: str
+    queue_prefix: str = "tts"
+    data_dir: Path = Path("/data")
+    models_config: Path = Path("models.yaml")
+    cors_origins: tuple[str, ...] = ()
+    run_consumer: bool = True
+    poll_interval: float = 2.0
+    visibility_seconds: int = 600
+    max_attempts: int = 3
+    max_streak: int = 5
+    max_text_chars: int = 5000
+    chunk_chars: int = 300
+    max_queued_per_user: int = 5
+    token_cache_seconds: int = 60
+    max_ref_bytes: int = 10_000_000
+    min_ref_seconds: float = 1.0
+    max_ref_seconds: float = 30.0
+    consent_text: str = CONSENT_TEXT
+
+    def queue_name(self, kind: str) -> str:
+        return f"{self.queue_prefix}/{kind}"
+
+    @classmethod
+    def from_env(cls) -> "Settings":
+        env = os.environ
+        required = ["AUTH_API", "SMQ_API", "SMQ_USERNAME", "SMQ_PASSWORD"]
+        missing = [name for name in required if not env.get(name)]
+        if missing:
+            raise RuntimeError("Missing environment variables: " + ", ".join(missing))
+        return cls(
+            auth_api=env["AUTH_API"].rstrip("/"),
+            smq_api=env["SMQ_API"].rstrip("/"),
+            smq_username=env["SMQ_USERNAME"],
+            smq_password=env["SMQ_PASSWORD"],
+            queue_prefix=env.get("QUEUE_PREFIX", "tts").strip("/"),
+            data_dir=Path(env.get("DATA_DIR", "/data")),
+            models_config=Path(env.get("MODELS_CONFIG", "models.yaml")),
+            cors_origins=tuple(o.strip() for o in env.get("CORS_ORIGINS", "").split(",") if o.strip()),
+            run_consumer=_bool(env.get("RUN_CONSUMER", "true")),
+            poll_interval=float(env.get("POLL_INTERVAL_SECONDS", "2")),
+            visibility_seconds=int(env.get("VISIBILITY_SECONDS", "600")),
+            max_attempts=int(env.get("MAX_ATTEMPTS", "3")),
+            max_streak=int(env.get("MAX_STREAK", "5")),
+            max_text_chars=int(env.get("MAX_TEXT_CHARS", "5000")),
+            max_queued_per_user=int(env.get("MAX_QUEUED_PER_USER", "5")),
+        )
