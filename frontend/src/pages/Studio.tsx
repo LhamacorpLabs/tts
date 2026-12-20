@@ -58,6 +58,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
 
   const [draft] = useState(loadDraft);   // what was typed before the page was left
   const [voice, setVoice] = useState(initialVoice ?? draft.voice ?? "");   // "preset:aiden" or "clone:<id>"
+  const imageFor = (id: string) => voices?.clones.find((c) => c.id === id)?.image_url ?? voices?.library?.find((c) => c.id === id)?.image_url ?? null;
   const [language, setLanguage] = useState(draft.language ?? "English");
   const [instruct, setInstruct] = useState(draft.instruct ?? "");
   const [text, setText] = useState(draft.text ?? "");
@@ -191,7 +192,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
                       onClick={() => player.toggle(j.id, j.audio_url!)}><Icon name={player.playing === j.id ? "pause" : "play"} size={12} /></button>
                   ) : j.state === "running" ? <GenRing done={j.progress.done} total={j.progress.total} />
                     : <span className="lead-icon" aria-hidden="true"><Icon name={j.state === "queued" ? "clock" : "x"} size={15} /></span>}
-                  <span className="who"><Avatar name={j.voice_label} /><span className="ellip">{j.voice_label}</span></span>
+                  <span className="who"><Avatar name={j.voice_label} src={j.kind === "clone" ? imageFor(j.voice) : null} /><span className="ellip">{j.voice_label}</span></span>
                   {j.state === "done"
                     ? <button className="excerpt" title={j.text} aria-pressed={selected?.id === j.id} onClick={() => setSelectedId(j.id)}>{j.text}</button>
                     : <span className="excerpt" title={j.text}>{j.state === "failed" ? j.error : j.text}</span>}
