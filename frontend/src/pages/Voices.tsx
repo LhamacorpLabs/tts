@@ -51,12 +51,14 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
         <div className="vgrid">
           {voices?.clones.map((v) => (
             <article key={v.id} className="vcard">
-              <div className="vhead"><Avatar name={v.name} size={44} square /><strong className="ellip">{v.name}</strong></div>
-              <Wave seed={v.id} count={30} amp={11} big />
-              <p className="clamp">“{v.ref_text}”</p>
-              <div className="vacts">
+              <div className="vhead"><Avatar name={v.name} size={44} square /><strong className="vname">{v.name}</strong></div>
+              <div className="vwave">
                 <button className="play ghost" aria-label={`${player.playing === v.id ? "Pause" : "Play"} sample of ${v.name}`}
                   onClick={() => player.toggle(v.id, v.audio_url)}><Icon name={player.playing === v.id ? "pause" : "play"} size={11} /></button>
+                <Wave seed={v.id} count={26} amp={11} big />
+              </div>
+              <p className="clamp">“{v.ref_text}”</p>
+              <div className="vacts">
                 <button className="btn grow" onClick={() => onUse(v.id)}>Use in Studio</button>
                 <button className="icon-btn" aria-label={`Rename ${v.name}`} onClick={() => rename(v.id, v.name)}><Icon name="edit" /></button>
                 <button className="icon-btn" aria-label={`Delete ${v.name}`} onClick={() => remove(v.id, v.name)}><Icon name="trash" /></button>
