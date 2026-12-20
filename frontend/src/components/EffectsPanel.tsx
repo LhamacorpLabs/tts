@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { EffectPreset, Effects, Job, NEUTRAL_EFFECTS, deleteEffectPreset, getEffectPresets, renderAudioUrl, saveEffectPreset } from "../api";
 import { Avatar, Icon, Wave, fmtDuration } from "../ui";
+import CopyTextButton from "./CopyTextButton";
 
 type NumKey = { [K in keyof Effects]: Effects[K] extends number ? K : never }[keyof Effects];
 const SLIDERS: { key: NumKey; label: string; min: number; max: number; step: number; unit: string }[] = [
@@ -60,6 +61,10 @@ export default function EffectsPanel({ job, onClose, onChange }: { job: Job | nu
             <div className="fx-jobhead"><Avatar name={job.voice_label} size={24} /><span className="grow">{job.voice_label}</span>
               <span className="mono small">{job.language.slice(0, 2).toUpperCase()} · {fmtDuration(job.duration_seconds)}</span></div>
             <Wave seed={job.id} peaks={job.peaks} count={44} amp={14} big />
+            <div className="fx-text">
+              <p tabIndex={0} aria-label="Text of this clip">{job.text}</p>
+              <CopyTextButton text={job.text} label="Copy full text" onFail={setError} />
+            </div>
           </div>
           <div className="chips" role="group" aria-label="Effect presets">
             <button className={`pillbtn ${isOriginal ? "on" : ""}`} onClick={reset}>Original</button>
