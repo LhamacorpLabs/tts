@@ -30,7 +30,7 @@ class Cancelled(Exception):
 
 class Consumer:
     def __init__(self, settings: Settings, store: Store, smq: SmqClient, manager: RemoteManager,
-                 process_id: str | None = None):
+                 process_id: str | None = None, worker_name: str | None = None):
         """One consumer per GPU worker. process_id is shared by every consumer of this process: it keeps them from
         taking over each other's running job when SMQ redelivers a message (see Store.claim)."""
         self.settings = settings
@@ -38,6 +38,7 @@ class Consumer:
         self.smq = smq
         self.manager = manager
         self.process_id = process_id or uuid.uuid4().hex
+        self.worker_name = worker_name   # recorded on each job it runs, for the analytics page
         self.instance_id = f"{self.process_id}:{uuid.uuid4().hex}"
         self._wake = threading.Event()
 
@@ -112,7 +113,7 @@ class Consumer:
             if message.get("receiveCount", 1) > self.settings.max_attempts:
                 self.store.fail(job_id, f"Gave up after {self.settings.max_attempts} attempts")
                 return
-            job = self.store.claim(job_id, self.instance_id, self.process_id)
+            job = self.store.claim(job_id, self.instance_id, self.process_id, self.worker_name)
             if job is None:
                 return  # cancelled, already finished, or unknown
             self._run(job, queue, receipt)

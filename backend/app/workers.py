@@ -110,7 +110,8 @@ class WorkerPool:
             self._draining = [e for e in self._draining if e.alive()]
 
     def _start(self, row: dict) -> None:
-        consumer = Consumer(self.settings, self.store, self.smq, self.make_manager(row), self.process_id)
+        consumer = Consumer(self.settings, self.store, self.smq, self.make_manager(row), self.process_id,
+                            worker_name=row["name"])
         entry = _Entry(row, consumer)
         if self.run_threads:
             entry.thread = threading.Thread(target=consumer.run_forever, args=(entry.stop,),

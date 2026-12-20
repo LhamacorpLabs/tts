@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS jobs (
   state TEXT NOT NULL,
   error TEXT,
   claimed_by TEXT,
+  worker_name TEXT,
   progress_done INTEGER NOT NULL DEFAULT 0,
   progress_total INTEGER NOT NULL DEFAULT 0,
   raw_path TEXT,
@@ -110,7 +111,7 @@ class Store:
             with closing(self._connect()) as conn, conn:
                 conn.execute(f"PRAGMA journal_mode={mode}")
                 conn.executescript(SCHEMA)
-                for table, column in (("jobs", "queued_at"), ("jobs", "peaks"), ("voices", "peaks")):  # older databases
+                for table, column in (("jobs", "queued_at"), ("jobs", "peaks"), ("jobs", "worker_name"), ("voices", "peaks")):  # older databases
                     if column not in {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}:
                         conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
         except sqlite3.OperationalError as exc:
@@ -208,11 +209,12 @@ class Store:
         """Put a failed or cancelled job back in the queue, as if it had just been made."""
         now = now_iso()
         return self._exec(
-            "UPDATE jobs SET state='queued', error=NULL, claimed_by=NULL, progress_done=0, progress_total=0, raw_path=NULL,"
+            "UPDATE jobs SET state='queued', error=NULL, claimed_by=NULL, worker_name=NULL, progress_done=0, progress_total=0, raw_path=NULL,"
             " duration_seconds=NULL, peaks=NULL, started_at=NULL, finished_at=NULL, created_at=?, queued_at=?"
             " WHERE id=? AND state IN ('failed','cancelled')", (now, now, job_id)) > 0
 
-    def claim(self, job_id: str, instance_id: str, process_id: str | None = None) -> dict | None:
+    def claim(self, job_id: str, instance_id: str, process_id: str | None = None,
+              worker_name: str | None = None) -> dict | None:
         """Take a queued job, or one left 'running' by a consumer that died. Returns None if it is not claimable.
 
         Several consumers (one per GPU worker) live in the same process, and their instance ids all start with
@@ -220,9 +222,9 @@ class Store:
         earlier process is."""
         own = f"{process_id}:%" if process_id else instance_id
         changed = self._exec(
-            "UPDATE jobs SET state='running', claimed_by=?, started_at=?, error=NULL, progress_done=0"
+            "UPDATE jobs SET state='running', claimed_by=?, worker_name=?, started_at=?, error=NULL, progress_done=0"
             " WHERE id=? AND (state='queued' OR (state='running' AND claimed_by IS NOT ? AND claimed_by NOT LIKE ?))",
-            (instance_id, now_iso(), job_id, instance_id, own))
+            (instance_id, worker_name, now_iso(), job_id, instance_id, own))
         return self.get_job(job_id) if changed else None
 
     def fail_claimed_by(self, instance_id: str, error: str) -> int:
@@ -259,6 +261,21 @@ class Store:
         with closing(self._connect()) as conn, conn:
             conn.execute("DELETE FROM shares WHERE job_id=?", (job_id,))
             conn.execute("DELETE FROM jobs WHERE id=?", (job_id,))
+
+    # --- statistics -----------------------------------------------------------------------------------------
+
+    def stat_jobs(self, since: str, owner_id: str | None = None) -> list[dict]:
+        """The columns the analytics page needs for every job created since `since`, without the text itself."""
+        sql = ("SELECT owner_id, owner_name, kind, voice, voice_label, language, state, error, worker_name,"
+               " LENGTH(text) AS chars, duration_seconds, created_at, queued_at, started_at, finished_at"
+               " FROM jobs WHERE created_at >= ?")
+        args: tuple = (since,)
+        if owner_id is not None:
+            sql, args = sql + " AND owner_id=?", (since, owner_id)
+        return self._all(sql, args)
+
+    def clone_counts(self) -> dict[str, int]:
+        return {r["owner_id"]: r["n"] for r in self._all("SELECT owner_id, COUNT(*) AS n FROM voices GROUP BY owner_id")}
 
     # --- GPU workers ----------------------------------------------------------------------------------------
 
