@@ -1,12 +1,41 @@
-# tts
+<div align="center">
 
-Self-hosted text-to-speech with queued jobs, a voice library and multiple users.
+<img src="frontend/public/favicon.svg" alt="" width="96" height="96">
 
-- [`backend/`](backend/README.md): API, database, audio storage and queue consumer (needs auth-service and SMQ; no GPU)
-- [`gpu-worker/`](gpu-worker/README.md): thin model server for the GPU machine
-- [`frontend/`](frontend/README.md): web UI
-- [`PLAN.md`](PLAN.md): architecture, phases and next steps
-- [`docs/architecture.svg`](docs/architecture.svg): architecture diagram
+# TTS
+
+**Self-hosted text-to-speech with queued jobs, a voice library and multiple users.**<br>
+Type text, pick or clone a voice, get audio back. The GPU work runs on your own machine.
+
+[![Backend](https://img.shields.io/github/actions/workflow/status/LhamacorpLabs/tts/backend-deploy.yml?branch=main&logo=github&label=backend)](https://github.com/LhamacorpLabs/tts/actions/workflows/backend-deploy.yml)
+[![Frontend](https://img.shields.io/github/actions/workflow/status/LhamacorpLabs/tts/frontend-deploy.yml?branch=main&logo=github&label=frontend)](https://github.com/LhamacorpLabs/tts/actions/workflows/frontend-deploy.yml)
+[![GPU worker](https://img.shields.io/github/actions/workflow/status/LhamacorpLabs/tts/gpu-worker-deploy.yml?branch=main&logo=github&label=gpu%20worker)](https://github.com/LhamacorpLabs/tts/actions/workflows/gpu-worker-deploy.yml)
+[![docker pulls](https://img.shields.io/docker/pulls/lhamacorp/tts-be?label=docker%20pulls)](https://hub.docker.com/r/lhamacorp/tts-be)
+[![image size](https://img.shields.io/docker/image-size/lhamacorp/tts-be/latest?label=backend%20image)](https://hub.docker.com/r/lhamacorp/tts-be)
+
+</div>
+
+## Features
+
+- **Preset and cloned voices** (Qwen3-TTS). Cloning requires a consent checkbox, and cloned voices stay private to their owner.
+- **Queued jobs**: one queue, one job at a time per GPU, with retry, cancel and history.
+- **Effects** (speed, pitch, EQ, reverb and more) applied on the CPU to the stored audio, so sliders never use the GPU.
+- **Several GPU workers**: an admin registers them in the UI; if one is off, jobs wait in the queue.
+- **Multiple users** through a shared login page, with an `ADMIN` role for admin views.
+
+## Architecture
+
+![Architecture diagram](docs/architecture.svg)
+
+Browser → frontend (nginx) → backend → SMQ queue → consumer → GPU worker → Qwen3-TTS. The three parts can run on three different machines. Users never talk to SMQ or the GPU: the backend owns the queue, storage and auth checks, and the worker is a thin stateless model server.
+
+| Folder | Role |
+| --- | --- |
+| [`backend/`](backend/README.md) | API, database, audio storage and queue consumer (needs auth-service and SMQ; no GPU) |
+| [`gpu-worker/`](gpu-worker/README.md) | Thin model server for the GPU machine |
+| [`frontend/`](frontend/README.md) | Web UI |
+
+More in [`PLAN.md`](PLAN.md): design decisions, phases and open questions.
 
 ## Run
 
@@ -14,8 +43,6 @@ Self-hosted text-to-speech with queued jobs, a voice library and multiple users.
 2. Start the backend on any server that can reach the worker: see `backend/README.md`.
 3. Start the frontend anywhere: see `frontend/README.md`.
 4. Open the frontend in a browser.
-
-The three can run on three different machines: browser → frontend → backend → GPU worker.
 
 ## CI/CD
 
