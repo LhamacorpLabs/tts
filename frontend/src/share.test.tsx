@@ -91,7 +91,7 @@ function ownerApp(job: unknown, shares: unknown[] = []) {
   vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
     const url = String(input), method = init?.method ?? "GET";
     if (url === "/api/me") return json({ id: "1", username: "alice", roles: ["USER"], admin: false, email_verified: true });
-    if (url === "/api/config") return json({ kinds: ["preset"], presets: ["aiden"], languages: ["English"], consent_text: "", max_text_chars: 5000, max_queued_per_user: 2, reference_seconds: { min: 1, max: 30 } });
+    if (url === "/api/config") return json({ kinds: ["preset"], presets: ["aiden"], languages: ["English"], consent_text: "", max_text_chars: 500, max_queued_per_user: 2, reference_seconds: { min: 1, max: 30 } });
     if (url === "/api/voices") return json({ presets: [{ id: "aiden", name: "aiden" }], clones: [] });
     if (url === "/api/queue") return json({ queue: { available: 0, inFlight: 0, delayed: 0 }, gpu: true, loaded: null });
     if (url === "/api/effect-presets") return json([]);
