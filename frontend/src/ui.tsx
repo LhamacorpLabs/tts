@@ -17,12 +17,24 @@ export function fmtDuration(seconds: number | null): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-// A decorative waveform, the same every time for a given clip. It is not the real audio.
-export function Wave({ seed, count = 18, amp = 7.5, big = false }: { seed: string; count?: number; amp?: number; big?: boolean }) {
+// Shrink the server's peaks (0..100) to `count` bars, keeping the loudest value in each group.
+export function resamplePeaks(peaks: number[], count: number): number[] {
+  return Array.from({ length: count }, (_, i) => {
+    const from = Math.floor((i * peaks.length) / count);
+    const to = Math.max(from + 1, Math.floor(((i + 1) * peaks.length) / count));
+    return Math.max(...peaks.slice(from, to)) / 100;
+  });
+}
+
+// The real shape of a clip when the server sent its peaks. Otherwise decorative bars derived from `seed`.
+export function Wave({ seed, peaks, count = 18, amp = 7.5, big = false }: { seed: string; peaks?: number[] | null; count?: number; amp?: number; big?: boolean }) {
   let h = 7;
   for (const ch of seed) h = (h * 33 + ch.charCodeAt(0)) >>> 0;
-  const bars = Array.from({ length: count }, (_, i) => 4 + Math.round(Math.abs(Math.sin(i * 0.8 + (h % 9)) + Math.sin(i * 0.31 + (h % 5))) * amp));
-  return <span className={`wave${big ? " big" : ""}`} aria-hidden="true">{bars.map((b, i) => <i key={i} style={{ height: b }} />)}</span>;
+  const real = peaks && peaks.length > 0;
+  const bars = real
+    ? resamplePeaks(peaks, count).map((p) => 4 + Math.round(p * amp * 2))
+    : Array.from({ length: count }, (_, i) => 4 + Math.round(Math.abs(Math.sin(i * 0.8 + (h % 9)) + Math.sin(i * 0.31 + (h % 5))) * amp));
+  return <span className={`wave${big ? " big" : ""}${real ? " real" : ""}`} aria-hidden="true">{bars.map((b, i) => <i key={i} style={{ height: b }} />)}</span>;
 }
 
 export function Mark({ size = 32 }: { size?: number }) {

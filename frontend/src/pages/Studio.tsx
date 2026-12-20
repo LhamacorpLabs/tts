@@ -130,7 +130,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
                   {j.state === "done"
                     ? <button className="excerpt" title={j.text} aria-pressed={selected?.id === j.id} onClick={() => setSelectedId(j.id)}>{j.text}</button>
                     : <span className="excerpt" title={j.text}>{j.state === "failed" ? j.error : j.text}</span>}
-                  {j.state === "done" && <Wave seed={j.id} count={22} amp={9} />}
+                  {j.state === "done" && <Wave seed={j.id} peaks={j.peaks} count={22} amp={9} />}
                   <span className={`meta mono ${j.state}`}>{meta(j)}{all ? ` · ${j.owner}` : ""}</span>
                   <span className="acts">
                     {j.state === "done" && (

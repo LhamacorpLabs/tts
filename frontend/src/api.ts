@@ -6,9 +6,9 @@ export interface Job {
   id: string; kind: "preset" | "clone"; voice: string; voice_label: string; text: string; language: string
   instruct: string | null; state: "queued" | "running" | "done" | "failed" | "cancelled"; error: string | null
   duration_seconds: number | null; created_at: string; owner: string
-  progress: { done: number; total: number }; audio_url?: string
+  progress: { done: number; total: number }; audio_url?: string; peaks?: number[] | null
 }
-export interface CloneVoice { id: string; name: string; ref_text: string; created_at: string; audio_url: string }
+export interface CloneVoice { id: string; name: string; ref_text: string; created_at: string; audio_url: string; peaks: number[] | null }
 export interface Voices { presets: { id: string; name: string }[]; clones: CloneVoice[] }
 export interface AppConfig {
   kinds: string[]; presets: string[]; languages: string[]; consent_text: string
@@ -103,3 +103,6 @@ export async function downloadAudio(path: string, filename: string) {
   a.href = url; a.download = filename; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
+
+export const exportVoice = (id: string, name: string) => downloadAudio(`/api/voices/${id}/export`, `${name}.zip`);
+export const exportAllVoices = () => downloadAudio("/api/voices/export", "voices.zip");

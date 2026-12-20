@@ -4,8 +4,10 @@ from __future__ import annotations
 import io
 import json
 import logging
+import re
 import shutil
 import threading
+import zipfile
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -19,6 +21,7 @@ from .auth import AuthClient, AuthUnavailable, Unauthorized, User
 from .config import Settings
 from .consumer import Consumer
 from .db import Store, new_id
+from . import peaks as waveform
 from .effects import Effects, render_wav
 from .remote import RemoteManager
 from .smq import SmqClient, SmqError
@@ -52,18 +55,43 @@ def preset_view(preset: dict) -> dict:
             "created_at": preset["created_at"]}
 
 
-def job_view(job: dict) -> dict:
+def job_view(job: dict, peaks: list[int] | None = None) -> dict:
     view = {field: job[field] for field in JOB_FIELDS}
     view["owner"] = job["owner_name"]
     view["progress"] = {"done": job["progress_done"], "total": job["progress_total"]}
     if job["state"] == "done":
         view["audio_url"] = f"/api/jobs/{job['id']}/audio"
+        view["peaks"] = peaks
     return view
 
 
-def voice_view(voice: dict) -> dict:
+def voice_view(voice: dict, peaks: list[int] | None = None) -> dict:
     return {"id": voice["id"], "name": voice["name"], "ref_text": voice["ref_text"],
-            "created_at": voice["created_at"], "audio_url": f"/api/voices/{voice['id']}/audio"}
+            "created_at": voice["created_at"], "audio_url": f"/api/voices/{voice['id']}/audio", "peaks": peaks}
+
+
+def export_filename(name: str, taken: set[str]) -> str:
+    """A safe, unique file stem for a voice name inside an export zip."""
+    stem = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', "_", name).strip(" .") or "voice"
+    candidate, n = stem, 2
+    while candidate.lower() in taken:
+        candidate, n = f"{stem}-{n}", n + 1
+    taken.add(candidate.lower())
+    return candidate
+
+
+def voices_zip(voices: list[dict]) -> bytes:
+    """NAME.wav + NAME.txt for each voice, the layout tools/import-voices.sh reads."""
+    buffer, taken = io.BytesIO(), set()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
+        for voice in voices:
+            path = Path(voice["ref_path"])
+            if not path.exists():
+                continue
+            stem = export_filename(voice["name"], taken)
+            archive.write(path, f"{stem}.wav")
+            archive.writestr(f"{stem}.txt", voice["ref_text"])
+    return buffer.getvalue()
 
 
 def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None, auth: AuthClient | None = None,
@@ -120,6 +148,23 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
             raise HTTPException(401, str(exc), headers={"WWW-Authenticate": "Bearer"})
         except AuthUnavailable as exc:
             raise HTTPException(503, str(exc))
+
+    def stored_peaks(table: str, row: dict, path: str | None) -> list[int] | None:
+        """The row's peaks. Rows from before peaks existed are computed once from the audio and saved."""
+        found = waveform.loads(row["peaks"])
+        if found is not None or not path or not Path(path).exists():
+            return found
+        found = waveform.peaks_for_file(path)
+        if found is not None:
+            store.set_peaks(table, row["id"], waveform.dumps(found))  # type: ignore[arg-type]
+        return found
+
+    def jview(job: dict) -> dict:
+        done = job["state"] == "done"
+        return job_view(job, stored_peaks("jobs", job, job["raw_path"]) if done else None)
+
+    def vview(voice: dict) -> dict:
+        return voice_view(voice, stored_peaks("voices", voice, voice["ref_path"]))
 
     def job_for(user: User, job_id: str) -> dict:
         job = store.get_job(job_id)
@@ -186,7 +231,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
     @app.get("/api/voices")
     def list_voices(user: User = Depends(get_user)):
         return {"presets": [{"id": name, "name": name} for name in manager.presets],
-                "clones": [voice_view(v) for v in store.list_voices(user.id)]}
+                "clones": [vview(v) for v in store.list_voices(user.id)]}
 
     @app.post("/api/voices", status_code=201)
     def create_voice(name: str = Form(...), transcript: str = Form(...), consent: bool = Form(False),
@@ -214,8 +259,9 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         sf.write(path, audio, rate, subtype="PCM_16")
         voice = store.add_voice(voice_id=voice_id, owner_id=user.id, owner_name=user.username, name=name,
                                 ref_text=transcript, ref_path=str(path),
-                                consent_text=f"{settings.consent_text} [accepted by {user.username}]")
-        return voice_view(voice)
+                                consent_text=f"{settings.consent_text} [accepted by {user.username}]",
+                                peaks=waveform.dumps(waveform.compute_peaks(audio)))
+        return vview(voice)
 
     @app.get("/api/voices/{voice_id}/audio")
     def voice_audio(voice_id: str, user: User = Depends(get_user)):
@@ -224,10 +270,25 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
             raise HTTPException(404, "Audio not found")
         return FileResponse(voice["ref_path"], media_type="audio/wav")
 
+    @app.get("/api/voices/export")
+    def export_voices(user: User = Depends(get_user)):
+        """Every cloned voice you own, as one zip."""
+        data = voices_zip(store.list_voices(user.id))
+        return Response(data, media_type="application/zip",
+                        headers={"Content-Disposition": 'attachment; filename="voices.zip"'})
+
+    @app.get("/api/voices/{voice_id}/export")
+    def export_voice(voice_id: str, user: User = Depends(get_user)):
+        voice = voice_for_owner(user, voice_id)
+        if not Path(voice["ref_path"]).exists():
+            raise HTTPException(404, "Audio not found")
+        return Response(voices_zip([voice]), media_type="application/zip",
+                        headers={"Content-Disposition": f'attachment; filename="{export_filename(voice["name"], set())}.zip"'})
+
     @app.patch("/api/voices/{voice_id}")
     def rename_voice(voice_id: str, body: VoiceRename, user: User = Depends(get_user)):
         voice_for_owner(user, voice_id)
-        return voice_view(store.rename_voice(voice_id, check_voice_name(body.name)))
+        return vview(store.rename_voice(voice_id, check_voice_name(body.name)))
 
     @app.delete("/api/voices/{voice_id}", status_code=204)
     def delete_voice(voice_id: str, user: User = Depends(get_user)):
@@ -260,7 +321,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         check_job_quota(user)
         job = store.create_job(owner_id=user.id, owner_name=user.username, kind=body.kind, voice=body.voice,
                                voice_label=label, text=text, language=body.language, instruct=body.instruct or None)
-        return job_view(enqueue(job))
+        return jview(enqueue(job))
 
     def enqueue(job: dict) -> dict:
         try:
@@ -282,18 +343,18 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
             raise HTTPException(404, "The cloned voice for this job no longer exists.")
         check_job_quota(user)
         store.retry(job_id)
-        return job_view(enqueue(store.get_job(job_id)))
+        return jview(enqueue(store.get_job(job_id)))
 
     @app.get("/api/jobs")
     def list_jobs(limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0), all: bool = False,
                   user: User = Depends(get_user)):
         if all and not user.is_admin:
             raise HTTPException(403, "Only admins can list everyone's jobs.")
-        return [job_view(j) for j in store.list_jobs(None if all else user.id, limit, offset)]
+        return [jview(j) for j in store.list_jobs(None if all else user.id, limit, offset)]
 
     @app.get("/api/jobs/{job_id}")
     def get_job(job_id: str, user: User = Depends(get_user)):
-        return job_view(job_for(user, job_id))
+        return jview(job_for(user, job_id))
 
     @app.get("/api/jobs/{job_id}/audio")
     def job_audio(job_id: str, user: User = Depends(get_user)):
@@ -329,7 +390,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         if job["state"] not in ("queued", "running"):
             raise HTTPException(409, "The job has already finished.")
         store.cancel(job_id)
-        return job_view(store.get_job(job_id))
+        return jview(store.get_job(job_id))
 
     @app.delete("/api/jobs/{job_id}", status_code=204)
     def delete_job(job_id: str, user: User = Depends(get_user)):
