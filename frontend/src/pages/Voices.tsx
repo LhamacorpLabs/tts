@@ -1,7 +1,7 @@
 import { FormEvent, useCallback, useState } from "react";
 import { AppConfig, Voices as VoiceList, deleteVoice, exportAllVoices, exportVoice, getStorage, getVoices, renameVoice, uploadVoice, Storage } from "../api";
 import ConfirmDialog from "../components/ConfirmDialog";
-import StorageMeter from "../components/StorageMeter";
+import StorageMeter, { fmtBytes } from "../components/StorageMeter";
 import { Avatar, Icon, Wave } from "../ui";
 import { useAudioPlayer } from "../useAudioPlayer";
 import { usePoll } from "../usePoll";
@@ -62,7 +62,7 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
         <div className="vgrid">
           {voices?.clones.map((v) => (
             <article key={v.id} className="vcard">
-              <div className="vhead"><Avatar name={v.name} size={44} square /><strong className="vname">{v.name}</strong></div>
+              <div className="vhead"><Avatar name={v.name} size={44} square /><strong className="vname">{v.name}</strong>{!!v.size_bytes && <span className="muted mono small">{fmtBytes(v.size_bytes)}</span>}</div>
               <div className="vwave">
                 <button className="play ghost" aria-label={`${player.playing === v.id ? "Pause" : "Play"} sample of ${v.name}`}
                   onClick={() => player.toggle(v.id, v.audio_url)}><Icon name={player.playing === v.id ? "pause" : "play"} size={11} /></button>

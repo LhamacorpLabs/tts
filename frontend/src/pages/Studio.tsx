@@ -3,7 +3,7 @@ import { AppConfig, Effects, Job, NEUTRAL_EFFECTS, Voices, cancelJob, createJob,
 import ConfirmDialog from "../components/ConfirmDialog";
 import CopyTextButton from "../components/CopyTextButton";
 import ShareDialog from "../components/ShareDialog";
-import StorageMeter, { storageLevel } from "../components/StorageMeter";
+import StorageMeter, { fmtBytes, storageLevel } from "../components/StorageMeter";
 import EffectsPanel from "../components/EffectsPanel";
 import { Avatar, Icon, Wave, fmtDuration } from "../ui";
 import { useAudioPlayer } from "../useAudioPlayer";
@@ -11,7 +11,7 @@ import { usePoll } from "../usePoll";
 
 function meta(j: Job): string {
   switch (j.state) {
-    case "done": return `${j.language.slice(0, 2).toUpperCase()} · ${fmtDuration(j.duration_seconds)}`;
+    case "done": return `${j.language.slice(0, 2).toUpperCase()} · ${fmtDuration(j.duration_seconds)}${j.size_bytes ? ` · ${fmtBytes(j.size_bytes)}` : ""}`;
     case "running": return j.progress.total ? `Generating ${j.progress.done}/${j.progress.total}` : "Generating";
     case "queued": return "Waiting";
     case "failed": return "Failed";
