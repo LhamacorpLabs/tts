@@ -6,7 +6,7 @@ export interface Job {
   id: string; kind: "preset" | "clone"; voice: string; voice_label: string; text: string; language: string
   instruct: string | null; state: "queued" | "running" | "done" | "failed" | "cancelled"; error: string | null
   duration_seconds: number | null; created_at: string; owner: string
-  progress: { done: number; total: number }; audio_url?: string; peaks?: number[] | null
+  progress: { done: number; total: number }; audio_url?: string; peaks?: number[] | null; shares?: number
 }
 export interface CloneVoice { id: string; name: string; ref_text: string; created_at: string; audio_url: string; peaks: number[] | null }
 export interface Voices { presets: { id: string; name: string }[]; clones: CloneVoice[] }
@@ -127,3 +127,35 @@ export const updateWorker = (id: string, body: { name?: string; url?: string; to
 export const removeWorker = async (id: string) => { await call(`/api/admin/workers/${id}`, { method: "DELETE" }); };
 export const probeWorker = (body: { url: string; token?: string; id?: string }) =>
   json<ProbeResult>("/api/admin/workers/probe", { method: "POST", body: JSON.stringify(body) });
+
+// --- share links ------------------------------------------------------------------------------------------
+
+export interface Share {
+  id: string; job_id: string; path: string; has_pin: boolean; with_effects: boolean; allow_download: boolean
+  show_text: boolean; expires_at: string | null; expired: boolean; created_at: string; opened: number
+}
+export interface ShareOptions {
+  pin?: string; expires_in_hours: number | null; allow_download: boolean; show_text: boolean; effects?: Effects
+}
+export const createShare = (jobId: string, body: ShareOptions) =>
+  json<Share>(`/api/jobs/${jobId}/shares`, { method: "POST", body: JSON.stringify(body) });
+export const getShares = (jobId: string) => json<Share[]>(`/api/jobs/${jobId}/shares`);
+export const revokeShare = async (token: string) => { await call(`/api/shares/${token}`, { method: "DELETE" }); };
+export const shareUrl = (share: Pick<Share, "path">) => `${window.location.origin}${share.path}`;
+
+export const isNeutral = (fx: Effects) => (Object.keys(NEUTRAL_EFFECTS) as (keyof Effects)[]).every((k) => fx[k] === NEUTRAL_EFFECTS[k]);
+
+// What the listener's page gets. These calls are made without the login token: the link is the credential.
+export interface PublicShare {
+  requires_pin: boolean; locked_seconds?: number
+  voice_label?: string; language?: string; duration_seconds?: number; peaks?: number[] | null
+  allow_download?: boolean; text?: string | null; audio_url?: string
+}
+async function open(path: string, init?: RequestInit): Promise<PublicShare> {
+  const res = await fetch(path, init);
+  if (!res.ok) throw new ApiError(res.status, await message(res));
+  return res.json();
+}
+export const getPublicShare = (token: string) => open(`/api/public/${encodeURIComponent(token)}`);
+export const unlockShare = (token: string, pin: string) =>
+  open(`/api/public/${encodeURIComponent(token)}/unlock`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin }) });

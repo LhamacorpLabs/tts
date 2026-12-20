@@ -9,6 +9,7 @@ import Studio from "./pages/Studio";
 import Voices from "./pages/Voices";
 import Workers from "./pages/Workers";
 import VerifyEmail from "./pages/VerifyEmail";
+import SharePage, { shareTokenFromPath } from "./pages/SharePage";
 
 type Page = "studio" | "voices" | "gpus";
 
@@ -66,7 +67,13 @@ function Sidebar({ page, setPage, session, onSignOut }: { page: Page; setPage: (
   );
 }
 
+// A share link (/s/<token>) is for people who have no account, so it never touches the sign-in flow.
 export default function App() {
+  const shareToken = shareTokenFromPath();
+  return shareToken ? <SharePage token={shareToken} /> : <Signed />;
+}
+
+function Signed() {
   const [callback] = useState(() => consumeCallback());
   const [session, setSession] = useState<Session | null>(() => callback.session ?? loadSession());
   const [config, setConfig] = useState<AppConfig | null>(null);

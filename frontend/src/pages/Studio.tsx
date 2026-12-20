@@ -1,6 +1,7 @@
 import { KeyboardEvent, useCallback, useState } from "react";
-import { AppConfig, Job, Voices, cancelJob, createJob, deleteJob, downloadAudio, getJobs, getVoices, retryJob } from "../api";
+import { AppConfig, Effects, Job, NEUTRAL_EFFECTS, Voices, cancelJob, createJob, deleteJob, downloadAudio, getJobs, getVoices, retryJob } from "../api";
 import ConfirmDialog from "../components/ConfirmDialog";
+import ShareDialog from "../components/ShareDialog";
 import EffectsPanel from "../components/EffectsPanel";
 import { Avatar, Icon, Wave, fmtDuration } from "../ui";
 import { useAudioPlayer } from "../useAudioPlayer";
@@ -24,6 +25,8 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const [filter, setFilter] = useState<"all" | "active" | "done">("all");
   const [pendingDelete, setPendingDelete] = useState<Job | null>(null);
   const [fxOpen, setFxOpen] = useState(false);   // the effects sheet, on a narrow screen
+  const [sharing, setSharing] = useState<Job | null>(null);
+  const [liveFx, setLiveFx] = useState<{ id: string | null; fx: Effects }>({ id: null, fx: NEUTRAL_EFFECTS });   // the sliders, for the clip they are set on
 
   const [voice, setVoice] = useState(initialVoice ?? "");   // "preset:aiden" or "clone:<id>"
   const [language, setLanguage] = useState("English");
@@ -45,6 +48,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const shownJobs = jobs.filter((j) => filter === "all" || (filter === "done" ? j.state === "done" : j.state === "queued" || j.state === "running"));
   const canGenerate = !busy && !!text.trim() && !!voiceId && !atLimit;
   const selected = jobs.find((j) => j.id === selectedId && j.state === "done") ?? jobs.find((j) => j.state === "done") ?? null;
+  const onFxChange = useCallback((fx: Effects) => setLiveFx({ id: selected?.id ?? null, fx }), [selected?.id]);
 
   async function generate() {
     if (!canGenerate) return;
@@ -138,6 +142,10 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
                     {j.state === "done" && (
                       <button className="icon-btn fx-open" aria-label={`Effects for ${j.voice_label}`} onClick={() => { setSelectedId(j.id); setFxOpen(true); }}><Icon name="sliders" /></button>
                     )}
+                    {j.state === "done" && (
+                      <button className={`icon-btn ${j.shares ? "shared" : ""}`} aria-label={`Share ${j.voice_label}`} title={j.shares ? `${j.shares} active ${j.shares === 1 ? "link" : "links"}` : "Share"}
+                        onClick={() => setSharing(j)}><Icon name="link" /></button>
+                    )}
                     {j.state === "done" && j.audio_url && (
                       <button className="icon-btn" aria-label="Download" onClick={() => act(() => downloadAudio(j.audio_url!, `${j.voice_label}-${j.id.slice(0, 6)}.wav`))}><Icon name="download" /></button>
                     )}
@@ -157,13 +165,17 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
 
       <aside className="inspector" data-open={fxOpen} aria-label="Effects">
         <div className="sheet-handle" aria-hidden="true" />
-        <EffectsPanel key={selected?.id ?? "none"} job={selected} onClose={() => setFxOpen(false)} />
+        <EffectsPanel key={selected?.id ?? "none"} job={selected} onClose={() => setFxOpen(false)} onChange={onFxChange} />
       </aside>
       {pendingDelete && (
         <ConfirmDialog title="Delete this generation?" onCancel={() => setPendingDelete(null)}
           onConfirm={() => { const id = pendingDelete.id; setPendingDelete(null); act(() => deleteJob(id)); }}>
           {pendingDelete.state === "done" ? `“${pendingDelete.text}” by ${pendingDelete.voice_label} will be permanently removed.` : `This ${pendingDelete.state} generation will be permanently removed.`}
         </ConfirmDialog>
+      )}
+      {sharing && (
+        <ShareDialog job={sharing} fx={liveFx.id === sharing.id ? liveFx.fx : NEUTRAL_EFFECTS}
+          onClose={() => setSharing(null)} onChanged={() => void refresh()} />
       )}
       {fxOpen && <div className="scrim" aria-hidden="true" onClick={() => setFxOpen(false)} />}
     </div>

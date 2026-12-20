@@ -95,6 +95,18 @@ File contents are used with the trailing newline removed.
 
 `POST /api/jobs/{id}/render` applies speed, pitch, bass, treble, reverb, room size, compressor, telephone and volume to the stored raw audio with [pedalboard](https://github.com/spotify/pedalboard) on the CPU and returns a WAV. Nothing is saved, so the original stays intact. Saved presets live under `/api/effect-presets` and are private to their owner.
 
+## Share links
+
+The owner of a finished job can share it with someone who has no account: `POST /api/jobs/{id}/shares` makes a link, `GET /api/jobs/{id}/shares` lists a job's links and `DELETE /api/shares/{token}` revokes one. The owner decides, per link:
+
+- **Access**: public, or protected by a 6 to 10 digit PIN (stored as a salted PBKDF2 hash). Five wrong PINs lock the link for 15 minutes.
+- **Expiry**: after N hours, or never, until revoked.
+- **Download**: whether the page shows a Download button. This only hides the button; anyone who can play the audio can capture it.
+- **Show the text**: whether the page shows what was said. Off by default.
+- **Effects**: when `effects` are sent, they are applied once and the link serves that rendered copy (kept under `jobs/{id}/shares/`). The original is untouched, and later slider changes do not alter the link.
+
+Listeners use the open routes `GET /api/public/{token}`, `POST /api/public/{token}/unlock` and `GET /api/public/{token}/audio`, which take no login. A link that does not exist, has expired or was revoked is the same 404. A correct PIN returns a one-hour access token for the audio URL; it is signed with a key kept in memory, so a restart asks for the PIN again. Deleting a job deletes its links and rendered copies.
+
 ## Limits
 
 5 waiting jobs per user, 5000 characters of text, reference clips of 1 to 30 seconds. Cloned voices are private to their owner and need the consent checkbox.

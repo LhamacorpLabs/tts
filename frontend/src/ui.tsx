@@ -74,9 +74,10 @@ export function Mark({ size = 32 }: { size?: number }) {
   return <span className="mark" style={{ width: size, height: size }} aria-hidden="true"><i /><i /><i /><i /><i /></span>;
 }
 
-type IconName = "retry" | "chevron" | "mic" | "users" | "play" | "pause" | "download" | "trash" | "edit" | "clock" | "x" | "upload" | "sliders" | "globe" | "spark" | "lock" | "mail" | "server" | "plus";
+type IconName = "retry" | "chevron" | "mic" | "users" | "play" | "pause" | "download" | "trash" | "edit" | "clock" | "x" | "upload" | "sliders" | "globe" | "spark" | "lock" | "mail" | "server" | "plus" | "link";
 const PATHS: Record<IconName, ReactNode> = {
   plus: <path d="M12 5v14M5 12h14" />,
+  link: <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />,
   chevron: <path d="M6 9l6 6 6-6" />,
   retry: <path d="M4 12a8 8 0 0 1 14-5.3M20 4v4h-4M20 12a8 8 0 0 1-14 5.3M4 20v-4h4" />,
   mic: <><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z" /><path d="M19 11a7 7 0 0 1-14 0M12 18v3" /></>,

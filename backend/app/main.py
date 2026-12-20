@@ -5,10 +5,12 @@ import io
 import json
 import logging
 import re
+import secrets
 import shutil
 import threading
 import zipfile
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import soundfile as sf
@@ -16,14 +18,15 @@ import yaml
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .auth import AuthClient, AuthUnavailable, Unauthorized, User
 from .config import Settings
-from .db import Store, new_id
+from .db import Store, new_id, now_iso
 from . import peaks as waveform
 from .effects import Effects, render_wav
 from .remote import RemoteManager
+from . import shares as sharing
 from .workers import ManagerFactory, WorkerPool, check_worker_url
 from .smq import SmqClient, SmqError
 from .watchdog import reap
@@ -69,6 +72,27 @@ class WorkerProbe(BaseModel):
 class EffectPresetCreate(BaseModel):
     name: str
     settings: Effects
+
+
+class ShareCreate(BaseModel):
+    pin: str | None = None                    # 6 to 10 digits; none means anyone with the link can listen
+    expires_in_hours: int | None = Field(default=None, ge=1, le=24 * 365)   # none: until revoked
+    allow_download: bool = False
+    show_text: bool = False
+    effects: Effects | None = None            # applied once, now; the link serves that rendered copy
+
+
+class PinAttempt(BaseModel):
+    pin: str
+
+
+def share_view(share: dict) -> dict:
+    expires = share["expires_at"]
+    return {"id": share["id"], "job_id": share["job_id"], "path": f"/s/{share['id']}",
+            "has_pin": bool(share["pin_hash"]), "with_effects": bool(share["audio_path"]),
+            "allow_download": bool(share["allow_download"]), "show_text": bool(share["show_text"]),
+            "expires_at": expires, "expired": bool(expires and expires <= now_iso()),
+            "created_at": share["created_at"], "opened": share["opened"]}
 
 
 def preset_view(preset: dict) -> dict:
@@ -193,9 +217,12 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
             store.set_peaks(table, row["id"], waveform.dumps(found))  # type: ignore[arg-type]
         return found
 
-    def jview(job: dict) -> dict:
+    def jview(job: dict, shared: int | None = None) -> dict:
         done = job["state"] == "done"
-        return job_view(job, stored_peaks("jobs", job, job["raw_path"]) if done else None)
+        view = job_view(job, stored_peaks("jobs", job, job["raw_path"]) if done else None)
+        if done:
+            view["shares"] = store.share_counts([job["id"]]).get(job["id"], 0) if shared is None else shared
+        return view
 
     def vview(voice: dict) -> dict:
         return voice_view(voice, stored_peaks("voices", voice, voice["ref_path"]))
@@ -394,7 +421,9 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
                   user: User = Depends(get_user)):
         if all and not user.is_admin:
             raise HTTPException(403, "Only admins can list everyone's jobs.")
-        return [jview(j) for j in store.list_jobs(None if all else user.id, limit, offset)]
+        jobs = store.list_jobs(None if all else user.id, limit, offset)
+        counts = store.share_counts([j["id"] for j in jobs if j["state"] == "done"])
+        return [jview(j, counts.get(j["id"], 0)) for j in jobs]
 
     @app.get("/api/jobs/{job_id}")
     def get_job(job_id: str, user: User = Depends(get_user)):
@@ -408,6 +437,131 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
     def render_job(job_id: str, fx: Effects, user: User = Depends(get_user)):
         """Apply effects to the stored raw audio on the CPU. Nothing is saved; the original stays untouched."""
         return Response(render_wav(audio_path(job_for(user, job_id)), fx), media_type="audio/wav")
+
+    # --- share links ----------------------------------------------------------------------------------------
+
+    signer = sharing.AccessSigner()
+    app.state.signer = signer
+
+    def share_for(user: User, token: str) -> dict:
+        share = store.get_share(token)
+        if share is None or share["owner_id"] != user.id:
+            raise HTTPException(404, "Link not found")
+        return share
+
+    @app.post("/api/jobs/{job_id}/shares", status_code=201)
+    def create_share(job_id: str, body: ShareCreate, user: User = Depends(get_user)):
+        job = job_for(user, job_id)
+        raw = audio_path(job)
+        pin = (body.pin or "").strip() or None
+        if pin and not sharing.valid_pin(pin):
+            raise HTTPException(422, f"The PIN must be {sharing.PIN_MIN} to {sharing.PIN_MAX} digits.")
+        token = secrets.token_urlsafe(16)
+        copy: str | None = None
+        if body.effects is not None and body.effects != Effects():
+            target = settings.data_dir / "jobs" / job_id / "shares" / f"{token}.wav"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(render_wav(raw, body.effects))
+            copy = str(target)
+        expires = None
+        if body.expires_in_hours:
+            expires = (datetime.now(timezone.utc) + timedelta(hours=body.expires_in_hours)).isoformat(timespec="microseconds")
+        share = store.add_share(token=token, job_id=job_id, owner_id=user.id, pin_hash=sharing.hash_pin(pin) if pin else None,
+                                audio_path=copy, allow_download=body.allow_download, show_text=body.show_text, expires_at=expires)
+        return share_view(share)
+
+    @app.get("/api/jobs/{job_id}/shares")
+    def list_shares(job_id: str, user: User = Depends(get_user)):
+        job_for(user, job_id)
+        return [share_view(s) for s in store.list_shares(job_id) if s["owner_id"] == user.id]
+
+    @app.delete("/api/shares/{token}", status_code=204)
+    def revoke_share(token: str, user: User = Depends(get_user)):
+        share = share_for(user, token)
+        if share["audio_path"]:
+            Path(share["audio_path"]).unlink(missing_ok=True)
+        store.delete_share(token)
+        return Response(status_code=204)
+
+    # The routes below are open to anyone who has the link: no login. Every failure for a link that does not
+    # exist, has expired or was revoked is the same 404, so a visitor learns nothing about which it was.
+
+    def live_share(token: str) -> tuple[dict, dict]:
+        share = store.get_share(token)
+        gone = HTTPException(404, "This link is no longer available.")
+        if share is None or (share["expires_at"] and share["expires_at"] <= now_iso()):
+            raise gone
+        job = store.get_job(share["job_id"])
+        if job is None:
+            raise gone
+        try:
+            audio_path(job)
+        except HTTPException:
+            raise gone
+        if share["audio_path"] and not Path(share["audio_path"]).exists():
+            raise gone
+        return share, job
+
+    def lock_remaining(share: dict) -> int:
+        until = share["locked_until"]
+        if not until or until <= now_iso():
+            return 0
+        return max(1, int((datetime.fromisoformat(until) - datetime.now(timezone.utc)).total_seconds()))
+
+    def locked_error(seconds: int) -> HTTPException:
+        minutes = -(-seconds // 60)
+        return HTTPException(429, f"Too many attempts. Try again in {minutes} minute{'s' if minutes != 1 else ''}.",
+                             headers={"Retry-After": str(seconds)})
+
+    def public_view(share: dict, job: dict, access: str | None) -> dict:
+        path = share["audio_path"] or job["raw_path"]
+        if share["audio_path"]:
+            duration, peaks = sf.info(path).duration, waveform.peaks_for_file(path)
+        else:
+            duration, peaks = job["duration_seconds"], stored_peaks("jobs", job, path)
+        url = f"/api/public/{share['id']}/audio" + (f"?access={access}" if access else "")
+        return {"requires_pin": False, "voice_label": job["voice_label"], "language": job["language"],
+                "duration_seconds": duration, "peaks": peaks, "allow_download": bool(share["allow_download"]),
+                "text": job["text"] if share["show_text"] else None, "audio_url": url}
+
+    @app.get("/api/public/{token}")
+    def public_share(token: str):
+        share, job = live_share(token)
+        if share["pin_hash"]:
+            return {"requires_pin": True, "locked_seconds": lock_remaining(share)}
+        store.note_opened(token)
+        return public_view(share, job, None)
+
+    @app.post("/api/public/{token}/unlock")
+    def public_unlock(token: str, body: PinAttempt):
+        share, job = live_share(token)
+        if not share["pin_hash"]:
+            return public_view(share, job, None)
+        remaining = lock_remaining(share)
+        if remaining:
+            raise locked_error(remaining)
+        if not (sharing.valid_pin(body.pin) and sharing.check_pin(body.pin, share["pin_hash"])):
+            updated = store.note_failed_pin(token, sharing.MAX_FAILED_PINS, sharing.LOCK_SECONDS) or share
+            remaining = lock_remaining(updated)
+            if remaining:
+                raise locked_error(remaining)
+            left = sharing.MAX_FAILED_PINS - updated["failed_attempts"]
+            raise HTTPException(403, f"Wrong PIN. {left} {'try' if left == 1 else 'tries'} left.")
+        store.clear_failed_pins(token)
+        store.note_opened(token)
+        return public_view(share, job, signer.issue(token))
+
+    @app.get("/api/public/{token}/audio")
+    def public_audio(token: str, access: str | None = None, download: bool = False):
+        share, job = live_share(token)
+        if share["pin_hash"] and not signer.valid(token, access):
+            raise HTTPException(403, "Enter the PIN to listen.")
+        if download and not share["allow_download"]:
+            raise HTTPException(403, "The owner turned downloads off for this link.")
+        name = f"{re.sub(r'[^A-Za-z0-9._-]+', '_', job['voice_label'] or 'audio')}.wav"
+        return FileResponse(share["audio_path"] or job["raw_path"], media_type="audio/wav",
+                            **({"filename": name, "content_disposition_type": "attachment"} if download else {}),
+                            headers={"Cache-Control": "private, no-store"})
 
     # --- GPU workers (admin) --------------------------------------------------------------------------------
 
