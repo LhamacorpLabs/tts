@@ -131,7 +131,7 @@ export const probeWorker = (body: { url: string; token?: string; id?: string }) 
 // --- share links ------------------------------------------------------------------------------------------
 
 export interface Share {
-  id: string; job_id: string; path: string; has_pin: boolean; with_effects: boolean; allow_download: boolean
+  id: string; job_id: string; path: string; has_pin: boolean; pin: string | null; with_effects: boolean; allow_download: boolean
   show_text: boolean; expires_at: string | null; expired: boolean; created_at: string; opened: number
 }
 export interface ShareOptions {

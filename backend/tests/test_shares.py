@@ -253,3 +253,45 @@ def test_opens_are_counted(client, tokens, drain):
     for _ in range(3):
         client.get(f"/api/public/{link}")
     assert client.get(f"/api/jobs/{job_id}/shares", headers=tokens["alice"]).json()[0]["opened"] == 3
+
+
+# --- the owner can look the PIN up ---------------------------------------------------------------------------
+
+def test_the_owner_can_read_the_pin_back_but_nobody_else_can(client, tokens, drain):
+    job_id = done_job(client, tokens, drain)
+    link = share(client, tokens, job_id, pin=PIN).json()
+    assert link["pin"] == PIN                                                  # shown when it is created
+    listed = client.get(f"/api/jobs/{job_id}/shares", headers=tokens["alice"]).json()
+    assert listed[0]["pin"] == PIN and listed[0]["has_pin"]                    # and any time later
+    assert client.get(f"/api/jobs/{job_id}/shares", headers=tokens["bob"]).status_code == 404
+
+    for response in (client.get(f"/api/public/{link['id']}"), client.post(f"/api/public/{link['id']}/unlock", json={"pin": PIN})):
+        assert PIN not in response.text                                         # the listener side never carries it
+    assert PIN not in client.get(f"/api/public/{link['id']}/audio?access=x").text
+
+
+def test_a_public_link_has_no_pin(client, tokens, drain):
+    job_id = done_job(client, tokens, drain)
+    assert share(client, tokens, job_id).json()["pin"] is None
+
+
+def test_a_link_made_before_pins_were_kept_still_works_and_reports_no_pin(app, client, tokens, drain):
+    job_id = done_job(client, tokens, drain)
+    link = share(client, tokens, job_id, pin=PIN).json()["id"]
+    app.state.store._exec("UPDATE shares SET pin_plain=NULL WHERE id=?", (link,))   # as an older row would be
+    listed = client.get(f"/api/jobs/{job_id}/shares", headers=tokens["alice"]).json()[0]
+    assert listed["has_pin"] is True and listed["pin"] is None
+    assert client.post(f"/api/public/{link}/unlock", json={"pin": PIN}).status_code == 200
+
+
+def test_an_older_database_gets_the_pin_column(tmp_path):
+    import sqlite3
+    from app.db import Store
+    path = tmp_path / "old.db"
+    with sqlite3.connect(path) as conn:
+        conn.execute("CREATE TABLE shares (id TEXT PRIMARY KEY, job_id TEXT NOT NULL, owner_id TEXT NOT NULL, pin_hash TEXT, audio_path TEXT,"
+                     " allow_download INTEGER NOT NULL DEFAULT 0, show_text INTEGER NOT NULL DEFAULT 0, expires_at TEXT, created_at TEXT NOT NULL,"
+                     " opened INTEGER NOT NULL DEFAULT 0, failed_attempts INTEGER NOT NULL DEFAULT 0, locked_until TEXT)")
+        conn.execute("INSERT INTO shares(id, job_id, owner_id, pin_hash, created_at) VALUES ('t','j','o','h','2026-01-01')")
+    store = Store(path)
+    assert store.get_share("t")["pin_plain"] is None

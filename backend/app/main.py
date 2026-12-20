@@ -88,9 +88,10 @@ class PinAttempt(BaseModel):
 
 
 def share_view(share: dict) -> dict:
+    """For the owner only: it includes the PIN. Nothing under /api/public ever uses it."""
     expires = share["expires_at"]
     return {"id": share["id"], "job_id": share["job_id"], "path": f"/s/{share['id']}",
-            "has_pin": bool(share["pin_hash"]), "with_effects": bool(share["audio_path"]),
+            "has_pin": bool(share["pin_hash"]), "pin": share["pin_plain"], "with_effects": bool(share["audio_path"]),
             "allow_download": bool(share["allow_download"]), "show_text": bool(share["show_text"]),
             "expires_at": expires, "expired": bool(expires and expires <= now_iso()),
             "created_at": share["created_at"], "opened": share["opened"]}
@@ -467,7 +468,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         expires = None
         if body.expires_in_hours:
             expires = (datetime.now(timezone.utc) + timedelta(hours=body.expires_in_hours)).isoformat(timespec="microseconds")
-        share = store.add_share(token=token, job_id=job_id, owner_id=user.id, pin_hash=sharing.hash_pin(pin) if pin else None,
+        share = store.add_share(token=token, job_id=job_id, owner_id=user.id, pin_hash=sharing.hash_pin(pin) if pin else None, pin_plain=pin,
                                 audio_path=copy, allow_download=body.allow_download, show_text=body.show_text, expires_at=expires)
         return share_view(share)
 
