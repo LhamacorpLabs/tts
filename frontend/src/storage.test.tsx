@@ -4,7 +4,7 @@ import App from "./App";
 import StorageMeter, { fmtBytes, storageLevel } from "./components/StorageMeter";
 
 const config = {
-  kinds: ["preset"], presets: ["aiden"], languages: ["English"], consent_text: "", max_text_chars: 5000, max_queued_per_user: 2,
+  kinds: ["preset"], presets: ["aiden"], languages: ["English"], consent_text: "", max_text_chars: 500, max_queued_per_user: 2,
   reference_seconds: { min: 1, max: 30 },
 };
 let jobs: unknown[] = [];

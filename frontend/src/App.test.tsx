@@ -4,7 +4,7 @@ import App from "./App";
 
 const config = {
   kinds: ["preset", "clone"], presets: ["aiden"], languages: ["English", "German"], consent_text: "I have permission.",
-  max_text_chars: 5000, max_queued_per_user: 2, reference_seconds: { min: 1, max: 30 },
+  max_text_chars: 500, max_queued_per_user: 2, reference_seconds: { min: 1, max: 30 },
 };
 const voices = { presets: [{ id: "aiden", name: "aiden" }], clones: [{ id: "v1", name: "Me", ref_text: "hi", created_at: "", audio_url: "/api/voices/v1/audio" }] };
 let jobs: unknown[] = [];

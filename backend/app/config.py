@@ -62,7 +62,7 @@ class Settings:
     visibility_seconds: int = 600
     max_attempts: int = 3
     sweep_after_seconds: float = 600.0  # a job still queued this long gets its message sent again; 0 disables
-    max_text_chars: int = 5000
+    max_text_chars: int = 500
     chunk_chars: int = 300
     max_queued_per_user: int = 5
     token_cache_seconds: int = 60
@@ -101,7 +101,7 @@ class Settings:
             visibility_seconds=int(env.get("VISIBILITY_SECONDS", "600")),
             max_attempts=int(env.get("MAX_ATTEMPTS", "3")),
             sweep_after_seconds=float(env.get("SWEEP_AFTER_SECONDS", "600")),
-            max_text_chars=int(env.get("MAX_TEXT_CHARS", "5000")),
+            max_text_chars=int(env.get("MAX_TEXT_CHARS", "500")),
             max_queued_per_user=int(env.get("MAX_QUEUED_PER_USER", "5")),
             storage_quota_bytes=int(float(env.get("STORAGE_QUOTA_MB", "100")) * 1_000_000),
         )
