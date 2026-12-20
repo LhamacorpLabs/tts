@@ -56,8 +56,6 @@ CREATE TABLE IF NOT EXISTS effect_presets (
 );
 """
 
-ACTIVE = ("queued", "running")
-
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -141,11 +139,11 @@ class Store:
 
     def create_job(self, *, owner_id: str, owner_name: str, kind: str, voice: str, voice_label: str, text: str,
                    language: str, instruct: str | None) -> dict:
-        job_id = new_id()
+        job_id, now = new_id(), now_iso()
         self._exec(
             "INSERT INTO jobs(id, owner_id, owner_name, kind, voice, voice_label, text, language, instruct, state, created_at, queued_at)"
             " VALUES (?,?,?,?,?,?,?,?,?,'queued',?,?)",
-            (job_id, owner_id, owner_name, kind, voice, voice_label, text, language, instruct, now_iso(), now_iso()))
+            (job_id, owner_id, owner_name, kind, voice, voice_label, text, language, instruct, now, now))
         return self.get_job(job_id)  # type: ignore[return-value]
 
     def get_job(self, job_id: str) -> dict | None:
@@ -164,7 +162,7 @@ class Store:
     def stale_queued(self, older_than_seconds: float, limit: int = 50) -> list[dict]:
         """Jobs still 'queued' whose queue message was sent (or last re-sent) longer ago than this."""
         cutoff = (datetime.now(timezone.utc) - timedelta(seconds=older_than_seconds)).isoformat(timespec="seconds")
-        return self._all("SELECT id, kind FROM jobs WHERE state='queued' AND COALESCE(queued_at, created_at) < ?"
+        return self._all("SELECT id FROM jobs WHERE state='queued' AND COALESCE(queued_at, created_at) < ?"
                          " ORDER BY created_at LIMIT ?", (cutoff, limit))
 
     def mark_requeued(self, job_id: str) -> None:

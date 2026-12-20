@@ -8,7 +8,6 @@ Failures are split in two so the consumer can react properly:
 from __future__ import annotations
 
 import io
-import logging
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -19,10 +18,9 @@ import numpy as np
 import soundfile as sf
 import yaml
 
-log = logging.getLogger("remote")
 
 Progress = Callable[[int, int], None]
-GAP_SECONDS = 0.25   # silence between chunks
+GAP_SECONDS = 0.25
 
 
 @dataclass(frozen=True)
@@ -56,8 +54,8 @@ def _detail(res: httpx.Response) -> str:
 
 
 class RemoteEngine:
-    def __init__(self, manager: "RemoteManager", kind: str):
-        self.manager, self.kind = manager, kind
+    def __init__(self, manager: "RemoteManager"):
+        self.manager = manager
 
     def synthesize(self, request: SpeechRequest, chunks: list[str], progress: Progress) -> tuple[np.ndarray, int]:
         ref = Path(request.ref_audio).read_bytes() if request.ref_audio else None
@@ -113,7 +111,7 @@ class RemoteManager:
     # --- synthesis ------------------------------------------------------------------------------------------
 
     def engine_for(self, kind: str) -> RemoteEngine:
-        return RemoteEngine(self, kind)
+        return RemoteEngine(self)
 
     def synthesize_chunk(self, request: SpeechRequest, text: str, ref: bytes | None) -> tuple[np.ndarray, int]:
         data = {"kind": request.kind, "text": text, "language": request.language}

@@ -96,27 +96,23 @@ class Consumer:
 
     # --- one message ----------------------------------------------------------------------------------------
 
-    def _handle(self, queue: str, message: dict) -> bool:
-        """Returns True if a job actually ran."""
+    def _handle(self, queue: str, message: dict) -> None:
         receipt = message["receiptHandle"]
-        ran = False
         try:
             try:
                 job_id = json.loads(message["body"])["jobId"]
             except (ValueError, KeyError, TypeError):
                 log.warning("dropping malformed message %s", message.get("id"))
-                return False
+                return
             if message.get("receiveCount", 1) > self.settings.max_attempts:
                 self.store.fail(job_id, f"Gave up after {self.settings.max_attempts} attempts")
-                return False
+                return
             job = self.store.claim(job_id, self.instance_id)
             if job is None:
-                return False  # cancelled, already finished, or unknown
-            ran = True
+                return  # cancelled, already finished, or unknown
             self._run(job, queue, receipt)
         finally:
             self._delete(queue, receipt)
-        return ran
 
     def _run(self, job: dict, queue: str, receipt: str) -> None:
         """Runs the job. Whatever goes wrong (worker error, timeout, out of memory, worker unreachable), the job ends
