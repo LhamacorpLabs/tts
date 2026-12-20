@@ -93,6 +93,10 @@ class _QwenBase(Engine):
         try:
             import torch
             torch.cuda.empty_cache()
+            if torch.cuda.is_available():
+                # allocated ~0 while nvidia-smi still shows memory = CUDA context/libraries, not the model
+                log.info("after unload: torch allocated %.0f MiB, reserved %.0f MiB",
+                         torch.cuda.memory_allocated() / 2**20, torch.cuda.memory_reserved() / 2**20)
         except Exception:  # torch missing or no CUDA: nothing to free
             pass
 
