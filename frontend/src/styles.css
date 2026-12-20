@@ -567,3 +567,12 @@ table.an-t { width: 100%; border-collapse: collapse; font-size: 13px; }
 .vcard .vwho { flex: 1; min-width: 0; }
 .vstatus svg { flex: none; }
 .vcard { min-width: 0; }
+
+/* account page */
+.account { max-width: 680px; }
+.account-card { display: flex; flex-direction: column; gap: 18px; padding: 20px; background: var(--panel); border: 1px solid var(--line2); border-radius: 18px; }
+.account-card input:not([type=file]):not([type=checkbox]) { width: 100%; background: var(--field); border: 1px solid var(--line2); border-radius: 10px; padding: 10px 12px; }
+.account-card input:disabled { opacity: .6; cursor: not-allowed; }
+.account-pic { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.account-pic .btnline { margin-bottom: 8px; }
+.initial.big { width: 72px; height: 72px; font-size: 26px; }

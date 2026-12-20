@@ -18,7 +18,7 @@ async function fetchProfile(token: string): Promise<Profile | null> {
 }
 
 /** The signed-in user's display name (null when unset) and a blob URL of their picture (null when none). */
-export function useProfile(token: string): { displayName: string | null; avatar: string | null } {
+export function useProfile(token: string, version = 0): { displayName: string | null; avatar: string | null } {
   const [state, setState] = useState<{ displayName: string | null; avatar: string | null }>({ displayName: null, avatar: null });
   useEffect(() => {
     let revoked = false, made: string | null = null;
@@ -28,6 +28,6 @@ export function useProfile(token: string): { displayName: string | null; avatar:
       setState({ displayName: p.displayName, avatar: made });
     }).catch(() => { /* fall back to the username and initial */ });
     return () => { revoked = true; if (made) URL.revokeObjectURL(made); setState({ displayName: null, avatar: null }); };
-  }, [token]);
+  }, [token, version]);
   return state;
 }
