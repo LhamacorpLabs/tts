@@ -45,7 +45,8 @@ CREATE TABLE IF NOT EXISTS jobs (
   created_at TEXT NOT NULL,
   started_at TEXT,
   finished_at TEXT,
-  queued_at TEXT
+  queued_at TEXT,
+  favorite INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS jobs_owner ON jobs(owner_id, created_at);
 
@@ -112,9 +113,11 @@ class Store:
             with closing(self._connect()) as conn, conn:
                 conn.execute(f"PRAGMA journal_mode={mode}")
                 conn.executescript(SCHEMA)
-                for table, column in (("jobs", "queued_at"), ("jobs", "peaks"), ("jobs", "worker_name"), ("voices", "peaks"), ("shares", "pin_plain")):  # older databases
+                for table, column, decl in (("jobs", "queued_at", "TEXT"), ("jobs", "peaks", "TEXT"), ("jobs", "worker_name", "TEXT"),
+                                            ("jobs", "favorite", "INTEGER NOT NULL DEFAULT 0"), ("voices", "peaks", "TEXT"),
+                                            ("shares", "pin_plain", "TEXT")):  # older databases
                     if column not in {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}:
-                        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
+                        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
         except sqlite3.OperationalError as exc:
             raise RuntimeError(
                 f"Cannot use the database at {self.path}: {exc}. Check that the folder is writable by the container's "
@@ -181,11 +184,17 @@ class Store:
     def get_job(self, job_id: str) -> dict | None:
         return self._one("SELECT * FROM jobs WHERE id=?", (job_id,))
 
-    def list_jobs(self, owner_id: str | None, limit: int, offset: int) -> list[dict]:
-        if owner_id is None:
-            return self._all("SELECT * FROM jobs ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?", (limit, offset))
-        return self._all("SELECT * FROM jobs WHERE owner_id=? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
-                         (owner_id, limit, offset))
+    def list_jobs(self, owner_id: str | None, limit: int, offset: int, favorites_only: bool = False) -> list[dict]:
+        where, args = [], []
+        if owner_id is not None:
+            where.append("owner_id=?"); args.append(owner_id)
+        if favorites_only:
+            where.append("favorite=1")
+        clause = f" WHERE {' AND '.join(where)}" if where else ""
+        return self._all(f"SELECT * FROM jobs{clause} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?", (*args, limit, offset))
+
+    def set_favorite(self, job_id: str, favorite: bool) -> None:
+        self._exec("UPDATE jobs SET favorite=? WHERE id=?", (1 if favorite else 0, job_id))
 
     def count_active(self, owner_id: str) -> int:
         row = self._one("SELECT COUNT(*) AS n FROM jobs WHERE owner_id=? AND state IN ('queued','running')", (owner_id,))

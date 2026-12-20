@@ -1,5 +1,5 @@
 import { KeyboardEvent, useCallback, useState } from "react";
-import { AppConfig, Effects, Job, NEUTRAL_EFFECTS, Voices, cancelJob, createJob, deleteJob, downloadAudio, getJobs, getVoices, retryJob } from "../api";
+import { AppConfig, Effects, Job, NEUTRAL_EFFECTS, Voices, cancelJob, createJob, deleteJob, downloadAudio, getJobs, getVoices, retryJob, setFavorite } from "../api";
 import ConfirmDialog from "../components/ConfirmDialog";
 import CopyTextButton from "../components/CopyTextButton";
 import ShareDialog from "../components/ShareDialog";
@@ -23,7 +23,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const [jobs, setJobs] = useState<Job[]>([]);
   const [all, setAll] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [filter, setFilter] = useState<"all" | "active" | "done">("all");
+  const [filter, setFilter] = useState<"all" | "active" | "done" | "favorites">("all");
   const [pendingDelete, setPendingDelete] = useState<Job | null>(null);
   const [fxOpen, setFxOpen] = useState(false);   // the effects sheet, on a narrow screen
   const [sharing, setSharing] = useState<Job | null>(null);
@@ -37,7 +37,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const [busy, setBusy] = useState(false);
   const player = useAudioPlayer();
 
-  const refresh = useCallback(async () => setJobs(await getJobs(all ? 200 : 50, all)), [all]);
+  const refresh = useCallback(async () => setJobs(await getJobs(all ? 200 : 50, all, filter === "favorites")), [all, filter]);
   usePoll(refresh, 5000);
   usePoll(async () => { const v = await getVoices(); setVoices(v); setVoice((cur) => cur || `preset:${v.presets[0]?.id ?? ""}`); }, 30000);
 
@@ -46,7 +46,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const voiceName = isPreset ? voiceId : voices?.clones.find((c) => c.id === voiceId)?.name ?? "";
   const activeCount = jobs.filter((j) => !all && (j.state === "queued" || j.state === "running")).length;
   const atLimit = activeCount >= config.max_queued_per_user;
-  const shownJobs = jobs.filter((j) => filter === "all" || (filter === "done" ? j.state === "done" : j.state === "queued" || j.state === "running"));
+  const shownJobs = jobs.filter((j) => filter === "all" || (filter === "done" ? j.state === "done" : filter === "favorites" ? !!j.favorite : j.state === "queued" || j.state === "running"));
   const canGenerate = !busy && !!text.trim() && !!voiceId && !atLimit;
   const selected = jobs.find((j) => j.id === selectedId && j.state === "done") ?? jobs.find((j) => j.state === "done") ?? null;
   const onFxChange = useCallback((fx: Effects) => setLiveFx({ id: selected?.id ?? null, fx }), [selected?.id]);
@@ -113,8 +113,8 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
         <div className="section-head">
           <h2>Recent</h2>
           <div className="seg" role="group" aria-label="Filter jobs">
-            {(["all", "active", "done"] as const).map((f) => (
-              <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>{f === "all" ? "All" : f === "active" ? "Active" : "Done"}</button>
+            {(["all", "active", "done", "favorites"] as const).map((f) => (
+              <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>{f === "all" ? "All" : f === "active" ? "Active" : f === "done" ? "Done" : "★ Favorites"}</button>
             ))}
           </div>
           <span className="spacer" />
@@ -141,6 +141,10 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
                   <span className={`meta mono ${j.state}`}>{meta(j)}{all ? ` · ${j.owner}` : ""}</span>
                   <CopyTextButton className="copy-text" text={j.text} label={`Copy text of ${j.voice_label}`} onFail={setError} />
                   <span className="acts">
+                    {j.state === "done" && (
+                      <button className={`icon-btn ${j.favorite ? "fav" : ""}`} aria-pressed={!!j.favorite} aria-label={`${j.favorite ? "Unfavorite" : "Favorite"} ${j.voice_label}`}
+                        title={j.favorite ? "Remove from favorites" : "Add to favorites"} onClick={() => act(() => setFavorite(j.id, !j.favorite))}><Icon name="star" /></button>
+                    )}
                     {j.state === "done" && (
                       <button className="icon-btn fx-open" aria-label={`Effects for ${j.voice_label}`} onClick={() => { setSelectedId(j.id); setFxOpen(true); }}><Icon name="sliders" /></button>
                     )}

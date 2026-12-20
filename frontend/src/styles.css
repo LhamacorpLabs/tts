@@ -321,6 +321,8 @@ label.inline { display: flex; align-items: center; gap: 8px; color: var(--soft);
 
 /* sharing */
 .icon-btn.shared { color: var(--accent); }
+.icon-btn.fav { color: var(--accent); }
+.icon-btn.fav svg { fill: currentColor; }
 .sharedlg { max-width: 440px; gap: 16px; max-height: calc(100vh - 32px); overflow-y: auto; }
 .sharedlg p { display: block; -webkit-line-clamp: unset; overflow: visible; margin-top: 6px; }
 .sharedlg .dialog-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }

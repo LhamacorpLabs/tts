@@ -105,6 +105,7 @@ def preset_view(preset: dict) -> dict:
 def job_view(job: dict, peaks: list[int] | None = None) -> dict:
     view = {field: job[field] for field in JOB_FIELDS}
     view["owner"] = job["owner_name"]
+    view["favorite"] = bool(job["favorite"])
     view["progress"] = {"done": job["progress_done"], "total": job["progress_total"]}
     if job["state"] == "done":
         view["audio_url"] = f"/api/jobs/{job['id']}/audio"
@@ -420,10 +421,10 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
 
     @app.get("/api/jobs")
     def list_jobs(limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0), all: bool = False,
-                  user: User = Depends(get_user)):
+                  favorite: bool = False, user: User = Depends(get_user)):
         if all and not user.is_admin:
             raise HTTPException(403, "Only admins can list everyone's jobs.")
-        jobs = store.list_jobs(None if all else user.id, limit, offset)
+        jobs = store.list_jobs(None if all else user.id, limit, offset, favorite)
         counts = store.share_counts([j["id"] for j in jobs if j["state"] == "done"])
         return [jview(j, counts.get(j["id"], 0)) for j in jobs]
 
@@ -434,6 +435,18 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
     @app.get("/api/jobs/{job_id}/audio")
     def job_audio(job_id: str, user: User = Depends(get_user)):
         return FileResponse(audio_path(job_for(user, job_id)), media_type="audio/wav")
+
+    @app.put("/api/jobs/{job_id}/favorite")
+    def favorite_job(job_id: str, user: User = Depends(get_user)):
+        job_for(user, job_id)
+        store.set_favorite(job_id, True)
+        return jview(store.get_job(job_id))
+
+    @app.delete("/api/jobs/{job_id}/favorite")
+    def unfavorite_job(job_id: str, user: User = Depends(get_user)):
+        job_for(user, job_id)
+        store.set_favorite(job_id, False)
+        return jview(store.get_job(job_id))
 
     @app.post("/api/jobs/{job_id}/render")
     def render_job(job_id: str, fx: Effects, user: User = Depends(get_user)):
