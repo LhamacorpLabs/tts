@@ -49,7 +49,7 @@ def create_app(config: dict | None = None, *, token: str | None = None, idle_unl
 
     # A synthesis (or a model load) that runs longer than its limit is treated as stuck. 0 turns a limit off.
     synth_limit = (synthesis_timeout_seconds if synthesis_timeout_seconds is not None
-                   else float(os.environ.get("SYNTHESIS_TIMEOUT_SECONDS", "300")))
+                   else float(os.environ.get("SYNTHESIS_TIMEOUT_SECONDS", "120")))
     load_limit = float(os.environ.get("MODEL_LOAD_TIMEOUT_SECONDS", "1800"))   # a first download can be slow
     exit_fn = exit_fn or os._exit
     stuck = threading.Event()                    # set once a synthesis was abandoned: the process is about to restart

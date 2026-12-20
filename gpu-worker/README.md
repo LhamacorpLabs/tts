@@ -43,7 +43,7 @@ Keep port 9000 on a private network (LAN, VPN or tunnel). The token protects it,
 
 ## Stuck syntheses
 
-A synthesis that runs longer than `SYNTHESIS_TIMEOUT_SECONDS` (default 300; `0` turns the limit off) counts as stuck, and so does a model load that runs longer than `MODEL_LOAD_TIMEOUT_SECONDS` (default 1800; a first download can be slow). A thread stuck in a GPU call can't be killed, so the worker answers **504**, reports `503` on `/health` for a moment, and then exits. Docker's `restart: unless-stopped` starts a fresh process with a clean GPU.
+A synthesis that runs longer than `SYNTHESIS_TIMEOUT_SECONDS` (default 120; `0` turns the limit off) counts as stuck, and so does a model load that runs longer than `MODEL_LOAD_TIMEOUT_SECONDS` (default 1800; a first download can be slow). A thread stuck in a GPU call can't be killed, so the worker answers **504**, reports `503` on `/health` for a moment, and then exits. Docker's `restart: unless-stopped` starts a fresh process with a clean GPU.
 
 The backend marks that job **failed** with the worker's message, and the person can retry it. The same goes for any other error: a model error (500), running out of GPU memory (reported as "The GPU ran out of memory…", and the cache is cleared), or a worker that is unreachable. Jobs queued behind wait until the worker's `/health` is OK again.
 
