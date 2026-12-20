@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "./App";
 
@@ -123,16 +123,19 @@ test("an admin registers a GPU worker and can test, disable and remove it", asyn
   await user.click(await screen.findByRole("button", { name: "GPUs" }));
   expect(await screen.findByText("http://gpu-1:9000")).toBeInTheDocument();
 
-  const add = screen.getByRole("button", { name: "Add worker" });
+  expect(screen.queryByLabelText("Address")).not.toBeInTheDocument();     // the form stays hidden until asked for
+  await user.click(screen.getByRole("button", { name: "Add worker" }));
+  const dialog = within(screen.getByRole("dialog"));
+  const add = dialog.getByRole("button", { name: "Add worker" });
   expect(add).toBeDisabled();
-  await user.type(screen.getByLabelText("Name"), "gpu-2");
-  await user.type(screen.getByLabelText("Address"), "http://192.168.178.165:9000");
-  await user.type(screen.getByLabelText("Token"), "s3cret");
-  await user.click(screen.getByRole("button", { name: "Test connection" }));
+  await user.type(dialog.getByLabelText("Name"), "gpu-2");
+  await user.type(dialog.getByLabelText("Address"), "http://192.168.178.165:9000");
+  await user.type(dialog.getByLabelText("Token"), "s3cret");
+  await user.click(dialog.getByRole("button", { name: "Test connection" }));
   expect(await screen.findByText("Reachable, and the token is accepted.")).toBeInTheDocument();
   await user.click(add);
   expect(await screen.findByText("http://192.168.178.165:9000")).toBeInTheDocument();
-  expect(screen.getByLabelText("Token")).toHaveValue("");     // the form is cleared, the token is not kept around
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();     // the dialog closes, the token is not kept around
 
   const [first] = screen.getAllByRole("switch");
   expect(first).toHaveAttribute("aria-checked", "true");
