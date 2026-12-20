@@ -46,7 +46,7 @@ function Sidebar({ page, setPage, session, onSignOut, profileVersion }: { page: 
 
   return (
     <aside className="sidebar">
-      <div className="brand"><Mark /><span><b>TTS Studio<em className="beta" title="Beta: still in development, some features may change or be missing">Beta</em></b><small>Text to speech</small></span></div>
+      <a className="brand" href="/" aria-label="TTS Studio home" onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; e.preventDefault(); setPage("studio"); }}><Mark /><span><b>TTS Studio<em className="beta" title="Beta: still in development, some features may change or be missing">Beta</em></b><small>Text to speech</small></span></a>
       <div className="navlabel">Workspace</div>
       <nav aria-label="Main">
         <button className={`navlink ${page === "studio" ? "active" : ""}`} onClick={() => setPage("studio")}>
