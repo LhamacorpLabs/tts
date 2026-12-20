@@ -94,8 +94,12 @@ function Listen({ share }: { share: PublicShare }) {
       </div>
       {player.error && <p className="error small" role="alert">{player.error}</p>}
       {share.allow_download && share.audio_url && (
-        <a className="btn wide" href={`${share.audio_url}${share.audio_url.includes("?") ? "&" : "?"}download=true`} download>
-          <Icon name="download" /> Download</a>
+        <div className="share-downloads">
+          <a className="btn wide" href={`${share.audio_url}${share.audio_url.includes("?") ? "&" : "?"}download=true`} download>
+            <Icon name="download" /> Download</a>
+          <a className="btn wide" href={`${share.audio_url}${share.audio_url.includes("?") ? "&" : "?"}download=true&format=mp3`} download>
+            <Icon name="download" /> Download MP3</a>
+        </div>
       )}
     </div>
   );
