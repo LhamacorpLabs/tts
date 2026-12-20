@@ -1,7 +1,7 @@
 # What the tests need, without qwen-tts and PyTorch (the tests use a fake engine). Used by CI.
 fastapi>=0.168.1
 uvicorn[standard]>=0.30
-pyyaml>=6
+pyyaml>=6.0.5
 soundfile>=0.14.0
 numpy>=1.26
 python-multipart>=0.0.36
