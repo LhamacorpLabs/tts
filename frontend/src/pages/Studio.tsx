@@ -1,8 +1,9 @@
 import { KeyboardEvent, useCallback, useState } from "react";
-import { AppConfig, Effects, Job, NEUTRAL_EFFECTS, Voices, cancelJob, createJob, deleteJob, downloadAudio, getJobs, getVoices, retryJob, setFavorite } from "../api";
+import { AppConfig, Effects, Job, NEUTRAL_EFFECTS, Voices, cancelJob, createJob, deleteJob, downloadAudio, getJobs, getStorage, getVoices, retryJob, setFavorite, Storage } from "../api";
 import ConfirmDialog from "../components/ConfirmDialog";
 import CopyTextButton from "../components/CopyTextButton";
 import ShareDialog from "../components/ShareDialog";
+import StorageMeter, { storageLevel } from "../components/StorageMeter";
 import EffectsPanel from "../components/EffectsPanel";
 import { Avatar, Icon, Wave, fmtDuration } from "../ui";
 import { useAudioPlayer } from "../useAudioPlayer";
@@ -21,6 +22,7 @@ function meta(j: Job): string {
 export default function Studio({ config, isAdmin, initialVoice }: { config: AppConfig; isAdmin: boolean; initialVoice: string | null }) {
   const [voices, setVoices] = useState<Voices | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
+  const [storage, setStorage] = useState<Storage | null>(null);
   const [all, setAll] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filter, setFilter] = useState<"all" | "active" | "done" | "favorites">("all");
@@ -37,7 +39,10 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const [busy, setBusy] = useState(false);
   const player = useAudioPlayer();
 
-  const refresh = useCallback(async () => setJobs(await getJobs(all ? 200 : 50, all, filter === "favorites")), [all, filter]);
+  const refresh = useCallback(async () => {
+    getStorage().then(setStorage).catch(() => {});   // a meter that cannot load is simply not shown
+    setJobs(await getJobs(all ? 200 : 50, all, filter === "favorites"));
+  }, [all, filter]);
   usePoll(refresh, 5000);
   usePoll(async () => { const v = await getVoices(); setVoices(v); setVoice((cur) => cur || `preset:${v.presets[0]?.id ?? ""}`); }, 30000);
 
@@ -47,7 +52,8 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const activeCount = jobs.filter((j) => !all && (j.state === "queued" || j.state === "running")).length;
   const atLimit = activeCount >= config.max_queued_per_user;
   const shownJobs = jobs.filter((j) => filter === "all" || (filter === "done" ? j.state === "done" : filter === "favorites" ? !!j.favorite : j.state === "queued" || j.state === "running"));
-  const canGenerate = !busy && !!text.trim() && !!voiceId && !atLimit;
+  const storageFull = !all && storageLevel(storage) === "full";
+  const canGenerate = !busy && !!text.trim() && !!voiceId && !atLimit && !storageFull;
   const selected = jobs.find((j) => j.id === selectedId && j.state === "done") ?? jobs.find((j) => j.state === "done") ?? null;
   const onFxChange = useCallback((fx: Effects) => setLiveFx({ id: selected?.id ?? null, fx }), [selected?.id]);
 
@@ -69,7 +75,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
       <section className="center">
         <header className="pagehead">
           <div><h1>Studio</h1><p className="muted">Turn text into natural speech with a preset or your own cloned voice.</p></div>
-          {!all && <span className="pill mono small">{activeCount} of {config.max_queued_per_user} job slots used</span>}
+          {!all && <div className="pills"><span className="pill mono small">{activeCount} of {config.max_queued_per_user} job slots used</span><StorageMeter storage={storage} /></div>}
         </header>
         <div className="editor">
           <div className="voicebar">
@@ -108,6 +114,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
           </div>
         </div>
         {atLimit && <p className="muted">You have {config.max_queued_per_user} jobs waiting; wait for one to finish.</p>}
+        {storageFull && <p className="muted">Your storage is full. Delete some audio to make room.</p>}
         {(error || player.error) && <p className="error" role="alert">{error || player.error}</p>}
 
         <div className="section-head">

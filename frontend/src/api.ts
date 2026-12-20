@@ -14,6 +14,7 @@ export interface AppConfig {
   kinds: string[]; presets: string[]; languages: string[]; consent_text: string
   max_text_chars: number; max_queued_per_user: number; reference_seconds: { min: number; max: number }
 }
+export interface Storage { used_bytes: number; quota_bytes: number }   // quota_bytes 0: no limit
 export interface QueueStatus {
   queue: { available: number; inFlight: number; delayed: number }; loaded: string | null; gpu?: boolean
   workers?: { online: number; total: number }
@@ -56,6 +57,7 @@ export interface Me { id: string; username: string; roles: string[]; admin: bool
 // Open to users who have not verified their email yet; every other call answers 403 until they have.
 export const getMe = () => json<Me>("/api/me");
 export const getConfig = () => json<AppConfig>("/api/config");
+export const getStorage = () => json<Storage>("/api/storage");
 export const getVoices = () => json<Voices>("/api/voices");
 export const getQueue = () => json<QueueStatus>("/api/queue");
 export const getJobs = (limit = 50, all = false, favorite = false) =>

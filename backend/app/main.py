@@ -265,7 +265,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         """Refuse when the user's stored audio plus `extra` bytes would go over the storage quota."""
         quota = settings.storage_quota_bytes
         if quota and store.storage_used(user.id) + extra > quota:
-            raise HTTPException(413, f"You have used your {quota / 1_000_000:g} MB of storage. Delete some audio to make room.")
+            raise HTTPException(413, f"This would go over your {quota / 1_000_000:g} MB of storage. Delete some audio to make room.")
 
     def check_job_quota(user: User) -> None:
         if store.count_active(user.id) >= settings.max_queued_per_user:
