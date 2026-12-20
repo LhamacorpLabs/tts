@@ -1,5 +1,6 @@
-import { KeyboardEvent, useCallback, useEffect, useState } from "react";
+import { KeyboardEvent, useCallback, useState } from "react";
 import { AppConfig, Job, Voices, cancelJob, createJob, deleteJob, downloadAudio, getJobs, getVoices, retryJob } from "../api";
+import ConfirmDialog from "../components/ConfirmDialog";
 import EffectsPanel from "../components/EffectsPanel";
 import { Avatar, Icon, Wave, fmtDuration } from "../ui";
 import { useAudioPlayer } from "../useAudioPlayer";
@@ -57,13 +58,6 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   async function act(fn: () => Promise<unknown>) {
     try { await fn(); await refresh(); } catch (e) { setError((e as Error).message); }
   }
-
-  useEffect(() => {
-    if (!pendingDelete) return;
-    const onEsc = (e: globalThis.KeyboardEvent) => { if (e.key === "Escape") setPendingDelete(null); };
-    window.addEventListener("keydown", onEsc);
-    return () => window.removeEventListener("keydown", onEsc);
-  }, [pendingDelete]);
 
   return (
     <div className="studio">
@@ -166,18 +160,10 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
         <EffectsPanel key={selected?.id ?? "none"} job={selected} onClose={() => setFxOpen(false)} />
       </aside>
       {pendingDelete && (
-        <div className="modal-scrim" onClick={() => setPendingDelete(null)}>
-          <div className="dialog" role="alertdialog" aria-modal="true" aria-labelledby="del-title" aria-describedby="del-desc" onClick={(e) => e.stopPropagation()}>
-            <div>
-              <h2 id="del-title">Delete this generation?</h2>
-              <p id="del-desc" className="muted">{pendingDelete.state === "done" ? `“${pendingDelete.text}” by ${pendingDelete.voice_label} will be permanently removed.` : `This ${pendingDelete.state} generation will be permanently removed.`}</p>
-            </div>
-            <div className="dialog-actions">
-              <button className="btn" autoFocus onClick={() => setPendingDelete(null)}>Cancel</button>
-              <button className="btn destructive" onClick={() => { const id = pendingDelete.id; setPendingDelete(null); act(() => deleteJob(id)); }}>Delete</button>
-            </div>
-          </div>
-        </div>
+        <ConfirmDialog title="Delete this generation?" onCancel={() => setPendingDelete(null)}
+          onConfirm={() => { const id = pendingDelete.id; setPendingDelete(null); act(() => deleteJob(id)); }}>
+          {pendingDelete.state === "done" ? `“${pendingDelete.text}” by ${pendingDelete.voice_label} will be permanently removed.` : `This ${pendingDelete.state} generation will be permanently removed.`}
+        </ConfirmDialog>
       )}
       {fxOpen && <div className="scrim" aria-hidden="true" onClick={() => setFxOpen(false)} />}
     </div>
