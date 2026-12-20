@@ -451,3 +451,21 @@ table.an-t { width: 100%; border-collapse: collapse; font-size: 13px; }
 .update-x { background: transparent; border: 0; color: var(--muted); font-size: 18px; line-height: 1; padding: 4px 8px; border-radius: 8px; }
 .update-x:hover { background: rgba(255,255,255,.07); color: var(--text); }
 @media (max-width: 640px) { .update { padding: 10px 14px; gap: 8px 10px; } .update-more { display: none; } }
+
+/* 404 */
+.nf { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 32px 24px; position: relative; overflow: hidden;
+  background: radial-gradient(closest-side at 50% 42%, rgba(200,241,105,.10), transparent), var(--bg); }
+.nf-brand { position: absolute; top: 24px; left: 24px; display: flex; align-items: center; gap: 10px; font-weight: 600; color: var(--text); text-decoration: none; }
+.nf-card { position: relative; width: 100%; max-width: 520px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 22px; }
+.nf h1 { font-size: 30px; line-height: 1.2; letter-spacing: -.02em; margin: 0; }
+.nf p { margin: 10px auto 0; max-width: 400px; }
+.nf-wave { display: flex; align-items: center; justify-content: center; gap: 14px; height: 120px; }
+.nf-glyph, .nf-flat { display: flex; align-items: center; gap: 5px; }
+.nf-glyph i { display: block; width: 6px; border-radius: 3px; background: var(--accent); animation: nf-pulse 1.6s ease-in-out infinite; }
+.nf-flat i { display: block; width: 6px; height: 2px; border-radius: 1px; background: var(--muted); opacity: .6; }
+@keyframes nf-pulse { 0%, 100% { transform: scaleY(.55); } 50% { transform: scaleY(1); } }
+.nf-code { font-size: 12px; letter-spacing: .14em; color: var(--accent); text-transform: uppercase; }
+.nf-path { font-size: 12px; color: var(--soft); background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 7px 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nf-path b { color: var(--bad); font-weight: 500; }
+.nf-acts { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 4px; }
+@media (prefers-reduced-motion: reduce) { .nf-glyph i { animation: none; } }

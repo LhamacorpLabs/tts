@@ -226,3 +226,17 @@ test("an unverified email sees the verify screen, can resend, and gets in once v
   await user.click(screen.getByRole("button", { name: /I have verified/ }));
   expect(await screen.findByRole("button", { name: "Generate" })).toBeInTheDocument();
 });
+
+test("an unknown address shows the 404 page, with no sign-in needed", async () => {
+  window.history.replaceState(null, "", "/no/such/page");
+  render(<App />);
+  expect(await screen.findByRole("heading", { name: "This page went silent" })).toBeInTheDocument();
+  expect(document.querySelector(".nf-path")).toHaveTextContent("/no/such/page");
+  expect(screen.getByRole("link", { name: "Back to Studio" })).toHaveAttribute("href", "/");
+});
+
+test("known addresses are not 404s", async () => {
+  const user = await signIn();
+  await user.click(await screen.findByRole("button", { name: "Voices" }));
+  expect(screen.queryByText("This page went silent")).not.toBeInTheDocument();
+});
