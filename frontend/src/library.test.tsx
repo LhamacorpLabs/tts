@@ -87,3 +87,29 @@ test("sharing one of your voices needs the consent box", async () => {
   await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body).toBe(
     JSON.stringify({ description: "Warm baritone", language: "English", visibility: "public", consent: true })));
 });
+
+test("a voice card shows its sharing state and keeps rename, export and delete in a menu", async () => {
+  clones = [{ id: "c1", name: "Studio take", ref_text: "hello", created_at: "2026-12-01T00:00:00Z", audio_url: "/x", peaks: null, visibility: "public", uses: 1204 }];
+  const user = await signIn();
+  await user.click(await screen.findByRole("button", { name: "Voices" }));
+  expect(await screen.findByText("Public")).toBeInTheDocument();
+  expect(screen.getByText("· 1,204 uses")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Sharing settings for Studio take" })).toHaveTextContent("Sharing");
+  expect(screen.queryByRole("button", { name: "Delete Studio take" })).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "More actions for Studio take" }));
+  expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Rename", "Export", "Delete"]);
+  await user.click(screen.getByRole("menuitem", { name: "Delete" }));
+  expect(await screen.findByText("Delete this voice?")).toBeInTheDocument();
+});
+
+test("Escape closes the voice menu", async () => {
+  clones = [{ id: "c1", name: "Studio take", ref_text: "hello", created_at: "2026-12-01T00:00:00Z", audio_url: "/x", peaks: null, visibility: "private" }];
+  const user = await signIn();
+  await user.click(await screen.findByRole("button", { name: "Voices" }));
+  expect(await screen.findByText("Private")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "More actions for Studio take" }));
+  expect(screen.getByRole("menu")).toBeInTheDocument();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+});

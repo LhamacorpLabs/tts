@@ -1,11 +1,22 @@
 import { FormEvent, useCallback, useState } from "react";
 import { AppConfig, CloneVoice, Voices as VoiceList, deleteVoice, exportAllVoices, exportVoice, getStorage, getVoices, renameVoice, uploadVoice, Storage } from "../api";
 import ConfirmDialog from "../components/ConfirmDialog";
+import MoreMenu from "../components/MoreMenu";
 import ShareVoiceDialog from "../components/ShareVoiceDialog";
 import StorageMeter, { fmtBytes } from "../components/StorageMeter";
 import { Avatar, Icon, Wave } from "../ui";
 import { useAudioPlayer } from "../useAudioPlayer";
 import { usePoll } from "../usePoll";
+
+const isShared = (v: CloneVoice) => !!v.visibility && v.visibility !== "private";
+
+// "Private", "Public · 12 uses" or "Link only · 3 uses": one line under the voice's name.
+function VoiceStatus({ voice }: { voice: CloneVoice }) {
+  if (!isShared(voice)) return <span className="vstatus"><Icon name="lock" size={13} />Private</span>;
+  const n = voice.uses ?? 0;
+  return <span className="vstatus live"><Icon name={voice.visibility === "link" ? "link" : "globe"} size={13} />{voice.visibility === "link" ? "Link only" : "Public"}
+    <span className="muted">· {n.toLocaleString("en-US")} {n === 1 ? "use" : "uses"}</span></span>;
+}
 
 export default function Voices({ config, onUse }: { config: AppConfig; onUse: (voiceId: string) => void }) {
   const [voices, setVoices] = useState<VoiceList | null>(null);
@@ -64,21 +75,26 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
         <div className="vgrid">
           {voices?.clones.map((v) => (
             <article key={v.id} className="vcard">
-              <div className="vhead"><Avatar name={v.name} size={44} square /><strong className="vname">{v.name}</strong>{v.visibility && v.visibility !== "private" && <span className="tag on">{v.visibility === "link" ? "Link" : "Shared"}</span>}{!!v.size_bytes && <span className="muted mono small">{fmtBytes(v.size_bytes)}</span>}</div>
+              <div className="vhead">
+                <Avatar name={v.name} size={44} square />
+                <div className="vwho"><strong className="vname one">{v.name}</strong><VoiceStatus voice={v} /></div>
+                <MoreMenu label={`More actions for ${v.name}`} items={[
+                  { label: "Rename", icon: <Icon name="edit" />, onSelect: () => rename(v.id, v.name) },
+                  { label: "Export", icon: <Icon name="download" />, onSelect: () => { exportVoice(v.id, v.name).catch((err) => setError((err as Error).message)); } },
+                  { label: "Delete", icon: <Icon name="trash" />, danger: true, onSelect: () => setPendingDelete({ id: v.id, name: v.name }) },
+                ]} />
+              </div>
               <div className="vwave">
                 <button className="play ghost" aria-label={`${player.playing === v.id ? "Pause" : "Play"} sample of ${v.name}`}
                   onClick={() => player.toggle(v.id, v.audio_url)}><Icon name={player.playing === v.id ? "pause" : "play"} size={11} /></button>
                 <Wave seed={v.id} peaks={v.peaks} play={{ player, id: v.id, path: v.audio_url }} count={26} amp={11} big />
+                {!!v.size_bytes && <span className="muted mono small">{fmtBytes(v.size_bytes)}</span>}
               </div>
               <p className="clamp">“{v.ref_text}”</p>
               <div className="vacts">
                 <button className="btn grow" onClick={() => onUse(v.id)}>Use in Studio</button>
-                <button className="icon-btn" aria-label={`${v.visibility && v.visibility !== "private" ? "Sharing settings for" : "Share"} ${v.name}`}
-                  title="Share to the library" onClick={() => setSharing(v)}><Icon name="globe" /></button>
-                <button className="icon-btn" aria-label={`Rename ${v.name}`} onClick={() => rename(v.id, v.name)}><Icon name="edit" /></button>
-                <button className="icon-btn" aria-label={`Export ${v.name}`}
-                  onClick={() => exportVoice(v.id, v.name).catch((err) => setError((err as Error).message))}><Icon name="download" /></button>
-                <button className="icon-btn" aria-label={`Delete ${v.name}`} onClick={() => setPendingDelete({ id: v.id, name: v.name })}><Icon name="trash" /></button>
+                <button className={`btn quiet vshare ${isShared(v) ? "live" : ""}`} aria-label={`${isShared(v) ? "Sharing settings for" : "Share"} ${v.name}`}
+                  title="Share to the library" onClick={() => setSharing(v)}><Icon name="globe" />{isShared(v) ? "Sharing" : "Share"}</button>
               </div>
             </article>
           ))}

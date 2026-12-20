@@ -543,3 +543,27 @@ table.an-t { width: 100%; border-collapse: collapse; font-size: 13px; }
 .dialog.wide .vhead h2 { font-size: 18px; } .dialog.wide .vhead p { margin: 2px 0 0; }
 .dialog.wide > p { margin: 0; -webkit-line-clamp: unset; display: block; }
 .dialog.wide .btnline { display: flex; align-items: center; gap: 8px; }
+
+/* Voice card actions */
+.vcard { position: relative; }
+.vname.one { display: block; -webkit-line-clamp: unset; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; font-size: 16px; }
+.vstatus { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vstatus.live { color: var(--accent); } .vstatus .muted { color: var(--muted); }
+.vacts .btn.vshare { flex: none; margin-right: 0; gap: 8px; min-height: 44px; }
+.vacts .btn.vshare.live { border-color: rgba(200,241,105,.5); background: rgba(200,241,105,.08); color: var(--accent); }
+.vacts .btn.vshare.live:hover:not(:disabled) { background: rgba(200,241,105,.14); }
+.vacts .btn.grow { min-height: 44px; }
+.vacts { flex-wrap: nowrap; gap: 8px; } .vacts .btn.grow { margin-right: 0; }
+.vhead .moremenu { margin-right: -8px; }
+.moremenu { position: relative; flex: none; }
+.moremenu .icon-btn { width: 44px; height: 44px; }
+.moremenu .icon-btn.on { background: rgba(255,255,255,.08); color: var(--text); }
+.menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; width: 180px; padding: 6px; border-radius: 12px; background: #1B1C21; border: 1px solid var(--line2); box-shadow: 0 16px 40px rgba(0,0,0,.5); }
+.menu button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font-weight: 500; text-align: left; }
+.menu button:hover, .menu button:focus-visible { background: rgba(255,255,255,.08); }
+.menu button.danger { color: var(--bad); }
+.menu hr { border: 0; height: 1px; background: var(--line); margin: 4px 0; }
+@media (max-width: 300px) { .vacts .btn.vshare { font-size: 0; gap: 0; width: 44px; padding: 0; } }
+.vcard .vwho { flex: 1; min-width: 0; }
+.vstatus svg { flex: none; }
+.vcard { min-width: 0; }

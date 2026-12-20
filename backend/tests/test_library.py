@@ -104,3 +104,12 @@ def test_deleting_a_shared_voice_removes_it_from_the_library(client, tokens):
     assert client.delete(f"/api/voices/{voice['id']}", headers=tokens["alice"]).status_code == 204
     assert client.get("/api/library", headers=tokens["bob"]).json() == []
     assert client.get("/api/voices", headers=tokens["bob"]).json()["library"] == []
+
+
+def test_the_owner_sees_how_often_others_used_a_voice(client, tokens, drain):
+    voice = add_voice(client, tokens["alice"]).json()
+    share(client, tokens["alice"], voice["id"])
+    client.post(f"/api/library/{voice['id']}/add", headers=tokens["bob"])
+    make_job(client, tokens["bob"], kind="clone", voice=voice["id"])
+    drain()
+    assert client.get("/api/voices", headers=tokens["alice"]).json()["clones"][0]["uses"] == 1

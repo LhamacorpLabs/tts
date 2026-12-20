@@ -121,11 +121,11 @@ def job_view(job: dict, peaks: list[int] | None = None) -> dict:
     return view
 
 
-def voice_view(voice: dict, peaks: list[int] | None = None) -> dict:
+def voice_view(voice: dict, peaks: list[int] | None = None, uses: int = 0) -> dict:
     return {"id": voice["id"], "name": voice["name"], "ref_text": voice["ref_text"],
             "created_at": voice["created_at"], "audio_url": f"/api/voices/{voice['id']}/audio", "size_bytes": voice["size_bytes"],
             "peaks": peaks, "visibility": voice["visibility"], "description": voice["description"], "language": voice["language"],
-            "shared_at": voice["shared_at"]}
+            "shared_at": voice["shared_at"], "uses": uses}
 
 
 def library_view(voice: dict, *, uses: int, added: bool, mine: bool) -> dict:
@@ -244,8 +244,9 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
             view["shares"] = store.share_counts([job["id"]]).get(job["id"], 0) if shared is None else shared
         return view
 
-    def vview(voice: dict) -> dict:
-        return voice_view(voice, stored_peaks("voices", voice, voice["ref_path"]))
+    def vview(voice: dict, uses: int | None = None) -> dict:
+        n = store.voice_uses([voice["id"]]).get(voice["id"], 0) if uses is None else uses
+        return voice_view(voice, stored_peaks("voices", voice, voice["ref_path"]), n)
 
     def job_for(user: User, job_id: str) -> dict:
         job = store.get_job(job_id)
@@ -344,8 +345,10 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
 
     @app.get("/api/voices")
     def list_voices(user: User = Depends(get_user)):
+        mine = store.list_voices(user.id)
+        uses = store.voice_uses([v["id"] for v in mine])
         return {"presets": [{"id": name, "name": name} for name in catalog["presets"]],
-                "clones": [vview(v) for v in store.list_voices(user.id)],
+                "clones": [vview(v, uses.get(v["id"], 0)) for v in mine],
                 "library": [lview(v, user) for v in store.list_added_voices(user.id)]}
 
     @app.post("/api/voices", status_code=201)
