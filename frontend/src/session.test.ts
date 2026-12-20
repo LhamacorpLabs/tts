@@ -1,4 +1,4 @@
-import { clearSession, consumeCallback, loadSession, saveSession } from "./session";
+import { clearSession, consumeCallback, loadSession, redirectToLogin, saveSession } from "./session";
 
 beforeEach(() => localStorage.clear());
 
@@ -21,4 +21,16 @@ test("returning from the login page stores the session and clears the url", () =
   expect(session).toMatchObject({ token: "abc", username: "alice", roles: ["USER", "ADMIN"] });
   expect(loadSession()?.token).toBe("abc");
   expect(window.location.pathname + window.location.hash).toBe("/");
+});
+
+test("the login redirect asks the shared page to require an email at registration", () => {
+  const original = window.location;
+  Object.defineProperty(window, "location", { configurable: true, value: { origin: "https://tts.test", href: "" } });
+  try {
+    redirectToLogin();
+    const url = new URL(window.location.href);
+    expect(url.pathname).toBe("/login");
+    expect(url.searchParams.get("require_email")).toBe("1");
+    expect(url.searchParams.get("redirect")).toBe("https://tts.test/auth/callback");
+  } finally { Object.defineProperty(window, "location", { configurable: true, value: original }); }
 });
