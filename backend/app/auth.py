@@ -21,6 +21,7 @@ class User:
     id: str
     username: str
     roles: tuple[str, ...]
+    email_verified: bool = False
 
     @property
     def is_admin(self) -> bool:
@@ -36,12 +37,12 @@ class AuthClient:
         self._cache: dict[str, tuple[float, User]] = {}
         self._lock = threading.Lock()
 
-    def current(self, authorization: str | None) -> User:
+    def current(self, authorization: str | None, *, fresh: bool = False) -> User:
         if not authorization or not authorization.lower().startswith("bearer "):
             raise Unauthorized("Missing bearer token")
         now = self._clock()
         with self._lock:
-            hit = self._cache.get(authorization)
+            hit = None if fresh else self._cache.get(authorization)
             if hit and hit[0] > now:
                 return hit[1]
         try:
@@ -53,7 +54,8 @@ class AuthClient:
         if response.status_code != 200:
             raise AuthUnavailable(f"Auth service answered {response.status_code}")
         data = response.json()
-        user = User(id=str(data["id"]), username=data["username"], roles=tuple(data.get("roles") or ()))
+        user = User(id=str(data["id"]), username=data["username"], roles=tuple(data.get("roles") or ()),
+                    email_verified=data.get("emailVerified") is True)
         with self._lock:
             if len(self._cache) > 1000:
                 self._cache = {k: v for k, v in self._cache.items() if v[0] > now}

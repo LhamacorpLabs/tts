@@ -1,11 +1,8 @@
 import { useEffect, useState } from "react";
+import { authUrl } from "./authApi";
 
 // The profile picture lives in the shared auth service. It needs the bearer token, so it is fetched and
 // turned into a blob URL rather than used as a bare <img src>.
-function authUrl(): string {
-  const base = (window as unknown as { APP_CONFIG?: { authUrl?: string } }).APP_CONFIG?.authUrl ?? "https://auth.lhamacorp.com";
-  return base.replace(/\/+$/, "");
-}
 
 async function fetchAvatar(token: string): Promise<Blob | null> {
   const headers = { Authorization: `Bearer ${token}` };

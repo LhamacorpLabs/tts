@@ -52,6 +52,9 @@ async function call(path: string, init: RequestInit = {}): Promise<Response> {
 }
 const json = async <T,>(path: string, init?: RequestInit): Promise<T> => (await call(path, init)).json();
 
+export interface Me { id: string; username: string; roles: string[]; admin: boolean; email_verified: boolean }
+// Open to users who have not verified their email yet; every other call answers 403 until they have.
+export const getMe = () => json<Me>("/api/me");
 export const getConfig = () => json<AppConfig>("/api/config");
 export const getVoices = () => json<Voices>("/api/voices");
 export const getQueue = () => json<QueueStatus>("/api/queue");

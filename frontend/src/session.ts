@@ -30,10 +30,11 @@ function loginUrl(): string {
   return base.replace(/\/+$/, "");
 }
 
-/** Send the browser to the login page; it returns to /auth/callback with the session in the URL fragment. */
+/** Send the browser to the login page; it returns to /auth/callback with the session in the URL fragment.
+ *  `require_email=1` makes the registration form there demand an email: without a verified one the app is locked. */
 export function redirectToLogin() {
   const back = encodeURIComponent(`${window.location.origin}${CALLBACK_PATH}`);
-  window.location.href = `${loginUrl()}/login?redirect=${back}`;
+  window.location.href = `${loginUrl()}/login?redirect=${back}&require_email=1`;
 }
 
 /** If this page load is the return from the login page, store the session and tidy the URL. */

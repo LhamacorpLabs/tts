@@ -1,4 +1,21 @@
-import { ReactNode } from "react";
+import { ReactNode, useEffect, useState } from "react";
+import type { useAudioPlayer } from "./useAudioPlayer";
+
+type Player = ReturnType<typeof useAudioPlayer>;
+
+// Playhead position of clip `id`, 0..1. Only the clip that is playing re-renders as it moves.
+function usePlayhead(player: Player | undefined, id: string | undefined): number {
+  const [value, setValue] = useState(0);
+  const playing = !!player && player.playing === id;
+  useEffect(() => {
+    if (!player || !id) return;
+    setValue(player.progress(id));
+    if (!playing) return;
+    let frame = requestAnimationFrame(function tick() { setValue(player.progress(id)); frame = requestAnimationFrame(tick); });
+    return () => cancelAnimationFrame(frame);
+  }, [player, id, playing]);
+  return value;
+}
 
 // A stable colour per name, so a voice looks the same everywhere.
 export function voiceGradient(name: string): string {
@@ -26,22 +43,38 @@ export function resamplePeaks(peaks: number[], count: number): number[] {
   });
 }
 
+// The bars of a clip that have been played so far.
+export function playedBars(count: number, progress: number): number {
+  return Math.min(count, Math.max(0, Math.floor(progress * count + 1e-9)));
+}
+
 // The real shape of a clip when the server sent its peaks. Otherwise decorative bars derived from `seed`.
-export function Wave({ seed, peaks, count = 18, amp = 7.5, big = false }: { seed: string; peaks?: number[] | null; count?: number; amp?: number; big?: boolean }) {
+// With `play`, the bars fill as the clip plays and a click on the waveform jumps to that point.
+export function Wave({ seed, peaks, count = 18, amp = 7.5, big = false, play }:
+  { seed: string; peaks?: number[] | null; count?: number; amp?: number; big?: boolean; play?: { player: Player; id: string; path: string } }) {
   let h = 7;
   for (const ch of seed) h = (h * 33 + ch.charCodeAt(0)) >>> 0;
   const real = peaks && peaks.length > 0;
   const bars = real
     ? resamplePeaks(peaks, count).map((p) => 4 + Math.round(p * amp * 2))
     : Array.from({ length: count }, (_, i) => 4 + Math.round(Math.abs(Math.sin(i * 0.8 + (h % 9)) + Math.sin(i * 0.31 + (h % 5))) * amp));
-  return <span className={`wave${big ? " big" : ""}${real ? " real" : ""}`} aria-hidden="true">{bars.map((b, i) => <i key={i} style={{ height: b }} />)}</span>;
+  const played = playedBars(count, usePlayhead(play?.player, play?.id));
+  const seek = play && ((e: React.MouseEvent<HTMLSpanElement>) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    if (box.width > 0) void play.player.seek(play.id, play.path, (e.clientX - box.left) / box.width);
+  });
+  return (
+    <span className={`wave${big ? " big" : ""}${real ? " real" : ""}${seek ? " seek" : ""}`} aria-hidden="true" onClick={seek}>
+      {bars.map((b, i) => <i key={i} className={i < played ? "played" : undefined} style={{ height: b }} />)}
+    </span>
+  );
 }
 
 export function Mark({ size = 32 }: { size?: number }) {
   return <span className="mark" style={{ width: size, height: size }} aria-hidden="true"><i /><i /><i /><i /><i /></span>;
 }
 
-type IconName = "retry" | "chevron" | "mic" | "users" | "play" | "pause" | "download" | "trash" | "edit" | "clock" | "x" | "upload" | "sliders" | "globe" | "spark" | "server";
+type IconName = "retry" | "chevron" | "mic" | "users" | "play" | "pause" | "download" | "trash" | "edit" | "clock" | "x" | "upload" | "sliders" | "globe" | "spark" | "lock" | "mail" | "server";
 const PATHS: Record<IconName, ReactNode> = {
   chevron: <path d="M6 9l6 6 6-6" />,
   retry: <path d="M4 12a8 8 0 0 1 14-5.3M20 4v4h-4M20 12a8 8 0 0 1-14 5.3M4 20v-4h4" />,
@@ -57,6 +90,8 @@ const PATHS: Record<IconName, ReactNode> = {
   upload: <path d="M12 16V4M7 9l5-5 5 5M5 20h14" />,
   globe: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></>,
   spark: <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" />,
+  lock: <><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></>,
+  mail: <><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="m4 7.5 8 6 8-6" /></>,
   sliders: <path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6" />,
   server: <><rect x="3" y="4" width="18" height="6.5" rx="2" /><rect x="3" y="13.5" width="18" height="6.5" rx="2" /><path d="M7 7.25h.01M7 16.75h.01" /></>,
 };

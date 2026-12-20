@@ -33,6 +33,20 @@ def test_requires_a_valid_token(client, tokens):
     assert client.get("/api/health").status_code == 200
 
 
+def test_unverified_email_is_locked_out_until_verified(client, world):
+    world.add_user("carol", verified=False)
+    headers = {"Authorization": f"Bearer {world.issue_token('carol')}"}
+    me = client.get("/api/me", headers=headers).json()
+    assert me["username"] == "carol" and me["email_verified"] is False
+    for path in ("/api/config", "/api/voices", "/api/jobs", "/api/queue"):
+        denied = client.get(path, headers=headers)
+        assert denied.status_code == 403 and denied.json()["detail"] == "email_not_verified"
+    assert make_job(client, headers).status_code == 403
+    world.users["carol"]["verified"] = True            # the link in the email was clicked
+    assert client.get("/api/me", headers=headers).json()["email_verified"] is True   # /api/me is never stale
+    assert client.get("/api/config", headers=headers).status_code == 200
+
+
 # --- the main path ------------------------------------------------------------------------------------------
 
 def test_a_preset_job_goes_through_the_queue_and_comes_back_as_audio(client, tokens, drain):
