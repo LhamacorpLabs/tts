@@ -58,8 +58,7 @@ test("nothing is shown while unknown or when there is no limit", () => {
 
 test("Studio shows the usage beside the job slots", async () => {
   await signIn();
-  expect(await screen.findByText(/120 MB of 500 MB/)).toBeInTheDocument();
-  expect(screen.getByRole("progressbar", { name: "Storage used" })).toHaveAttribute("aria-valuenow", "24");
+  expect(await screen.findByRole("button", { name: "Storage: 120 MB of 500 MB used" })).toBeInTheDocument();
 });
 
 test("a full storage disables Generate and says why", async () => {
@@ -86,10 +85,22 @@ test("a finished job shows its size next to the duration", async () => {
   jobs = [];
 });
 
-test("hovering the meter explains what the usage is made of", async () => {
-  storage = { used_bytes: 6_700_000, quota_bytes: 100_000_000, breakdown: { audio: 3_300_000, voices: 3_000_000, share_copies: 400_000 } };
-  await signIn();
-  const pill = (await screen.findByText(/6\.7 MB of 100 MB/)).closest(".pill");
-  expect(pill).toHaveAttribute("title", "Audio 3.3 MB · Cloned voices 3.0 MB · Share copies 0.4 MB");
+test("hovering or focusing the meter opens a card with what the usage is made of", async () => {
+  storage = { used_bytes: 6_700_000, quota_bytes: 100_000_000, breakdown: { audio: 3_300_000, voices: 3_400_000, share_copies: 0 } };
+  const user = await signIn();
+  const pill = await screen.findByRole("button", { name: "Storage: 6.7 MB of 100 MB used" });
+  expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  await user.hover(pill);
+  const card = await screen.findByRole("tooltip");
+  expect(card).toHaveTextContent("93 MB left");
+  expect(card).toHaveTextContent(/Audio3\.3 MB3%/);
+  expect(card).toHaveTextContent(/Cloned voices3\.4 MB3%/);
+  expect(card).toHaveTextContent(/Share copies0\.0 MB0%/);
+  await user.unhover(pill);
+  expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  pill.focus();                                            // keyboard focus opens it too, and Escape closes it
+  expect(await screen.findByRole("tooltip")).toBeInTheDocument();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   storage = { used_bytes: 120_000_000, quota_bytes: 500_000_000 };
 });
