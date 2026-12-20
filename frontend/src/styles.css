@@ -516,7 +516,8 @@ table.an-t { width: 100%; border-collapse: collapse; font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { .nf-glyph i { animation: none; } }
 
 .search { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: 13px; color: var(--text); width: 140px; min-width: 0; }
-.icon-btn.mp3 { font-size: 10px; font-weight: 600; letter-spacing: .02em; }
+.fmt-options { display: flex; flex-direction: column; gap: 8px; }
+.fmt-option { justify-content: space-between; width: 100%; }
 
 /* Voice library */
 .lsearch { width: 100%; max-width: 480px; box-sizing: border-box; background: var(--field); border: 1px solid var(--line2); border-radius: 11px; padding: 10px 14px; font-size: 14px; color: var(--text); }

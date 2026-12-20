@@ -2,6 +2,7 @@ import { KeyboardEvent, useCallback, useEffect, useState } from "react";
 import { AppConfig, Effects, Job, NEUTRAL_EFFECTS, Voices, cancelJob, createJob, deleteJob, downloadAudio, getJobs, getStorage, getVoices, retryJob, setFavorite, Storage } from "../api";
 import ConfirmDialog from "../components/ConfirmDialog";
 import CopyTextButton from "../components/CopyTextButton";
+import DownloadDialog from "../components/DownloadDialog";
 import ShareDialog from "../components/ShareDialog";
 import StorageMeter, { fmtBytes, storageLevel } from "../components/StorageMeter";
 import EffectsPanel from "../components/EffectsPanel";
@@ -37,6 +38,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const [pendingDelete, setPendingDelete] = useState<Job | null>(null);
   const [fxOpen, setFxOpen] = useState(false);   // the effects sheet, on a narrow screen
   const [sharing, setSharing] = useState<Job | null>(null);
+  const [downloading, setDownloading] = useState<Job | null>(null);   // the job whose download format is being chosen
   const [liveFx, setLiveFx] = useState<{ id: string | null; fx: Effects }>({ id: null, fx: NEUTRAL_EFFECTS });   // the sliders, for the clip they are set on
 
   const [draft] = useState(loadDraft);   // what was typed before the page was left
@@ -184,10 +186,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
                         onClick={() => setSharing(j)}><Icon name="link" /></button>
                     )}
                     {j.state === "done" && j.audio_url && (
-                      <button className="icon-btn" aria-label="Download" title="Download as WAV" onClick={() => act(() => downloadAudio(j.audio_url!, `${j.voice_label}-${j.id.slice(0, 6)}.wav`))}><Icon name="download" /></button>
-                    )}
-                    {j.state === "done" && j.audio_url && (
-                      <button className="icon-btn mp3" aria-label="Download MP3" title="Download as MP3" onClick={() => act(() => downloadAudio(`${j.audio_url!}?format=mp3`, `${j.voice_label}-${j.id.slice(0, 6)}.mp3`))}>MP3</button>
+                      <button className="icon-btn" aria-label="Download" title="Download" onClick={() => setDownloading(j)}><Icon name="download" /></button>
                     )}
                     {(
                       <button className="icon-btn" aria-label={`Edit and regenerate ${j.voice_label}`} title="Load into the editor" onClick={() => editJob(j)}><Icon name="edit" /></button>
@@ -214,6 +213,14 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
           onConfirm={() => { const id = pendingDelete.id; setPendingDelete(null); act(() => deleteJob(id)); }}>
           {pendingDelete.state === "done" ? `“${pendingDelete.text}” by ${pendingDelete.voice_label} will be permanently removed.` : `This ${pendingDelete.state} generation will be permanently removed.`}
         </ConfirmDialog>
+      )}
+      {downloading && (
+        <DownloadDialog onCancel={() => setDownloading(null)}
+          onPick={(format) => {
+            const j = downloading; setDownloading(null);
+            const base = `${j.voice_label}-${j.id.slice(0, 6)}`;
+            act(() => format === "mp3" ? downloadAudio(`${j.audio_url!}?format=mp3`, `${base}.mp3`) : downloadAudio(j.audio_url!, `${base}.wav`));
+          }} />
       )}
       {sharing && (
         <ShareDialog job={sharing} fx={liveFx.id === sharing.id ? liveFx.fx : NEUTRAL_EFFECTS}
