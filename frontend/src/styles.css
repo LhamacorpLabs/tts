@@ -179,3 +179,28 @@ button, a, select, label { touch-action: manipulation; }
 .fx-toggle h2 { margin: 0; }
 .chev { display: inline-flex; color: var(--muted); transition: transform .15s; } .chev[data-open="true"] { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
+
+/* phone layout (appended last so it wins over the touch rules above) */
+@media (max-width: 700px) {
+  .sidebar { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "brand status user" "nav nav nav"; align-items: center; gap: 10px 12px; padding: 12px 16px; }
+  .brand { grid-area: brand; } .status { grid-area: status; justify-self: end; } .user { grid-area: user; gap: 8px; }
+  .sidebar nav { grid-area: nav; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); }
+  .navlink { justify-content: center; }
+  .status { display: flex; align-items: center; padding: 6px 10px; margin: 0; }
+  .status .mono, .user .name > :first-child { display: none; }
+  .user .name { line-height: 1; }
+  .textbtn { padding: 0 4px; }
+  .center { gap: 18px; }
+  textarea.main { padding: 16px 16px 6px; min-height: 9rem; }
+  .counter { padding: 0 16px 8px; }
+  .toolbar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px; }
+  .toolbar .chip { min-width: 0; } .toolbar .chip select { width: 100%; }
+  .toolbar .chip.grow { grid-column: 1 / -1; min-width: 0; flex: none; }
+  .toolbar .spacer { display: none; }
+  .toolbar .btn.primary { grid-column: 1 / -1; min-height: 48px; font-size: 16px; }
+  .toolbar .btn kbd { display: none; }
+  .job { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "lead who acts" "lead meta acts" "excerpt excerpt excerpt"; align-items: center; gap: 0 12px; }
+  .job > :first-child { grid-area: lead; } .who { grid-area: who; width: auto; min-width: 0; } .meta { grid-area: meta; text-align: left; }
+  .acts { grid-area: acts; } .excerpt { grid-area: excerpt; order: 0; margin-top: 8px; }
+  .section-head { margin-bottom: 0; flex-wrap: wrap; }
+}
