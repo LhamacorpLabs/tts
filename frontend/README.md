@@ -9,6 +9,7 @@ Sign-in uses the shared login page ([auth-ui](https://github.com/dbohry/auth-ui)
 1. `cp .env.example .env` and set:
    - `BACKEND_URL`: where the backend runs (port 8000)
    - `LOGIN_URL`: the shared login page (default `https://login.lhamacorp.com`)
+   - `AUTH_URL`: the auth service, used to load the profile picture (default `https://auth.lhamacorp.com`)
 2. `docker compose up -d --build`
 3. Open the app and press **Sign in**.
 

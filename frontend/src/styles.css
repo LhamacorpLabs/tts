@@ -60,7 +60,8 @@ nav { display: flex; flex-direction: column; gap: 4px; }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
 .dot.live { animation: pulse 1.8s ease-in-out infinite; }
 .user { display: flex; align-items: center; gap: 10px; padding: 14px 8px 0; }
-.initial { width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(135deg, #3A3D48, #23252C); display: inline-flex; align-items: center; justify-content: center; font-weight: 600; font-size: 13px; }
+.initial { width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(135deg, #3A3D48, #23252C); display: inline-flex; align-items: center; justify-content: center; font-weight: 600; font-size: 13px; overflow: hidden; flex: none; }
+.initial img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .user .name { font-weight: 500; line-height: 1.25; }
 .textbtn { border: 0; background: none; padding: 0; color: var(--muted); font-size: 12px; text-align: left; } .textbtn:hover { color: var(--text); }
 .textbtn.danger { color: var(--bad); }
