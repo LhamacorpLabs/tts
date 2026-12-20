@@ -44,19 +44,28 @@ function WorkerRow({ worker, onChange, onError }: { worker: GpuWorker; onChange:
     await run(() => removeWorker(worker.id));
   }
 
+  const { state } = worker;
   return (
-    <article className={`wcard ${worker.enabled ? "" : "off"}`}>
-      <div className="whead">
-        <span className={`dot ${worker.state === "online" ? "good live" : worker.state === "offline" ? "bad" : ""}`} />
-        <strong>{worker.name}</strong>
-        <span className="mono small muted grow">{worker.url}</span>
-        <span className="pill">{STATE_LABEL[worker.state]}</span>
+    <article className={`w ${state}`}>
+      <span className="lead"><Icon name="server" size={20} /><i /></span>
+      <div className="title"><strong>{worker.name}</strong><span className="mono">{worker.url}</span></div>
+      <div className="meta">
+        <span className={`tag ${state === "online" ? "good" : state === "offline" ? "bad" : ""}`}>{STATE_LABEL[state]}</span>
+        {worker.job && <span className="tag run"><span className="sp" aria-hidden="true" />Running: {worker.job.voice}</span>}
+        {!worker.job && state === "online" && <span className="tag">Idle</span>}
+        {state === "online" && worker.loaded && <span className="hint">Model loaded: {worker.loaded}</span>}
+        {state === "offline" && <span className="hint">Not answering. Jobs go to the other workers.</span>}
+        {state === "disabled" && <span className="hint">{worker.job ? "Finishing its current job, then stops." : "Gets no jobs."}</span>}
       </div>
-      <p className="muted small">
-        {worker.job ? <>Running a job: {worker.job.voice}</>
-          : worker.state === "online" ? <>Idle{worker.loaded ? <> · model loaded: {worker.loaded}</> : null}</>
-          : worker.state === "offline" ? "Not answering. Jobs go to the other workers." : null}
-      </p>
+      <div className="acts">
+        <button type="button" role="switch" aria-checked={worker.enabled} className={`sw ${worker.enabled ? "on" : ""}`} disabled={busy}
+          onClick={() => run(() => updateWorker(worker.id, { enabled: !worker.enabled }))}><b />Enabled</button>
+        <span className="sep" aria-hidden="true" />
+        <button className={`btn ${editing ? "ghosted" : ""}`} disabled={busy} tabIndex={editing ? -1 : undefined} aria-hidden={editing || undefined}
+          onClick={() => run(async () => setProbe(await probeWorker({ url: worker.url, id: worker.id })))}>Test</button>
+        <button className="iconbtn" aria-label="Edit" title="Edit" disabled={busy} onClick={() => setEditing(!editing)}><Icon name="edit" size={16} /></button>
+        <button className="iconbtn danger" aria-label="Remove" title="Remove" disabled={busy} onClick={remove}><Icon name="trash" size={16} /></button>
+      </div>
       {editing && (
         <form className="wedit" onSubmit={save}>
           <label>Name<input value={name} onChange={(e) => setName(e.target.value)} required maxLength={60} /></label>
@@ -71,14 +80,6 @@ function WorkerRow({ worker, onChange, onError }: { worker: GpuWorker; onChange:
         </form>
       )}
       <ProbeLine result={probe} />
-      <div className="wacts">
-        {!editing && <button className="btn" disabled={busy}
-          onClick={() => run(async () => setProbe(await probeWorker({ url: worker.url, id: worker.id })))}>Test</button>}
-        <button className="btn" disabled={busy}
-          onClick={() => run(() => updateWorker(worker.id, { enabled: !worker.enabled }))}>{worker.enabled ? "Disable" : "Enable"}</button>
-        {!editing && <button className="btn" disabled={busy} onClick={() => setEditing(true)}><Icon name="edit" size={14} />Edit</button>}
-        <button className="btn danger" disabled={busy} onClick={remove}><Icon name="trash" size={14} />Remove</button>
-      </div>
     </article>
   );
 }
