@@ -7,8 +7,9 @@ import { usePoll } from "./usePoll";
 import Login from "./pages/Login";
 import Studio from "./pages/Studio";
 import Voices from "./pages/Voices";
+import Workers from "./pages/Workers";
 
-type Page = "studio" | "voices";
+type Page = "studio" | "voices" | "gpus";
 
 function Sidebar({ page, setPage, session, onSignOut }: { page: Page; setPage: (p: Page) => void; session: Session; onSignOut: () => void }) {
   const [queue, setQueue] = useState<QueueStatus | null>(null);
@@ -17,6 +18,8 @@ function Sidebar({ page, setPage, session, onSignOut }: { page: Page; setPage: (
 
   const avatar = useAvatar(session.token);
   const online = !!queue && queue.gpu !== false;
+  const isAdmin = session.roles.includes("ADMIN");
+  const fleet = queue?.workers && queue.workers.total > 1 ? queue.workers : null;
   const busy = queue ? Math.round((queue.queue.inFlight / Math.max(waiting, 1)) * 100) : 0;
 
   return (
@@ -27,12 +30,13 @@ function Sidebar({ page, setPage, session, onSignOut }: { page: Page; setPage: (
         <button className={`navlink ${page === "studio" ? "active" : ""}`} onClick={() => setPage("studio")}>
           <Icon name="mic" size={18} />Studio{waiting > 0 && <span className="badge mono" aria-hidden="true">{waiting}</span>}</button>
         <button className={`navlink ${page === "voices" ? "active" : ""}`} onClick={() => setPage("voices")}><Icon name="users" size={18} />Voices</button>
+        {isAdmin && <button className={`navlink ${page === "gpus" ? "active" : ""}`} onClick={() => setPage("gpus")}><Icon name="server" size={18} />GPUs</button>}
       </nav>
       <span className="spacer" />
       <div className="status" role="status">
         {!queue ? <span className="muted">Checking the GPU…</span> : (
           <>
-            <div className="statusline"><span className={`dot ${online ? "good live" : "bad"}`} />{online ? "GPU online" : "GPU offline"}</div>
+            <div className="statusline"><span className={`dot ${online ? "good live" : "bad"}`} />{!online ? "GPU offline" : fleet ? `${fleet.online} of ${fleet.total} GPUs online` : "GPU online"}</div>
             {online ? (
               <>
                 <div className="qrow"><span>Queue</span><span className="mono">{waiting} waiting</span></div>
@@ -77,6 +81,7 @@ export default function App() {
         {error && <p className="error pad" role="alert">{error}</p>}
         {!config ? <p className="muted pad">Loading…</p> : page === "studio"
           ? <Studio config={config} isAdmin={session.roles.includes("ADMIN")} initialVoice={useVoice} />
+          : page === "gpus" && session.roles.includes("ADMIN") ? <Workers />
           : <Voices config={config} onUse={(id) => { setUseVoice(`clone:${id}`); setPage("studio"); }} />}
       </main>
     </div>

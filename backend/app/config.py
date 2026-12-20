@@ -48,7 +48,7 @@ class Settings:
     smq_password: str
     queue: str = "tts/requests"
     data_dir: Path = Path("/data")
-    worker_url: str = "http://localhost:9000"
+    worker_url: str = ""         # optional: registered as the first GPU worker when none exist yet
     worker_token: str = ""
     worker_timeout: float = 2400.0
     catalog_path: Path = Path("catalog.yaml")
@@ -75,7 +75,7 @@ class Settings:
     def from_env(cls) -> "Settings":
         env = os.environ
         secrets = {name: _secret(env, name) for name in ("SMQ_USERNAME", "SMQ_PASSWORD", "WORKER_TOKEN")}
-        required = {"AUTH_API": env.get("AUTH_API"), "SMQ_API": env.get("SMQ_API"), "WORKER_URL": env.get("WORKER_URL"), **secrets}
+        required = {"AUTH_API": env.get("AUTH_API"), "SMQ_API": env.get("SMQ_API"), **{k: v for k, v in secrets.items() if k != "WORKER_TOKEN"}}
         missing = [name for name, value in required.items() if not value]
         if missing:
             raise RuntimeError("Missing environment variables (a secret can also be given as NAME_FILE): " + ", ".join(missing))
@@ -86,7 +86,7 @@ class Settings:
             smq_password=secrets["SMQ_PASSWORD"],
             queue=env.get("QUEUE_NAME", "tts/requests").strip("/"),
             data_dir=Path(env.get("DATA_DIR", "/data")),
-            worker_url=env["WORKER_URL"].rstrip("/"),
+            worker_url=env.get("WORKER_URL", "").strip().rstrip("/"),
             worker_token=secrets["WORKER_TOKEN"],
             worker_timeout=float(env.get("WORKER_TIMEOUT_SECONDS", "2400")),
             sqlite_journal_mode=env.get("SQLITE_JOURNAL_MODE", "DELETE"),

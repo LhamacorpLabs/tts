@@ -192,7 +192,7 @@ def test_the_sweeper_resends_a_job_whose_message_was_lost(client, app, world, se
     world.messages(settings.queue).clear()       # the API died before the message arrived
     drain()
     assert client.get(f"/api/jobs/{job['id']}", headers=tokens["alice"]).json()["state"] == "queued"
-    consumer = app.state.consumer
+    consumer = app.state.pool.consumers[0]
     assert consumer.sweep() == 0                                 # too young to be called stuck
     import dataclasses
     consumer.settings = dataclasses.replace(settings, sweep_after_seconds=0.001)
@@ -270,7 +270,7 @@ def test_a_new_job_starts_at_once_even_when_the_idle_consumer_polls_slowly(setti
     import time
     app = with_settings(settings, world, poll_interval=30.0, poll_max_interval=30.0)
     stop = threading.Event()
-    thread = threading.Thread(target=app.state.consumer.run_forever, args=(stop,))
+    thread = threading.Thread(target=app.state.pool.consumers[0].run_forever, args=(stop,))
     thread.start()
     try:
         time.sleep(0.3)                                    # the consumer is now waiting out a 30 s delay
@@ -285,7 +285,7 @@ def test_a_new_job_starts_at_once_even_when_the_idle_consumer_polls_slowly(setti
         assert state == "done"
     finally:
         stop.set()
-        app.state.consumer.wake()
+        app.state.pool.wake()
         thread.join(timeout=5)
 
 

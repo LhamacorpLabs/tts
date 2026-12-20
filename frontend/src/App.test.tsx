@@ -33,8 +33,8 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); window.history.replaceState(null, "", "/"); });
 
 // The shared login page sends the browser back here with the session in the URL fragment.
-async function signIn() {
-  window.history.replaceState(null, "", "/auth/callback#token=t&username=alice&expires=2999-01-01T00:00:00Z&roles=USER");
+async function signIn(roles = "USER") {
+  window.history.replaceState(null, "", `/auth/callback#token=t&username=alice&expires=2999-01-01T00:00:00Z&roles=${roles}`);
   render(<App />);
   return userEvent.setup();
 }
@@ -76,4 +76,66 @@ test("a failed job shows why and can be retried", async () => {
   await user.click(screen.getByRole("button", { name: "Retry" }));
   expect(await screen.findByText("Waiting")).toBeInTheDocument();
   expect(retried).toEqual(["f1"]);
+});
+
+
+test("only admins get the GPUs page", async () => {
+  await signIn();
+  await screen.findByRole("button", { name: "Voices" });
+  expect(screen.queryByRole("button", { name: "GPUs" })).not.toBeInTheDocument();
+});
+
+test("an admin registers a GPU worker and can test, disable and remove it", async () => {
+  let workers = [{ id: "w1", name: "default", url: "http://gpu-1:9000", enabled: true, token_set: true, state: "online", loaded: null, job: null }];
+  const calls: string[] = [];
+  const base = (globalThis.fetch as unknown as { getMockImplementation(): typeof fetch }).getMockImplementation();
+  vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+    const url = String(input), method = init?.method ?? "GET";
+    if (url === "/api/admin/workers" && method === "GET") return json(workers);
+    if (url === "/api/admin/workers" && method === "POST") {
+      const body = JSON.parse(String(init!.body));
+      calls.push(`add ${body.url} ${body.token}`);
+      const added = { id: "w2", name: body.name, url: body.url, enabled: true, token_set: true, state: "online", loaded: null, job: null };
+      workers = [...workers, added]; return json(added, 201);
+    }
+    if (url === "/api/admin/workers/probe") { calls.push(`probe ${JSON.parse(String(init!.body)).url}`); return json({ ok: true, message: "Reachable, and the token is accepted.", warnings: [] }); }
+    if (url === "/api/admin/workers/w1" && method === "PATCH") {
+      calls.push(`patch ${init!.body}`); workers = [{ ...workers[0], enabled: false, state: "disabled" }, ...workers.slice(1)]; return json(workers[0]);
+    }
+    if (url === "/api/admin/workers/w2" && method === "DELETE") { calls.push("delete w2"); workers = workers.filter((w) => w.id !== "w2"); return Promise.resolve(new Response(null, { status: 204 })); }
+    return base!(input, init);
+  });
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+
+  const user = await signIn("ADMIN");
+  await user.click(await screen.findByRole("button", { name: "GPUs" }));
+  expect(await screen.findByText("http://gpu-1:9000")).toBeInTheDocument();
+
+  const add = screen.getByRole("button", { name: "Add worker" });
+  expect(add).toBeDisabled();
+  await user.type(screen.getByLabelText("Name"), "gpu-2");
+  await user.type(screen.getByLabelText("Address"), "http://192.168.178.165:9000");
+  await user.type(screen.getByLabelText("Token"), "s3cret");
+  await user.click(screen.getByRole("button", { name: "Test connection" }));
+  expect(await screen.findByText("Reachable, and the token is accepted.")).toBeInTheDocument();
+  await user.click(add);
+  expect(await screen.findByText("http://192.168.178.165:9000")).toBeInTheDocument();
+  expect(screen.getByLabelText("Token")).toHaveValue("");     // the form is cleared, the token is not kept around
+
+  await user.click(screen.getAllByRole("button", { name: "Disable" })[0]);
+  expect(await screen.findByText("Disabled")).toBeInTheDocument();
+  await user.click(screen.getAllByRole("button", { name: "Remove" })[1]);
+  await waitFor(() => expect(screen.queryByText("http://192.168.178.165:9000")).not.toBeInTheDocument());
+  expect(calls).toEqual(["probe http://192.168.178.165:9000", "add http://192.168.178.165:9000 s3cret",
+    'patch {"enabled":false}', "delete w2"]);
+});
+
+test("the sidebar counts GPUs when there are several", async () => {
+  const base = (globalThis.fetch as unknown as { getMockImplementation(): typeof fetch }).getMockImplementation();
+  vi.spyOn(globalThis, "fetch").mockImplementation((input, init) =>
+    String(input) === "/api/queue"
+      ? json({ queue: { available: 0, inFlight: 0, delayed: 0 }, gpu: true, loaded: null, workers: { online: 2, total: 3 } })
+      : base!(input, init));
+  await signIn();
+  expect(await screen.findByText("2 of 3 GPUs online")).toBeInTheDocument();
 });
