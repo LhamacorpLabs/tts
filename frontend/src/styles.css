@@ -282,11 +282,15 @@ label.inline { display: flex; align-items: center; gap: 8px; color: var(--soft);
 .sw b::after { content: ""; position: absolute; left: 3px; top: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: left .15s; }
 .sw.on b { background: var(--accent); } .sw.on b::after { left: 17px; background: var(--bg); }
 .sw:focus-visible, .iconbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.w .wedit, .w .probe { grid-column: 1 / -1; }
-.wedit, .wadd { display: flex; flex-direction: column; gap: 12px; }
-.wedit label, .wadd label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--soft); }
-.wedit input, .wadd input { width: 100%; background: var(--field); border: 1px solid var(--line2); border-radius: 10px; padding: 10px 12px; }
-.wadd { max-width: 560px; border-top: 1px solid var(--line); padding-top: 20px; }
+.w .probe { grid-column: 1 / -1; }
+.addbtn { margin-left: auto; padding: 8px 16px 8px 14px; gap: 8px; }
+.empty .btn { margin-top: 12px; display: flex; }
+.wdialog { max-width: 480px; gap: 14px; }
+.wdialog label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--soft); }
+.wdialog input { width: 100%; background: var(--field); border: 1px solid var(--line2); border-radius: 10px; padding: 10px 12px; }
+.wdialog .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.wdialog .dialog-head h2 { margin: 0; }
+.wdialog .probe { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .probe { display: flex; flex-direction: column; gap: 4px; font-size: 13px; } .probe .ok { color: var(--good); } .probe .warn { color: #E8C468; }
 @media (max-width: 700px) {
   .w { grid-template-columns: auto 1fr; }
@@ -294,7 +298,6 @@ label.inline { display: flex; align-items: center; gap: 8px; color: var(--soft);
   .w .acts .btn, .iconbtn { min-height: 44px; } .iconbtn { width: 44px; } .sw { min-height: 44px; } .sep { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .tag .sp { animation: none; } }
-.ghosted { visibility: hidden; }
 .statusline .sm { display: none; }
 @media (max-width: 700px) { .statusline .lg { display: none; } .statusline .sm { display: inline; } }  /* the phone top bar is tight */
 

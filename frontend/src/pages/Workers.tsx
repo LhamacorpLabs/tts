@@ -1,5 +1,6 @@
-import { FormEvent, useCallback, useState } from "react";
-import { GpuWorker, ProbeResult, addWorker, getWorkers, probeWorker, removeWorker, updateWorker } from "../api";
+import { useCallback, useState } from "react";
+import { GpuWorker, ProbeResult, getWorkers, probeWorker, removeWorker, updateWorker } from "../api";
+import WorkerDialog from "../components/WorkerDialog";
 import { Icon } from "../ui";
 import { usePoll } from "../usePoll";
 
@@ -17,25 +18,13 @@ function ProbeLine({ result }: { result: ProbeResult | null }) {
   );
 }
 
-function WorkerRow({ worker, onChange, onError }: { worker: GpuWorker; onChange: () => Promise<void>; onError: (m: string) => void }) {
-  const [editing, setEditing] = useState(false);
-  const [name, setName] = useState(worker.name);
-  const [url, setUrl] = useState(worker.url);
-  const [token, setToken] = useState("");
+function WorkerRow({ worker, onChange, onError, onEdit }: { worker: GpuWorker; onChange: () => Promise<void>; onError: (m: string) => void; onEdit: () => void }) {
   const [probe, setProbe] = useState<ProbeResult | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function run(action: () => Promise<unknown>) {
     setBusy(true); onError("");
     try { await action(); await onChange(); } catch (err) { onError((err as Error).message); } finally { setBusy(false); }
-  }
-
-  async function save(e: FormEvent) {
-    e.preventDefault();
-    await run(async () => {
-      await updateWorker(worker.id, { name: name.trim(), url: url.trim(), token: token || undefined });
-      setToken(""); setEditing(false); setProbe(null);
-    });
   }
 
   async function remove() {
@@ -61,24 +50,11 @@ function WorkerRow({ worker, onChange, onError }: { worker: GpuWorker; onChange:
         <button type="button" role="switch" aria-checked={worker.enabled} className={`sw ${worker.enabled ? "on" : ""}`} disabled={busy}
           onClick={() => run(() => updateWorker(worker.id, { enabled: !worker.enabled }))}><b />Enabled</button>
         <span className="sep" aria-hidden="true" />
-        <button className={`btn ${editing ? "ghosted" : ""}`} disabled={busy} tabIndex={editing ? -1 : undefined} aria-hidden={editing || undefined}
+        <button className={`btn`} disabled={busy}
           onClick={() => run(async () => setProbe(await probeWorker({ url: worker.url, id: worker.id })))}>Test</button>
-        <button className="iconbtn" aria-label="Edit" title="Edit" disabled={busy} onClick={() => setEditing(!editing)}><Icon name="edit" size={16} /></button>
+        <button className="iconbtn" aria-label="Edit" title="Edit" disabled={busy} onClick={onEdit}><Icon name="edit" size={16} /></button>
         <button className="iconbtn danger" aria-label="Remove" title="Remove" disabled={busy} onClick={remove}><Icon name="trash" size={16} /></button>
       </div>
-      {editing && (
-        <form className="wedit" onSubmit={save}>
-          <label>Name<input value={name} onChange={(e) => setName(e.target.value)} required maxLength={60} /></label>
-          <label>Address<input value={url} onChange={(e) => setUrl(e.target.value)} required placeholder="http://192.168.1.20:9000" /></label>
-          <label>Token<input type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" placeholder="Leave empty to keep the saved token" /></label>
-          <div className="btnrow">
-            <button type="button" className="btn" disabled={busy}
-              onClick={() => run(async () => setProbe(await probeWorker({ url: url.trim(), token, id: worker.id })))}>Test</button>
-            <button className="btn light" disabled={busy}>Save</button>
-            <button type="button" className="btn" onClick={() => { setEditing(false); setName(worker.name); setUrl(worker.url); setToken(""); }}>Cancel</button>
-          </div>
-        </form>
-      )}
       <ProbeLine result={probe} />
     </article>
   );
@@ -86,30 +62,11 @@ function WorkerRow({ worker, onChange, onError }: { worker: GpuWorker; onChange:
 
 export default function Workers() {
   const [workers, setWorkers] = useState<GpuWorker[] | null>(null);
-  const [name, setName] = useState("");
-  const [url, setUrl] = useState("");
-  const [token, setToken] = useState("");
-  const [probe, setProbe] = useState<ProbeResult | null>(null);
+  const [dialog, setDialog] = useState<"add" | GpuWorker | null>(null);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
 
   const refresh = useCallback(async () => setWorkers(await getWorkers()), []);
   usePoll(refresh, 5000);
-
-  async function test() {
-    setBusy(true); setError("");
-    try { setProbe(await probeWorker({ url: url.trim(), token })); } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
-  }
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true); setError("");
-    try {
-      await addWorker({ name: name.trim(), url: url.trim(), token });
-      setName(""); setUrl(""); setToken(""); setProbe(null);
-      await refresh();
-    } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
-  }
 
   const online = workers?.filter((w) => w.state === "online").length ?? 0;
   return (
@@ -118,26 +75,18 @@ export default function Workers() {
         <header className="pagehead"><div><h1>GPU workers</h1>
           <p className="muted">Every enabled worker takes jobs from the same queue. Add a server with its own GPU to work through a backlog faster.</p></div></header>
 
-        <div className="section-head"><h2>Workers</h2><span className="mono small">{workers ? `${online} of ${workers.length} online` : ""}</span></div>
-        {workers && workers.length === 0 && <p className="empty">No worker is registered, so jobs wait in the queue. Add one below.</p>}
+        <div className="section-head"><h2>Workers</h2><span className="mono small">{workers ? `${online} of ${workers.length} online` : ""}</span>
+          <button className="btn primary addbtn" onClick={() => setDialog("add")}><Icon name="plus" size={16} />Add worker</button></div>
+        {workers && workers.length === 0 && (
+          <div className="empty">No worker is registered, so jobs wait in the queue.
+            <button className="btn light" onClick={() => setDialog("add")}>Add worker</button></div>
+        )}
         <div className="wlist">
-          {workers?.map((w) => <WorkerRow key={w.id} worker={w} onChange={refresh} onError={setError} />)}
+          {workers?.map((w) => <WorkerRow key={w.id} worker={w} onChange={refresh} onError={setError} onEdit={() => setDialog(w)} />)}
         </div>
         {error && <p className="error" role="alert">{error}</p>}
-
-        <form className="wadd fx" onSubmit={submit}>
-          <h2>Add a worker</h2>
-          <label>Name<input value={name} onChange={(e) => setName(e.target.value)} required maxLength={60} placeholder="gpu-2" /></label>
-          <label>Address<input value={url} onChange={(e) => setUrl(e.target.value)} required placeholder="http://192.168.178.165:9000" /></label>
-          <label>Token<input type="password" value={token} onChange={(e) => setToken(e.target.value)} required autoComplete="off" /></label>
-          <p className="muted small">The address and <code>WORKER_TOKEN</code> of a running <code>gpu-worker</code>. Plain http on your local network is fine.</p>
-          <ProbeLine result={probe} />
-          <div className="btnrow">
-            <button type="button" className="btn" disabled={busy || !url.trim()} onClick={test}>Test connection</button>
-            <button className="btn light" disabled={busy || !name.trim() || !url.trim() || !token}>Add worker</button>
-          </div>
-        </form>
       </section>
+      {dialog && <WorkerDialog worker={dialog === "add" ? undefined : dialog} onClose={() => setDialog(null)} onSaved={refresh} />}
     </div>
   );
 }
