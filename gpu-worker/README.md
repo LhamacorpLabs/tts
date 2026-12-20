@@ -2,6 +2,30 @@
 
 A thin HTTP service that runs the speech models on the GPU server. It has no database, no storage and no users: the [backend](../backend/README.md) sends one chunk of text and gets a WAV back, and the backend stores everything. You can run and test it on its own.
 
+## Requirements
+
+- **An NVIDIA GPU** with a current driver. `nvidia-smi` must work on the host. Tested on an RTX 4070 (12 GB); only one model is on the GPU at a time.
+- **Docker** with the Compose plugin, and the **NVIDIA Container Toolkit**, so containers can use the GPU. The compose file reserves one GPU, and without the toolkit `docker compose up` fails with `could not select device driver "nvidia" with capabilities: [[gpu]]`.
+- **Disk space and internet** for the PyTorch base image and the models, which download to `~/.cache/huggingface` on first use.
+- `git` and `curl` (used by `deploy.sh`).
+
+Set up the toolkit once per machine, then check that a container sees the GPU:
+
+    # Arch / Omarchy
+    sudo pacman -S nvidia-container-toolkit
+
+    # Debian / Ubuntu: add NVIDIA's repository, then install
+    curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey | sudo gpg --dearmor -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg
+    curl -s -L https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list | sed 's#deb https://#deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://#g' | sudo tee /etc/apt/sources.list.d/nvidia-container-toolkit.list
+    sudo apt-get update && sudo apt-get install -y nvidia-container-toolkit
+
+    # Both: register the runtime with Docker and restart it
+    sudo nvidia-ctk runtime configure --runtime=docker
+    sudo systemctl restart docker
+    docker run --rm --gpus all ubuntu nvidia-smi
+
+If the last command prints your GPU, `./deploy.sh` will work.
+
 ## Run
 
 1. `cp .env.example .env` and set `WORKER_TOKEN` (`openssl rand -hex 32`).
