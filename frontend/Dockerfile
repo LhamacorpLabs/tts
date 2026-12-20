@@ -1,6 +1,6 @@
 # The JavaScript build runs on the builder's own CPU, whatever the target. Only the final nginx stage is built for the
 # target platform, and it just copies files, so no emulation is needed to make an arm64 image.
-FROM --platform=$BUILDPLATFORM node:22-alpine AS build
+FROM --platform=$BUILDPLATFORM node:25-alpine AS build
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
