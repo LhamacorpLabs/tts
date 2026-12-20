@@ -14,7 +14,7 @@ export interface AppConfig {
   kinds: string[]; presets: string[]; languages: string[]; consent_text: string
   max_text_chars: number; max_queued_per_user: number; reference_seconds: { min: number; max: number }
 }
-export interface Storage { used_bytes: number; quota_bytes: number }   // quota_bytes 0: no limit
+export interface Storage { used_bytes: number; quota_bytes: number; breakdown?: { audio: number; voices: number; share_copies: number } }   // quota_bytes 0: no limit
 export interface QueueStatus {
   queue: { available: number; inFlight: number; delayed: number }; loaded: string | null; gpu?: boolean
   workers?: { online: number; total: number }

@@ -304,7 +304,8 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
 
     @app.get("/api/storage")
     def storage(user: User = Depends(get_user)):
-        return {"used_bytes": store.storage_used(user.id), "quota_bytes": settings.storage_quota_bytes}
+        parts = store.storage_breakdown(user.id)
+        return {"used_bytes": sum(parts.values()), "quota_bytes": settings.storage_quota_bytes, "breakdown": parts}
 
     @app.get("/api/queue")
     def queue_status(_user: User = Depends(get_user)):

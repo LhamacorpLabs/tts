@@ -8,7 +8,7 @@ const config = {
   reference_seconds: { min: 1, max: 30 },
 };
 let jobs: unknown[] = [];
-let storage = { used_bytes: 120_000_000, quota_bytes: 500_000_000 };
+let storage: { used_bytes: number; quota_bytes: number; breakdown?: unknown } = { used_bytes: 120_000_000, quota_bytes: 500_000_000 };
 
 const json = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }));
@@ -84,4 +84,12 @@ test("a finished job shows its size next to the duration", async () => {
   await signIn();
   expect(await screen.findByText(/EN · .* · 1\.2 MB/)).toBeInTheDocument();
   jobs = [];
+});
+
+test("hovering the meter explains what the usage is made of", async () => {
+  storage = { used_bytes: 6_700_000, quota_bytes: 100_000_000, breakdown: { audio: 3_300_000, voices: 3_000_000, share_copies: 400_000 } };
+  await signIn();
+  const pill = (await screen.findByText(/6\.7 MB of 100 MB/)).closest(".pill");
+  expect(pill).toHaveAttribute("title", "Audio 3.3 MB · Cloned voices 3.0 MB · Share copies 0.4 MB");
+  storage = { used_bytes: 120_000_000, quota_bytes: 500_000_000 };
 });

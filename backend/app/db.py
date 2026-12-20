@@ -280,13 +280,16 @@ class Store:
 
     # --- storage --------------------------------------------------------------------------------------------
 
-    def storage_used(self, owner_id: str) -> int:
-        """Bytes of audio on disk that belong to this user: job audio, cloned-voice clips and share copies."""
+    def storage_breakdown(self, owner_id: str) -> dict[str, int]:
+        """Bytes of audio on disk that belong to this user, by kind: job audio, cloned-voice clips and share copies."""
         row = self._one(
-            "SELECT (SELECT COALESCE(SUM(size_bytes), 0) FROM jobs WHERE owner_id=:o)"
-            " + (SELECT COALESCE(SUM(size_bytes), 0) FROM voices WHERE owner_id=:o)"
-            " + (SELECT COALESCE(SUM(size_bytes), 0) FROM shares WHERE owner_id=:o) AS used", {"o": owner_id})  # type: ignore[arg-type]
-        return row["used"] if row else 0
+            "SELECT (SELECT COALESCE(SUM(size_bytes), 0) FROM jobs WHERE owner_id=:o) AS audio,"
+            " (SELECT COALESCE(SUM(size_bytes), 0) FROM voices WHERE owner_id=:o) AS voices,"
+            " (SELECT COALESCE(SUM(size_bytes), 0) FROM shares WHERE owner_id=:o) AS share_copies", {"o": owner_id})  # type: ignore[arg-type]
+        return {"audio": row["audio"], "voices": row["voices"], "share_copies": row["share_copies"]} if row else {"audio": 0, "voices": 0, "share_copies": 0}
+
+    def storage_used(self, owner_id: str) -> int:
+        return sum(self.storage_breakdown(owner_id).values())
 
     def backfill_sizes(self) -> int:
         """TEMPORARY, one-time: fill size_bytes for rows made before the column existed, by looking at the files.
