@@ -1,5 +1,6 @@
 import { FormEvent, useCallback, useState } from "react";
 import { AppConfig, Voices as VoiceList, deleteVoice, exportAllVoices, exportVoice, getVoices, renameVoice, uploadVoice } from "../api";
+import ConfirmDialog from "../components/ConfirmDialog";
 import { Avatar, Icon, Wave } from "../ui";
 import { useAudioPlayer } from "../useAudioPlayer";
 import { usePoll } from "../usePoll";
@@ -12,6 +13,7 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
   const player = useAudioPlayer();
 
   const refresh = useCallback(async () => setVoices(await getVoices()), []);
@@ -29,8 +31,7 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
     } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
   }
 
-  async function remove(id: string, label: string) {
-    if (!window.confirm(`Delete the voice "${label}"? This cannot be undone.`)) return;
+  async function remove(id: string) {
     try { await deleteVoice(id); await refresh(); } catch (err) { setError((err as Error).message); }
   }
 
@@ -68,7 +69,7 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
                 <button className="icon-btn" aria-label={`Rename ${v.name}`} onClick={() => rename(v.id, v.name)}><Icon name="edit" /></button>
                 <button className="icon-btn" aria-label={`Export ${v.name}`}
                   onClick={() => exportVoice(v.id, v.name).catch((err) => setError((err as Error).message))}><Icon name="download" /></button>
-                <button className="icon-btn" aria-label={`Delete ${v.name}`} onClick={() => remove(v.id, v.name)}><Icon name="trash" /></button>
+                <button className="icon-btn" aria-label={`Delete ${v.name}`} onClick={() => setPendingDelete({ id: v.id, name: v.name })}><Icon name="trash" /></button>
               </div>
             </article>
           ))}
@@ -111,6 +112,12 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
           </button>
         </form>
       </aside>
+      {pendingDelete && (
+        <ConfirmDialog title="Delete this voice?" onCancel={() => setPendingDelete(null)}
+          onConfirm={() => { const id = pendingDelete.id; setPendingDelete(null); remove(id); }}>
+          {`“${pendingDelete.name}” will be permanently removed.`}
+        </ConfirmDialog>
+      )}
     </div>
   );
 }

@@ -1,0 +1,63 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      # React 19 needs a coordinated manual upgrade (react, react-dom and their types together)
+      - dependency-name: react
+        update-types: [version-update:semver-major]
+      - dependency-name: react-dom
+        update-types: [version-update:semver-major]
+      - dependency-name: "@types/react"
+        update-types: [version-update:semver-major]
+      - dependency-name: "@types/react-dom"
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: pip
+    directory: /backend
+    schedule:
+      interval: weekly
+    groups:
+      backend-pip-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      # numpy 2.x drops numpy 1.x compatibility; upgrade deliberately
+      - dependency-name: numpy
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: pip
+    directory: /gpu-worker
+    schedule:
+      interval: weekly
+    groups:
+      gpu-worker-pip-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      # numpy 2.x drops numpy 1.x compatibility; upgrade deliberately
+      - dependency-name: numpy
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: docker
+    directories: [/backend, /frontend, /gpu-worker]
+    schedule:
+      interval: weekly
+    groups:
+      docker-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Stay on LTS Node; skip odd-numbered/non-LTS majors
+      - dependency-name: node
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions-minor-patch:
+        update-types: [minor, patch]
