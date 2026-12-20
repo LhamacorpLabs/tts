@@ -1,6 +1,6 @@
 # The slow, rarely changing part of the worker image: Python, PyTorch (CUDA) and the model libraries.
-# It is built by .github/workflows/gpu-worker-base.yml (only when this file, requirements.txt or constraints.txt
-# change) and pushed as lhamacorp/tts-gpu-worker:base. The everyday image (Dockerfile) just adds the app code on top.
+# It is built by hand on the GPU server (only needed when this file, requirements.txt or constraints.txt
+# change) as lhamacorp/tts-gpu-worker:base. The everyday image (Dockerfile) just adds the app code on top.
 #
 # To build it by hand:  docker build -f Dockerfile.base -t lhamacorp/tts-gpu-worker:base .
 FROM python:3.12-slim
