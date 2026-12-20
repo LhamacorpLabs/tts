@@ -137,9 +137,9 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
                   {j.state === "done"
                     ? <button className="excerpt" title={j.text} aria-pressed={selected?.id === j.id} onClick={() => setSelectedId(j.id)}>{j.text}</button>
                     : <span className="excerpt" title={j.text}>{j.state === "failed" ? j.error : j.text}</span>}
+                  <CopyTextButton className="copy-text" text={j.text} label={`Copy text of ${j.voice_label}`} onFail={setError} />
                   {j.state === "done" && <Wave seed={j.id} peaks={j.peaks} play={j.audio_url ? { player, id: j.id, path: j.audio_url } : undefined} count={22} amp={9} />}
                   <span className={`meta mono ${j.state}`}>{meta(j)}{all ? ` · ${j.owner}` : ""}</span>
-                  <CopyTextButton className="copy-text" text={j.text} label={`Copy text of ${j.voice_label}`} onFail={setError} />
                   <span className="acts">
                     {j.state === "done" && (
                       <button className={`icon-btn ${j.favorite ? "fav" : ""}`} aria-pressed={!!j.favorite} aria-label={`${j.favorite ? "Unfavorite" : "Favorite"} ${j.voice_label}`}
