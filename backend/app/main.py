@@ -9,6 +9,7 @@ import shutil
 import threading
 import zipfile
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 
 import soundfile as sf
@@ -26,6 +27,7 @@ from .effects import Effects, render_wav
 from .remote import RemoteManager
 from .workers import ManagerFactory, WorkerPool, check_worker_url
 from .smq import SmqClient, SmqError
+from .stats import build_stats, window_start
 from .watchdog import reap
 
 log = logging.getLogger("api")
@@ -180,7 +182,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
 
     def require_admin(user: User = Depends(get_user)) -> User:
         if not user.can_manage_workers:
-            raise HTTPException(403, "Only admins and moderators can manage GPU workers.")
+            raise HTTPException(403, "Only admins and moderators can use this.")
         return user
 
     def stored_peaks(table: str, row: dict, path: str | None) -> list[int] | None:
@@ -435,6 +437,16 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
     @app.get("/api/admin/workers")
     def list_workers(_admin: User = Depends(require_admin)):
         return pool.views()
+
+    @app.get("/api/admin/stats")
+    def usage_stats(days: int = Query(30, ge=1, le=180), scope: str = Query("all", pattern="^(all|me)$"),
+                    user: User = Depends(require_admin)):
+        """Usage numbers for the analytics page. Admins and moderators may read them; the per-user table is only
+        for admins, because only admins see other people's jobs."""
+        now = datetime.now(timezone.utc)
+        rows = store.stat_jobs(window_start(now, 2 * days).isoformat(), user.id if scope == "me" else None)
+        everyone = scope == "all" and user.is_admin
+        return build_stats(rows, days, now, include_users=everyone, clone_counts=store.clone_counts() if everyone else None)
 
     @app.post("/api/admin/workers", status_code=201)
     def add_worker(body: WorkerCreate, _admin: User = Depends(require_admin)):

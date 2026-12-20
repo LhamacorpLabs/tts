@@ -106,6 +106,52 @@ test("a moderator also gets the GPUs page", async () => {
   expect(await screen.findByRole("heading", { name: "GPU workers" })).toBeInTheDocument();
 });
 
+const stats = {
+  days: 30, generated_at: "2026-12-20T15:00:00+00:00",
+  totals: { jobs: 12, done: 10, failed: 2, cancelled: 0, audio_seconds: 600, chars: 1200, users: 2 },
+  previous: { jobs: 6, done: 6, failed: 0, cancelled: 0, audio_seconds: 300, chars: 600, users: 1 },
+  daily: [{ date: "2026-12-20", jobs: 12, done: 10, failed: 2, cancelled: 0, audio_seconds: 600, chars: 1200 }],
+  kinds: { preset: 8, clone: 4 }, languages: [{ name: "English", count: 12 }], voices: [{ name: "aiden", kind: "preset", count: 8 }, { name: "Anna", kind: "clone", count: 4 }],
+  heatmap: Array.from({ length: 7 }, () => Array(24).fill(0)),
+  gpus: [{ name: "default", jobs: 12, done: 10, failed: 2, audio_seconds: 600, render_seconds: 300 }],
+  wait: { median: 3, p95: 20, samples: 12, within_10s: 9, labels: ["<5s", "5–10", "10–30", "30–60", "1–2m", "2–5m", "5m+"], buckets: [8, 1, 3, 0, 0, 0, 0] },
+  errors: [{ error: "GPU worker timed out", count: 2, last: "2026-12-19T10:00:00+00:00" }],
+  users: [{ name: "alice", jobs: 12, chars: 1200, audio_seconds: 600, cloned_voices: 1, last_active: "2026-12-20T14:00:00+00:00" }],
+};
+
+function withStats(users: typeof stats.users | null) {
+  const base = (globalThis.fetch as unknown as { getMockImplementation(): typeof fetch }).getMockImplementation();
+  vi.spyOn(globalThis, "fetch").mockImplementation((input, init) =>
+    String(input).startsWith("/api/admin/stats") ? json({ ...stats, users }) : base!(input, init));
+}
+
+test("regular users get no Analytics page, not even by its address", async () => {
+  window.history.replaceState(null, "", "/analytics");
+  await signIn();
+  await screen.findByRole("button", { name: "Voices" });
+  expect(screen.queryByRole("button", { name: "Analytics" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Analytics" })).not.toBeInTheDocument();
+});
+
+test("a moderator sees analytics but not the per-user table", async () => {
+  withStats(null);
+  const user = await signIn("MODERATOR");
+  await user.click(await screen.findByRole("button", { name: "Analytics" }));
+  expect(await screen.findByRole("heading", { name: "Analytics" })).toBeInTheDocument();
+  expect(await screen.findByText("GPU worker timed out")).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Top users" })).not.toBeInTheDocument();
+  expect(window.location.pathname).toBe("/analytics");
+});
+
+test("an admin sees the per-user table, and it goes away for 'Just me'", async () => {
+  withStats(stats.users);
+  const user = await signIn("ADMIN");
+  await user.click(await screen.findByRole("button", { name: "Analytics" }));
+  expect(await screen.findByRole("heading", { name: "Top users" })).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Just me" }));
+  await waitFor(() => expect(screen.queryByRole("heading", { name: "Top users" })).not.toBeInTheDocument());
+});
+
 test("an admin registers a GPU worker and can test, disable and remove it", async () => {
   let workers = [{ id: "w1", name: "default", url: "http://gpu-1:9000", enabled: true, token_set: true, state: "online", loaded: null, job: null }];
   const calls: string[] = [];

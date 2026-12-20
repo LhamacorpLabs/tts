@@ -127,3 +127,19 @@ export const updateWorker = (id: string, body: { name?: string; url?: string; to
 export const removeWorker = async (id: string) => { await call(`/api/admin/workers/${id}`, { method: "DELETE" }); };
 export const probeWorker = (body: { url: string; token?: string; id?: string }) =>
   json<ProbeResult>("/api/admin/workers/probe", { method: "POST", body: JSON.stringify(body) });
+
+// Analytics (admins and moderators). `users` is null unless an admin asks for everyone's numbers.
+export interface StatTotals { jobs: number; done: number; failed: number; cancelled: number; audio_seconds: number; chars: number; users: number }
+export interface Stats {
+  days: number; generated_at: string; totals: StatTotals; previous: StatTotals
+  daily: ({ date: string } & Omit<StatTotals, "users">)[]
+  kinds: { preset: number; clone: number }
+  languages: { name: string; count: number }[]
+  voices: { name: string; kind: "preset" | "clone"; count: number }[]
+  heatmap: number[][]
+  gpus: { name: string; jobs: number; done: number; failed: number; audio_seconds: number; render_seconds: number }[]
+  wait: { median: number; p95: number; samples: number; within_10s: number; labels: string[]; buckets: number[] }
+  errors: { error: string; count: number; last: string }[]
+  users: { name: string; jobs: number; chars: number; audio_seconds: number; cloned_voices: number; last_active: string }[] | null
+}
+export const getStats = (days: number, scope: "all" | "me") => json<Stats>(`/api/admin/stats?days=${days}&scope=${scope}`);

@@ -8,14 +8,15 @@ import Login from "./pages/Login";
 import Studio from "./pages/Studio";
 import Voices from "./pages/Voices";
 import Workers from "./pages/Workers";
+import Analytics from "./pages/Analytics";
 import VerifyEmail from "./pages/VerifyEmail";
 
-type Page = "studio" | "voices" | "gpus";
+type Page = "studio" | "voices" | "gpus" | "analytics";
 
 // The current page lives in the URL path so a refresh (or a shared link) stays on it.
 const pageFromPath = (path = window.location.pathname): Page => {
   const p = path.replace(/^\/+|\/+$/g, "");
-  return p === "voices" || p === "gpus" ? p : "studio";
+  return p === "voices" || p === "gpus" || p === "analytics" ? p : "studio";
 };
 const pathFor = (p: Page) => (p === "studio" ? "/" : `/${p}`);
 
@@ -38,6 +39,7 @@ function Sidebar({ page, setPage, session, onSignOut }: { page: Page; setPage: (
         <button className={`navlink ${page === "studio" ? "active" : ""}`} onClick={() => setPage("studio")}>
           <Icon name="mic" size={18} />Studio{waiting > 0 && <span className="badge mono" aria-hidden="true">{waiting}</span>}</button>
         <button className={`navlink ${page === "voices" ? "active" : ""}`} onClick={() => setPage("voices")}><Icon name="users" size={18} />Voices</button>
+        {canManageGpus && <button className={`navlink ${page === "analytics" ? "active" : ""}`} onClick={() => setPage("analytics")}><Icon name="chart" size={18} />Analytics</button>}
         {canManageGpus && <button className={`navlink ${page === "gpus" ? "active" : ""}`} onClick={() => setPage("gpus")}><Icon name="server" size={18} />GPUs</button>}
       </nav>
       <span className="spacer" />
@@ -113,6 +115,7 @@ export default function App() {
         {!config ? <p className="muted pad">Loading…</p> : page === "studio"
           ? <Studio config={config} isAdmin={session.roles.includes("ADMIN")} initialVoice={useVoice} />
           : page === "gpus" && (session.roles.includes("ADMIN") || session.roles.includes("MODERATOR")) ? <Workers />
+          : page === "analytics" && (session.roles.includes("ADMIN") || session.roles.includes("MODERATOR")) ? <Analytics isAdmin={session.roles.includes("ADMIN")} />
           : <Voices config={config} onUse={(id) => { setUseVoice(`clone:${id}`); setPage("studio"); }} />}
       </main>
     </div>
