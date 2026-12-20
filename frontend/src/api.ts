@@ -103,3 +103,6 @@ export async function downloadAudio(path: string, filename: string) {
   a.href = url; a.download = filename; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
+
+export const exportVoice = (id: string, name: string) => downloadAudio(`/api/voices/${id}/export`, `${name}.zip`);
+export const exportAllVoices = () => downloadAudio("/api/voices/export", "voices.zip");

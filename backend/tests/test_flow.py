@@ -104,6 +104,26 @@ def test_cloned_voices_are_private_to_their_owner(client, tokens, drain):
     assert client.delete(f"/api/voices/{voice['id']}", headers=tokens["alice"]).status_code == 204
 
 
+def test_exporting_voices_gives_wav_and_transcript_pairs_to_the_owner_only(client, tokens):
+    import io, zipfile
+    one = add_voice(client, tokens["alice"], name="A/B voice").json()
+    add_voice(client, tokens["alice"], name="A/B voice")  # same name: must not collide
+    add_voice(client, tokens["bob"], name="Bobs")
+
+    single = client.get(f"/api/voices/{one['id']}/export", headers=tokens["alice"])
+    assert single.status_code == 200 and single.headers["content-type"] == "application/zip"
+    names = zipfile.ZipFile(io.BytesIO(single.content)).namelist()
+    assert names == ["A_B voice.wav", "A_B voice.txt"]
+    assert zipfile.ZipFile(io.BytesIO(single.content)).read("A_B voice.txt") == b"hello there"
+
+    bulk = zipfile.ZipFile(io.BytesIO(client.get("/api/voices/export", headers=tokens["alice"]).content))
+    assert sorted(bulk.namelist()) == ["A_B voice-2.txt", "A_B voice-2.wav", "A_B voice.txt", "A_B voice.wav"]
+
+    assert client.get(f"/api/voices/{one['id']}/export", headers=tokens["bob"]).status_code == 404
+    assert client.get(f"/api/voices/{one['id']}/export", headers=tokens["root"]).status_code == 404  # not admins
+    assert client.get("/api/voices/export").status_code == 401
+
+
 def test_renaming_a_voice_updates_its_job_labels(client, tokens):
     voice = add_voice(client, tokens["alice"]).json()
     job = make_job(client, tokens["alice"], kind="clone", voice=voice["id"]).json()
