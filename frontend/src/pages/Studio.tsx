@@ -6,6 +6,7 @@ import DownloadDialog from "../components/DownloadDialog";
 import ShareDialog from "../components/ShareDialog";
 import MoreMenu, { MenuItem } from "../components/MoreMenu";
 import StorageMeter, { fmtBytes, storageLevel } from "../components/StorageMeter";
+import VoicePicker, { VoiceOption } from "../components/VoicePicker";
 import EffectsPanel from "../components/EffectsPanel";
 import { GenRing, GenWave } from "../components/GenProgress";
 import { Avatar, Icon, Wave, fmtDuration } from "../ui";
@@ -80,6 +81,11 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const [kind, voiceId] = voice.split(/:(.*)/s) as [string, string];
   const isPreset = kind === "preset";
   const voiceName = isPreset ? voiceId : (voices?.clones.find((c) => c.id === voiceId) ?? voices?.library?.find((c) => c.id === voiceId))?.name ?? "";
+  const voiceOptions: VoiceOption[] = [
+    ...(voices?.clones.map((c) => ({ value: `clone:${c.id}`, name: c.name, group: "My voices", note: "Clone", image: c.image_url })) ?? []),
+    ...(voices?.library?.map((c) => ({ value: `clone:${c.id}`, name: c.name, group: "Shared with you", note: `by ${c.owner}`, image: c.image_url })) ?? []),
+    ...(voices?.presets.map((p) => ({ value: `preset:${p.id}`, name: p.name, group: "Presets" })) ?? []),
+  ];
   const activeCount = jobs.filter((j) => !all && (j.state === "queued" || j.state === "running")).length;
   const atLimit = activeCount >= config.max_queued_per_user;
   const needle = query.trim().toLowerCase();
@@ -116,20 +122,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
         <div className="editor">
           <div className="voicebar">
             <div className="eyebrow" id="voice-label">Voice</div>
-            <div className="vpicker" role="group" aria-labelledby="voice-label">
-              {voices?.presets.map((p) => {
-                const val = `preset:${p.id}`;
-                return <button key={val} type="button" className="vchip" aria-pressed={voice === val} onClick={() => setVoice(val)}><Avatar name={p.name} size={26} />{p.name}</button>;
-              })}
-              {voices?.library?.map((c) => {
-                const val = `clone:${c.id}`;
-                return <button key={val} type="button" className="vchip" aria-pressed={voice === val} onClick={() => setVoice(val)}><Avatar name={c.name} size={26} src={c.image_url} />{c.name}<small>by {c.owner}</small></button>;
-              })}
-              {voices?.clones.map((c) => {
-                const val = `clone:${c.id}`;
-                return <button key={val} type="button" className="vchip" aria-pressed={voice === val} onClick={() => setVoice(val)}><Avatar name={c.name} size={26} src={c.image_url} />{c.name}<small>Clone</small></button>;
-              })}
-            </div>
+            <VoicePicker value={voice} onChange={setVoice} options={voiceOptions} />
           </div>
           <textarea className="main" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey}
             placeholder="Type or paste what you want to hear…" maxLength={config.max_text_chars} rows={5} aria-label="Text" />

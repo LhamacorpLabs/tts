@@ -106,13 +106,24 @@ nav { display: flex; flex-direction: column; gap: 4px; }
 .pillbtn.on { background: var(--accent); color: var(--bg); border-color: var(--accent); }
 
 /* composer */
-.editor { background: var(--panel); border: 1px solid var(--line2); border-radius: 20px; overflow: hidden; box-shadow: 0 20px 60px -30px rgba(0,0,0,.8); }
+.editor { background: var(--panel); border: 1px solid var(--line2); border-radius: 20px; box-shadow: 0 20px 60px -30px rgba(0,0,0,.8); }
 .voicebar { padding: 18px 20px 14px; border-bottom: 1px solid var(--line); }
-.vpicker { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.vchip { flex: none; display: flex; align-items: center; gap: 9px; padding: 6px 14px 6px 6px; border-radius: 999px; border: 1px solid var(--line2); background: var(--field); font-weight: 500; white-space: nowrap; }
-.vchip:hover { border-color: rgba(255,255,255,.28); }
-.vchip[aria-pressed=true] { border-color: var(--accent); background: rgba(200,241,105,.1); }
-.vchip small { font-size: 11px; font-weight: 400; color: var(--muted); }
+.vpick { position: relative; margin-top: 10px; }
+.vtrigger { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 360px; padding: 6px 12px 6px 6px; border-radius: 999px; border: 1px solid var(--line2); background: var(--field); font-weight: 500; text-align: left; }
+.vtrigger:hover { border-color: rgba(255,255,255,.28); } .vtrigger[aria-expanded=true] { border-color: var(--accent); }
+.vtrigger .vlabel { flex: 1; min-width: 0; } .vtrigger svg { color: var(--muted); flex: none; }
+.vlabel { display: flex; align-items: baseline; gap: 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.vlabel small { font-size: 11px; font-weight: 400; color: var(--muted); }
+.vscrim { display: none; }
+.vpop { position: absolute; z-index: 25; top: calc(100% + 6px); left: 0; width: min(360px, 100%); display: flex; flex-direction: column; border-radius: 14px; background: #1B1C21; border: 1px solid var(--line2); box-shadow: 0 16px 40px rgba(0,0,0,.5); overflow: hidden; }
+.vsheet-handle { display: none; }
+.vsearch { margin: 8px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line2); background: var(--field); color: var(--text); font-size: 14px; }
+.vlist { position: relative; max-height: 320px; overflow-y: auto; padding: 0 6px 8px; overscroll-behavior: contain; }
+.vgroup { padding: 10px 8px 4px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.vopt { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 4px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font-weight: 500; text-align: left; }
+.vopt .vlabel { flex: 1; min-width: 0; }
+.vopt:hover, .vopt:focus-visible { background: rgba(255,255,255,.08); }
+.vopt[aria-selected=true] { background: rgba(200,241,105,.1); } .vopt[aria-selected=true] svg { color: var(--accent); }
 textarea.main { display: block; width: 100%; resize: none; background: transparent; border: 0; padding: 18px 20px 8px; font-size: 17px; line-height: 1.6; letter-spacing: -.005em; }
 textarea.main:focus-visible { outline: none; }
 .toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 20px 16px; }
@@ -249,7 +260,11 @@ label.inline { display: flex; align-items: center; gap: 8px; color: var(--soft);
   .center { padding: 18px; gap: 18px; } .pad { padding: 16px; }
   h1 { font-size: 24px; } .pagehead .pill { display: none; }
   .voicebar { padding: 14px 14px 12px; }
-  .vchip { min-height: 40px; }
+  .vtrigger { max-width: none; min-height: 48px; }
+  .vscrim { display: block; position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,.6); }
+  .vpop { position: fixed; z-index: 31; left: 0; right: 0; bottom: 0; top: auto; width: auto; max-height: 75vh; border-radius: 18px 18px 0 0; border-bottom: 0; padding-bottom: env(safe-area-inset-bottom); }
+  .vsheet-handle { display: block; width: 36px; height: 4px; border-radius: 4px; background: rgba(255,255,255,.2); margin: 8px auto 0; }
+  .vlist { max-height: none; flex: 1; } .vsearch { font-size: 16px; }
   textarea.main { padding: 14px 14px 6px; min-height: 9rem; }
   .toolbar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px 14px 14px; }
   .toolbar .chip { min-width: 0; min-height: 44px; } .toolbar .chip select { width: 100%; }
