@@ -1,6 +1,7 @@
 import { KeyboardEvent, useCallback, useState } from "react";
 import { AppConfig, Effects, Job, NEUTRAL_EFFECTS, Voices, cancelJob, createJob, deleteJob, downloadAudio, getJobs, getVoices, retryJob } from "../api";
 import ConfirmDialog from "../components/ConfirmDialog";
+import CopyTextButton from "../components/CopyTextButton";
 import ShareDialog from "../components/ShareDialog";
 import EffectsPanel from "../components/EffectsPanel";
 import { Avatar, Icon, Wave, fmtDuration } from "../ui";
@@ -138,6 +139,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
                     : <span className="excerpt" title={j.text}>{j.state === "failed" ? j.error : j.text}</span>}
                   {j.state === "done" && <Wave seed={j.id} peaks={j.peaks} play={j.audio_url ? { player, id: j.id, path: j.audio_url } : undefined} count={22} amp={9} />}
                   <span className={`meta mono ${j.state}`}>{meta(j)}{all ? ` · ${j.owner}` : ""}</span>
+                  <CopyTextButton className="copy-text" text={j.text} label={`Copy text of ${j.voice_label}`} onFail={setError} />
                   <span className="acts">
                     {j.state === "done" && (
                       <button className="icon-btn fx-open" aria-label={`Effects for ${j.voice_label}`} onClick={() => { setSelectedId(j.id); setFxOpen(true); }}><Icon name="sliders" /></button>
