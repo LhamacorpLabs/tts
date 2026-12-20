@@ -60,7 +60,9 @@ CREATE TABLE IF NOT EXISTS effect_presets (
 
 
 def now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    # Microseconds, so jobs created in the same second still sort in creation order. Rows written before this
+    # change have second resolution; they sort correctly against these (string order puts "...:05+" before "...:05.").
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds")
 
 
 def new_id() -> str:
@@ -154,8 +156,8 @@ class Store:
 
     def list_jobs(self, owner_id: str | None, limit: int, offset: int) -> list[dict]:
         if owner_id is None:
-            return self._all("SELECT * FROM jobs ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?", (limit, offset))
-        return self._all("SELECT * FROM jobs WHERE owner_id=? ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?",
+            return self._all("SELECT * FROM jobs ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?", (limit, offset))
+        return self._all("SELECT * FROM jobs WHERE owner_id=? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
                          (owner_id, limit, offset))
 
     def count_active(self, owner_id: str) -> int:
