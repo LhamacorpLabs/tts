@@ -66,8 +66,8 @@ export default function Account({ session, onChanged }: { session: Session; onCh
   const shown = displayName.trim() || user?.username || session.username;
   const pic = preview ?? (user?.avatarUpdatedAt ? avatar : null);
   return (
-    <div className="pad account">
-      <div className="pagehead"><div><h1>Account</h1><p className="muted">Your profile is shared across every app that uses this sign-in.</p></div></div>
+    <section className="center account">
+      <header className="pagehead"><div><h1>Account</h1><p className="muted">Your profile is shared across every app that uses this sign-in.</p></div></header>
 
       <section className="account-card">
         <h2>Profile picture</h2>
@@ -85,22 +85,22 @@ export default function Account({ session, onChanged }: { session: Session; onCh
         <Notice note={picNote} />
       </section>
 
-      <form className="account-card" onSubmit={save}>
+      <form className="account-card fx" onSubmit={save}>
         <h2>Details</h2>
-        <label>Username<input value={user?.username ?? session.username} disabled /></label>
-        <label>Display name<input value={displayName} maxLength={50} placeholder={user?.username ?? ""} onChange={(e) => setDisplayName(e.target.value)} />
+        <label className="step"><span className="stephead">Username</span><input value={user?.username ?? session.username} disabled /></label>
+        <label className="step"><span className="stephead">Display name</span><input value={displayName} maxLength={50} placeholder={user?.username ?? ""} onChange={(e) => setDisplayName(e.target.value)} />
           <span className="muted small">Shown instead of your username. Leave blank to use the username.</span></label>
-        <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <label className="step"><span className="stephead">Email</span><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
           {user && (user.pendingEmail
             ? <span className="muted small">Waiting for you to confirm <b>{user.pendingEmail}</b>. Your current email stays until then.</span>
             : user.email && !user.emailVerified
               ? <span className="muted small">Not verified. <button type="button" className="textbtn underline" onClick={resend}>Resend the link</button></span>
               : null)}</label>
-        <label>Current password<input type="password" autoComplete="current-password" value={password} required onChange={(e) => setPassword(e.target.value)} />
+        <label className="step"><span className="stephead">Current password</span><input type="password" autoComplete="current-password" value={password} required onChange={(e) => setPassword(e.target.value)} />
           <span className="muted small">Needed to save changes.</span></label>
         <Notice note={note} />
         <div><button className="btn primary" disabled={busy || !user || !password}>Save changes</button></div>
       </form>
-    </div>
+    </section>
   );
 }

@@ -569,8 +569,10 @@ table.an-t { width: 100%; border-collapse: collapse; font-size: 13px; }
 .vcard { min-width: 0; }
 
 /* account page */
-.account { display: flex; flex-direction: column; gap: 20px; max-width: 640px; }
-.account-card { display: flex; flex-direction: column; gap: 14px; padding: 20px; border: 1px solid var(--line2); border-radius: 14px; }
-.account-card label { display: flex; flex-direction: column; gap: 6px; font-weight: 500; }
-.account-pic { display: flex; align-items: center; gap: 18px; }
+.account { max-width: 680px; }
+.account-card { display: flex; flex-direction: column; gap: 18px; padding: 20px; background: var(--panel); border: 1px solid var(--line2); border-radius: 18px; }
+.account-card input:not([type=file]):not([type=checkbox]) { width: 100%; background: var(--field); border: 1px solid var(--line2); border-radius: 10px; padding: 10px 12px; }
+.account-card input:disabled { opacity: .6; cursor: not-allowed; }
+.account-pic { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.account-pic .btnline { margin-bottom: 8px; }
 .initial.big { width: 72px; height: 72px; font-size: 26px; }
