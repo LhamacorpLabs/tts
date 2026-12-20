@@ -31,7 +31,7 @@ The address must be `http(s)://host:port`. Link-local addresses (169.254.x.x, fe
 
 ## Voice library
 
-An owner can share a cloned voice with `PUT /api/voices/{id}/share` (`description`, `language`, `visibility` `public` or `link`, and `consent: true`) and take it back with `DELETE` on the same path, which also removes it from everyone who added it. `GET /api/library?q=` lists public voices, most used first; `GET /api/library/{id}` opens a public or link voice; `POST` / `DELETE /api/library/{id}/add` put it in or take it out of your own list (`GET /api/voices` then returns it under `library`). You can generate with your own voices and with shared voices you added. The library never exposes the reference clip or its transcript. The creator is the auth-service `displayName` when it returns one, otherwise the username, stored when the voice is shared. Uses count generations by people other than the owner.
+An owner can share a cloned voice with `PUT /api/voices/{id}/share` (`description`, `language`, `visibility` `public` or `link`, and `consent: true`) and take it back with `DELETE` on the same path, which also removes it from everyone who added it. `GET /api/library?q=` lists public voices, most used first; `GET /api/library/{id}` opens a public or link voice; `POST` / `DELETE /api/library/{id}/add` put it in or take it out of your own list (`GET /api/voices` then returns it under `library`). You can generate with your own voices and with shared voices you added. The library never exposes the reference clip or its transcript. The creator is the auth-service `displayName` when it returns one, otherwise the username, stored when the voice is shared. Uses count all generations with the voice, the owner's own included.
 
 ## Analytics
 

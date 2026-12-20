@@ -71,8 +71,8 @@ def test_adding_a_voice_lets_you_use_it_and_counts_the_use(client, tokens, drain
     assert [v["id"] for v in client.get("/api/voices", headers=tokens["bob"]).json()["library"]] == [voice["id"]]
     assert make_job(client, tokens["bob"], kind="clone", voice=voice["id"]).status_code == 201
     drain()
-    assert make_job(client, tokens["alice"], kind="clone", voice=voice["id"]).status_code == 201   # the owner's own do not count
-    assert client.get("/api/library", headers=tokens["bob"]).json()[0]["uses"] == 1
+    assert make_job(client, tokens["alice"], kind="clone", voice=voice["id"]).status_code == 201   # the owner's own count too
+    assert client.get("/api/library", headers=tokens["bob"]).json()[0]["uses"] == 2
     assert client.post(f"/api/library/{voice['id']}/add", headers=tokens["alice"]).status_code == 400
 
 
@@ -106,7 +106,7 @@ def test_deleting_a_shared_voice_removes_it_from_the_library(client, tokens):
     assert client.get("/api/voices", headers=tokens["bob"]).json()["library"] == []
 
 
-def test_the_owner_sees_how_often_others_used_a_voice(client, tokens, drain):
+def test_the_owner_sees_how_often_a_voice_was_used(client, tokens, drain):
     voice = add_voice(client, tokens["alice"]).json()
     share(client, tokens["alice"], voice["id"])
     client.post(f"/api/library/{voice['id']}/add", headers=tokens["bob"])
