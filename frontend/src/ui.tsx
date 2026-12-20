@@ -24,8 +24,12 @@ export function voiceGradient(name: string): string {
   return `linear-gradient(135deg, hsl(${h} 80% 68%), hsl(${(h + 60) % 360} 70% 52%))`;
 }
 
-export function Avatar({ name, size = 20, square = false }: { name: string; size?: number; square?: boolean }) {
-  return <span className="avatar" style={{ width: size, height: size, background: voiceGradient(name), ...(square ? { borderRadius: size * 0.3 } : {}) }} aria-hidden="true" />;
+/** A voice's picture when it has one, otherwise its gradient. */
+export function Avatar({ name, size = 20, square = false, src }: { name: string; size?: number; square?: boolean; src?: string | null }) {
+  const style = { width: size, height: size, ...(square ? { borderRadius: size * 0.3 } : {}) };
+  return src
+    ? <img className="avatar" src={src} alt="" style={{ ...style, objectFit: "cover" }} />
+    : <span className="avatar" style={{ ...style, background: voiceGradient(name) }} aria-hidden="true" />;
 }
 
 export function fmtDuration(seconds: number | null): string {

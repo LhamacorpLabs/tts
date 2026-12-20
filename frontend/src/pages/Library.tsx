@@ -32,7 +32,7 @@ export default function Library({ onUse, onOpenVoices }: { onUse: (voiceId: stri
         <div className="vgrid">
           {list?.map((v) => (
             <article key={v.id} className={`vcard ${v.id === linkedId ? "picked" : ""}`}>
-              <div className="vhead"><Avatar name={v.name} size={44} square /><div className="vwho"><strong className="vname">{v.name}</strong><span className="muted small">by {v.owner}</span></div></div>
+              <div className="vhead"><Avatar name={v.name} size={44} square src={v.image_url} /><div className="vwho"><strong className="vname">{v.name}</strong><span className="muted small">by {v.owner}</span></div></div>
               {v.description && <p className="clamp">{v.description}</p>}
               <div className="tagrow">
                 {v.language && <span className="tag">{v.language}</span>}

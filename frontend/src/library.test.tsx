@@ -98,9 +98,19 @@ test("a voice card shows its sharing state and keeps rename, export and delete i
   expect(screen.queryByRole("button", { name: "Delete Studio take" })).not.toBeInTheDocument();
 
   await user.click(screen.getByRole("button", { name: "More actions for Studio take" }));
-  expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Rename", "Export", "Delete"]);
+  expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Rename", "Add picture", "Export", "Delete"]);
   await user.click(screen.getByRole("menuitem", { name: "Delete" }));
   expect(await screen.findByText("Delete this voice?")).toBeInTheDocument();
+});
+
+test("a voice with a picture offers to change or remove it", async () => {
+  clones = [{ id: "c1", name: "Studio take", ref_text: "hello", created_at: "2026-12-01T00:00:00Z", audio_url: "/x", peaks: null, visibility: "private", image_url: "http://img.test/i1/thumb" }];
+  const user = await signIn();
+  await user.click(await screen.findByRole("button", { name: "Voices" }));
+  expect(await screen.findByText("Private")).toBeInTheDocument();
+  expect(document.querySelector("img.avatar")).toHaveAttribute("src", "http://img.test/i1/thumb");
+  await user.click(screen.getByRole("button", { name: "More actions for Studio take" }));
+  expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Rename", "Change picture", "Remove picture", "Export", "Delete"]);
 });
 
 test("Escape closes the voice menu", async () => {
