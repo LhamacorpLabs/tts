@@ -48,16 +48,20 @@ export function playedBars(count: number, progress: number): number {
   return Math.min(count, Math.max(0, Math.floor(progress * count + 1e-9)));
 }
 
-// The real shape of a clip when the server sent its peaks. Otherwise decorative bars derived from `seed`.
+// Bar heights for a clip: its real peaks when the server sent them, otherwise decorative bars derived from `seed`.
+export function waveHeights(seed: string, peaks: number[] | null | undefined, count: number, amp: number): number[] {
+  let h = 7;
+  for (const ch of seed) h = (h * 33 + ch.charCodeAt(0)) >>> 0;
+  return peaks && peaks.length > 0
+    ? resamplePeaks(peaks, count).map((p) => 4 + Math.round(p * amp * 2))
+    : Array.from({ length: count }, (_, i) => 4 + Math.round(Math.abs(Math.sin(i * 0.8 + (h % 9)) + Math.sin(i * 0.31 + (h % 5))) * amp));
+}
+
 // With `play`, the bars fill as the clip plays and a click on the waveform jumps to that point.
 export function Wave({ seed, peaks, count = 18, amp = 7.5, big = false, play }:
   { seed: string; peaks?: number[] | null; count?: number; amp?: number; big?: boolean; play?: { player: Player; id: string; path: string } }) {
-  let h = 7;
-  for (const ch of seed) h = (h * 33 + ch.charCodeAt(0)) >>> 0;
-  const real = peaks && peaks.length > 0;
-  const bars = real
-    ? resamplePeaks(peaks, count).map((p) => 4 + Math.round(p * amp * 2))
-    : Array.from({ length: count }, (_, i) => 4 + Math.round(Math.abs(Math.sin(i * 0.8 + (h % 9)) + Math.sin(i * 0.31 + (h % 5))) * amp));
+  const real = !!peaks && peaks.length > 0;
+  const bars = waveHeights(seed, peaks, count, amp);
   const played = playedBars(count, usePlayhead(play?.player, play?.id));
   const seek = play && ((e: React.MouseEvent<HTMLSpanElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
