@@ -35,7 +35,7 @@ An owner can share a cloned voice with `PUT /api/voices/{id}/share` (`descriptio
 
 ## Analytics
 
-Admins and moderators also get an **Analytics** page, fed by `GET /api/admin/stats?days=30&scope=all|me` (`days` 1 to 180). It aggregates the stored jobs and voices in `app/stats.py`: generations per day by final state, audio and characters (against the previous period), voices, languages, a weekday-by-hour heatmap, queue wait, failure reasons and a per-GPU table. The per-user table is only returned to admins, because only admins see other people's jobs. Each job stores the name of the worker that ran it (`jobs.worker_name`); jobs from before that column existed show as "Before tracking", and renaming a worker does not rename its history.
+Admins and moderators also get an **Analytics** page, fed by `GET /api/admin/stats?days=30&scope=all|me` (`days` 1 to 180). It aggregates the stored jobs and voices in `app/stats.py`: generations per day by final state, audio and characters (against the previous period), voices, languages, a weekday-by-hour heatmap, queue wait, failure reasons and a per-GPU table. The per-user table is only returned to admins, because only admins see other people's jobs. Each job stores the name of the worker that ran it (`jobs.worker_name`); jobs from before that column existed are left out of that table, and renaming a worker does not rename its history.
 
 ## Failures, retries and time limits
 
