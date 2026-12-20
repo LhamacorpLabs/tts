@@ -84,8 +84,7 @@ nav { display: flex; flex-direction: column; gap: 4px; }
 /* composer */
 .editor { background: var(--panel); border: 1px solid var(--line2); border-radius: 20px; overflow: hidden; box-shadow: 0 20px 60px -30px rgba(0,0,0,.8); }
 .voicebar { padding: 18px 20px 14px; border-bottom: 1px solid var(--line); }
-.vpicker { display: flex; gap: 8px; overflow-x: auto; margin-top: 10px; padding-bottom: 2px; scrollbar-width: none; }
-.vpicker::-webkit-scrollbar { display: none; }
+.vpicker { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .vchip { flex: none; display: flex; align-items: center; gap: 9px; padding: 6px 14px 6px 6px; border-radius: 999px; border: 1px solid var(--line2); background: var(--field); font-weight: 500; white-space: nowrap; }
 .vchip:hover { border-color: rgba(255,255,255,.28); }
 .vchip[aria-pressed=true] { border-color: var(--accent); background: rgba(200,241,105,.1); }
@@ -210,7 +209,7 @@ label.inline { display: flex; align-items: center; gap: 8px; color: var(--soft);
   .textbtn { min-height: 44px; padding: 0 4px; display: inline-flex; align-items: center; }
   .center { padding: 18px; gap: 18px; } .pad { padding: 16px; }
   h1 { font-size: 24px; } .pagehead .pill { display: none; }
-  .voicebar { padding: 14px 14px 12px; } .vpicker { margin: 10px -14px 0; padding: 0 14px 2px; }
+  .voicebar { padding: 14px 14px 12px; }
   .vchip { min-height: 40px; }
   textarea.main { padding: 14px 14px 6px; min-height: 9rem; }
   .toolbar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px 14px 14px; }
