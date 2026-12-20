@@ -1,4 +1,4 @@
-import { ApiError, createJob, setToken, setUnauthorizedHandler } from "./api";
+import { ApiError, UNAVAILABLE_MESSAGE, createJob, getQueue, isBackendDown, isUnavailable, setToken, setUnauthorizedHandler } from "./api";
 
 const reply = (status: number, body: unknown = {}) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -24,3 +24,14 @@ test("a 401 from the backend signs the user out", async () => {
   expect(out).toHaveBeenCalled();
 });
 
+
+test("a 502 or a network failure is reported as the backend restarting, not as a raw gateway error", async () => {
+  const f = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response("<html>502 Bad Gateway</html>", { status: 502 }));
+  await expect(getQueue()).rejects.toMatchObject({ status: 503, message: UNAVAILABLE_MESSAGE });
+  expect(isBackendDown()).toBe(true);
+  f.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await expect(getQueue()).rejects.toSatisfy(isUnavailable);
+  f.mockResolvedValueOnce(reply(200, {}));
+  await getQueue();
+  expect(isBackendDown()).toBe(false);
+});

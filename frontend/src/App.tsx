@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { AppConfig, QueueStatus, Session, getConfig, getMe, getQueue, setUnauthorizedHandler } from "./api";
+import { AppConfig, QueueStatus, Session, getConfig, getMe, getQueue, isBackendDown, setUnauthorizedHandler } from "./api";
 import { useAvatar } from "./avatar";
 import { clearSession, consumeCallback, loadSession } from "./session";
 import { Icon, Mark } from "./ui";
@@ -11,6 +11,7 @@ import Workers from "./pages/Workers";
 import Analytics from "./pages/Analytics";
 import VerifyEmail from "./pages/VerifyEmail";
 import UpdateBanner from "./components/UpdateBanner";
+import { ConnectionBanner, UnavailablePage } from "./components/Unavailable";
 import SharePage, { shareTokenFromPath } from "./pages/SharePage";
 import NotFound from "./pages/NotFound";
 import { CALLBACK_PATH } from "./session";
@@ -127,14 +128,16 @@ function Signed() {
   if (!session) return <Login error={callback.failed ? "Sign-in did not complete. Try again." : undefined} />;
 
   if (verified === false) return <VerifyEmail session={session} onCheck={checkVerified} onSignOut={signOut} />;
+  if (verified === null && isBackendDown()) return <UnavailablePage onBack={checkVerified} />;
   if (verified === null) return <p className="muted pad" role={error ? "alert" : "status"}>{error || "Loading…"}</p>;
 
   return (
     <div className="app">
       <Sidebar page={page} setPage={setPage} session={session} onSignOut={signOut} />
       <main className="content">
+        <ConnectionBanner />
         <UpdateBanner />
-        {error && <p className="error pad" role="alert">{error}</p>}
+        {error && !isBackendDown() && <p className="error pad" role="alert">{error}</p>}
         {!config ? <p className="muted pad">Loading…</p> : page === "studio"
           ? <Studio config={config} isAdmin={session.roles.includes("ADMIN")} initialVoice={useVoice} />
           : page === "gpus" && (session.roles.includes("ADMIN") || session.roles.includes("MODERATOR")) ? <Workers />

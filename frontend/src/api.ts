@@ -24,6 +24,16 @@ export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message) }
 }
 
+// The backend is down (redeploying, restarting): nginx answers 502/503/504, or the request never gets an answer at all.
+export const UNAVAILABLE_MESSAGE = "TTS Studio is restarting. This usually takes less than a minute.";
+export const isUnavailable = (e: unknown) => e instanceof ApiError && e.status === 503;
+
+let down = false;
+const downListeners = new Set<(down: boolean) => void>();
+function markDown(value: boolean) { if (value !== down) { down = value; downListeners.forEach((fn) => fn(value)); } }
+export const isBackendDown = () => down;
+export function onBackendDown(fn: (down: boolean) => void) { downListeners.add(fn); return () => { downListeners.delete(fn); }; }
+
 let onUnauthorized: () => void = () => {};
 export function setUnauthorizedHandler(fn: () => void) { onUnauthorized = fn; }
 
@@ -46,7 +56,11 @@ async function call(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
   if (token) headers.set("Authorization", `Bearer ${token}`);
   if (typeof init.body === "string") headers.set("Content-Type", "application/json");
-  const res = await fetch(path, { ...init, headers });
+  let res: Response;
+  try { res = await fetch(path, { ...init, headers }); }
+  catch { markDown(true); throw new ApiError(503, UNAVAILABLE_MESSAGE); }   // network error: nothing answered
+  if (res.status === 502 || res.status === 503 || res.status === 504) { markDown(true); throw new ApiError(503, UNAVAILABLE_MESSAGE); }
+  markDown(false);
   if (res.status === 401) { onUnauthorized(); throw new ApiError(401, "Your session has expired. Sign in again."); }
   if (!res.ok) throw new ApiError(res.status, await message(res));
   return res;
