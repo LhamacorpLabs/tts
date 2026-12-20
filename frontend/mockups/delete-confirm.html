@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mockup: confirm deleting a TTS job</title>
+<link rel="stylesheet" href="../src/styles.css">
+<style>
+  .mock-wrap { max-width: 860px; margin: 0 auto; padding: 32px 24px; }
+  .list { border: 1px solid var(--line); border-radius: 16px; background: var(--panel); overflow: hidden; margin-top: 16px; }
+  .thumb { width: 32px; height: 32px; border-radius: 50%; background: rgba(255,255,255,.08); display:inline-flex; align-items:center; justify-content:center; font-size: 12px; flex: none; }
+  .scrim2 { position: fixed; inset: 0; background: rgba(5,6,8,.66); backdrop-filter: blur(2px); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .dlg { width: 100%; max-width: 420px; background: var(--panel); border: 1px solid var(--line2); border-radius: 18px; padding: 22px; box-shadow: 0 24px 60px rgba(0,0,0,.55); display: flex; flex-direction: column; gap: 14px; }
+  .dlg-head { display: flex; gap: 14px; align-items: flex-start; }
+  .warn { width: 38px; height: 38px; border-radius: 12px; background: rgba(255,154,145,.12); color: var(--bad); display: inline-flex; align-items: center; justify-content: center; flex: none; }
+  .quote { border: 1px solid var(--line); background: var(--panel2); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+  .quote .txt { color: var(--soft); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .dlg-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 4px; }
+  .btn.destructive { background: var(--bad); border-color: var(--bad); color: #1a0b09; font-weight: 600; }
+  .btn.destructive:hover { background: #ffb1aa; }
+  .btn.destructive:focus-visible { outline-color: var(--bad); }
+</style></head>
+<body>
+<div class="mock-wrap">
+  <div class="pagehead"><div><h1>Studio</h1><p class="muted">Recent generations</p></div></div>
+  <div class="list">
+    <div class="job done"><span class="thumb">▶</span><span class="who"><span class="initial" style="width:26px;height:26px;font-size:11px">N</span><span class="ellip">Narrator</span></span><span class="excerpt">Welcome back. Here is a short summary of this week's updates…</span><span class="meta mono">0:12 · 2m ago</span><span class="acts"><button class="icon-btn" aria-label="Delete">🗑</button></span></div>
+    <div class="job done selected"><span class="thumb">▶</span><span class="who"><span class="initial" style="width:26px;height:26px;font-size:11px">A</span><span class="ellip">Anna</span></span><span class="excerpt">The quick brown fox jumps over the lazy dog near the riverbank.</span><span class="meta mono">0:07 · 9m ago</span><span class="acts"><button class="icon-btn" aria-label="Delete" style="background:rgba(255,255,255,.08);color:var(--text)">🗑</button></span></div>
+    <div class="job done"><span class="thumb">▶</span><span class="who"><span class="initial" style="width:26px;height:26px;font-size:11px">N</span><span class="ellip">Narrator</span></span><span class="excerpt">Chapter two begins in the dim light of the old library…</span><span class="meta mono">0:31 · 1h ago</span><span class="acts"><button class="icon-btn" aria-label="Delete">🗑</button></span></div>
+  </div>
+</div>
+
+<div class="scrim2" role="presentation">
+  <div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="t" aria-describedby="d">
+    <div class="dlg-head">
+      <span class="warn" aria-hidden="true">🗑</span>
+      <div><h2 id="t">Delete this generation?</h2>
+        <p id="d" class="muted" style="margin-top:4px">The audio and any effects applied to it will be permanently removed. This cannot be undone.</p></div>
+    </div>
+    <div class="quote">
+      <span class="small muted mono">Anna · 0:07 · 9m ago</span>
+      <span class="txt">The quick brown fox jumps over the lazy dog near the riverbank.</span>
+    </div>
+    <div class="dlg-actions">
+      <button class="btn" autofocus>Cancel <kbd style="background:rgba(255,255,255,.08)">Esc</kbd></button>
+      <button class="btn destructive">Delete</button>
+    </div>
+  </div>
+</div>
+</body></html>
