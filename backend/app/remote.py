@@ -72,7 +72,7 @@ class RemoteEngine:
 
 class RemoteManager:
     def __init__(self, catalog: dict, url: str, token: str, *, http: httpx.Client | None = None,
-                 timeout: float = 2400.0, health_ttl: float = 5.0, clock=time.monotonic):
+                 timeout: float = 60.0, health_ttl: float = 5.0, clock=time.monotonic):
         self.kinds: list[str] = list(catalog["kinds"])
         self.presets: list[str] = list(catalog["presets"])
         self.languages: list[str] = list(catalog["languages"])
