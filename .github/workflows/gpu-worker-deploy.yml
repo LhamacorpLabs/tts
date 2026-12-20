@@ -1,4 +1,4 @@
-name: GPU Worker Deploy
+name: GPU Worker Release
 
 on:
   push:
@@ -18,6 +18,7 @@ concurrency:
   group: deploy-gpu-worker
   cancel-in-progress: true
 
+# This builds and pushes the image. It does not redeploy: update the worker container by hand.
 jobs:
   # The test, the "does the base need rebuilding?" check and (if so) the base build run side by side. The everyday
   # image build only adds the app code to the base image, so it takes seconds and needs no emulation.
@@ -97,17 +98,3 @@ jobs:
         run: |
           docker buildx build --platform linux/amd64 \
             -t lhamacorp/tts-gpu-worker:latest -t "lhamacorp/tts-gpu-worker:${GITHUB_SHA::7}" gpu-worker --push
-
-  deploy:
-    name: Deploy
-    needs: build-and-release
-    runs-on: self-hosted
-    env:
-      WEBHOOK: ${{ secrets.TTS_GPU_WORKER_DEPLOY_WEBHOOK }}
-    steps:
-      - name: Trigger Portainer Webhook
-        if: env.WEBHOOK != ''
-        run: curl --fail-with-body --show-error --max-time 30 --location --request POST "$WEBHOOK"
-      - name: No webhook configured
-        if: env.WEBHOOK == ''
-        run: echo "TTS_GPU_WORKER_DEPLOY_WEBHOOK is not set; the new image is pushed but nothing was redeployed."
