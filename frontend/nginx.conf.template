@@ -9,6 +9,14 @@ server {
     proxy_pass ${BACKEND_URL};
     proxy_ssl_server_name on;
     proxy_read_timeout 120s;
+    # While the backend redeploys nginx has nothing to forward to: answer in JSON instead of its HTML error page.
+    error_page 502 503 504 = @backend_down;
+  }
+  location @backend_down {
+    default_type application/json;
+    add_header Cache-Control "no-store";
+    add_header Retry-After 5 always;
+    return 503 '{"detail":"TTS Studio is restarting. This usually takes less than a minute."}';
   }
   # Runtime settings for the page (where the shared login page lives).
   location = /config.js {

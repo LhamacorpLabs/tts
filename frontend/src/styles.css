@@ -458,6 +458,13 @@ table.an-t { width: 100%; border-collapse: collapse; font-size: 13px; }
 .update-x:hover { background: rgba(255,255,255,.07); color: var(--text); }
 @media (max-width: 640px) { .update { padding: 10px 14px; gap: 8px 10px; } .update-more { display: none; } }
 
+/* backend unavailable */
+.update.conn { background: #241C0E; border-bottom-color: rgba(245,194,107,.4); }
+.update.conn .dot { background: var(--warn); box-shadow: 0 0 0 4px rgba(245,194,107,.18); animation: conn-pulse 1.4s ease-in-out infinite; }
+.nf-path .pulse { color: var(--warn); animation: conn-pulse 1.4s ease-in-out infinite; }
+@keyframes conn-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .update.conn .dot, .nf-path .pulse { animation: none; } }
+
 /* 404 */
 .nf { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 32px 24px; position: relative; overflow: hidden;
   background: radial-gradient(closest-side at 50% 42%, rgba(200,241,105,.10), transparent), var(--bg); }
