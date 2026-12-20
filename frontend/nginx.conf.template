@@ -20,7 +20,17 @@ server {
   location = /manifest.webmanifest {
     default_type application/manifest+json;
   }
+  # Written at build time; the page polls it to notice a newer deploy. Must never be cached.
+  location = /version.json {
+    add_header Cache-Control "no-store";
+  }
+  # File names carry a content hash, so they can be cached for good.
+  location /assets/ {
+    add_header Cache-Control "public, max-age=31536000, immutable";
+  }
+  # index.html names the current assets: the browser may keep it but must check with the server first.
   location / {
     try_files $uri /index.html;
+    add_header Cache-Control "no-cache";
   }
 }

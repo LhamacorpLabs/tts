@@ -10,6 +10,7 @@ import Voices from "./pages/Voices";
 import Workers from "./pages/Workers";
 import Analytics from "./pages/Analytics";
 import VerifyEmail from "./pages/VerifyEmail";
+import UpdateBanner from "./components/UpdateBanner";
 import SharePage, { shareTokenFromPath } from "./pages/SharePage";
 
 type Page = "studio" | "voices" | "gpus" | "analytics";
@@ -118,6 +119,7 @@ function Signed() {
     <div className="app">
       <Sidebar page={page} setPage={setPage} session={session} onSignOut={signOut} />
       <main className="content">
+        <UpdateBanner />
         {error && <p className="error pad" role="alert">{error}</p>}
         {!config ? <p className="muted pad">Loading…</p> : page === "studio"
           ? <Studio config={config} isAdmin={session.roles.includes("ADMIN")} initialVoice={useVoice} />
