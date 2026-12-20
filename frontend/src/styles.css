@@ -37,7 +37,18 @@ input[type=checkbox] { accent-color: var(--accent); }
 .pagehead p { margin-top: 4px; }
 .pill { border: 1px solid var(--line2); border-radius: 999px; padding: 5px 12px; color: var(--muted); }
 .pills { display: flex; gap: 8px; flex-wrap: wrap; }
-.pill.storage { display: inline-flex; align-items: center; gap: 10px; }
+.storage-wrap { position: relative; display: inline-block; }
+.pill.storage { display: inline-flex; align-items: center; gap: 10px; background: transparent; cursor: default; }
+.storage-card { position: absolute; z-index: 20; top: calc(100% + 10px); right: 0; width: 320px; max-width: calc(100vw - 32px); padding: 16px; display: flex; flex-direction: column; gap: 14px;
+  background: #16171B; border: 1px solid var(--line2); border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.5); text-align: left; font-size: 13px; }
+.storage-card::before { content: ""; position: absolute; top: -6px; right: 28px; width: 12px; height: 12px; background: #16171B; border-left: 1px solid var(--line2); border-top: 1px solid var(--line2); transform: rotate(45deg); }
+.storage-card-head { display: flex; align-items: baseline; justify-content: space-between; } .storage-left { font-size: 12px; color: var(--muted); }
+.storage-total { font-size: 22px; font-weight: 650; letter-spacing: -.02em; } .storage-total small { font-size: 13px; font-weight: 400; color: var(--muted); letter-spacing: 0; }
+.storage-bar { display: flex; gap: 2px; height: 8px; border-radius: 6px; background: rgba(255,255,255,.08); overflow: hidden; } .storage-bar i { display: block; height: 100%; }
+.storage-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 9px; }
+.storage-rows li { display: flex; align-items: center; gap: 10px; } .storage-rows li.none { opacity: .6; } .storage-rows .pct { width: 38px; text-align: right; }
+.swatch { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.kind-audio { background: var(--accent); } .kind-voices { background: #6FA8FF; } .kind-share_copies { background: #E3A6FF; }
 .pill.storage .meter { display: block; width: 64px; height: 4px; border-radius: 4px; background: rgba(255,255,255,.1); overflow: hidden; }
 .pill.storage .meter i { display: block; height: 100%; background: var(--accent); }
 .pill.storage.warn { color: var(--warn); border-color: rgba(245,194,107,.55); } .pill.storage.warn .meter i { background: var(--warn); }

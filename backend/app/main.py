@@ -153,7 +153,6 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     settings = settings or Settings.from_env()
     store = Store(settings.data_dir / "tts.db", settings.sqlite_journal_mode)
-    store.backfill_sizes()  # TEMPORARY one-time fill of size_bytes for older rows; remove once every database has run it
     catalog = yaml.safe_load(Path(settings.catalog_path).read_text())
     manager_factory = manager_factory or (
         lambda row: RemoteManager(catalog, row["url"], row["token"], timeout=settings.worker_timeout))

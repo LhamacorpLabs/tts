@@ -1,3 +1,4 @@
+import { useId, useState } from "react";
 import { Storage } from "../api";
 
 // Decimal units, to match the backend's STORAGE_QUOTA_MB.
@@ -15,21 +16,55 @@ export function storageLevel(s: Storage | null): StorageLevel {
   return share >= 1 ? "full" : share >= 0.8 ? "warn" : "ok";
 }
 
-function breakdownText(s: Storage): string {
-  const b = s.breakdown;
-  return b ? `Audio ${fmtBytes(b.audio)} · Cloned voices ${fmtBytes(b.voices)} · Share copies ${fmtBytes(b.share_copies)}`
-           : "Storage used by your audio, cloned voices and share copies";
+const KINDS = [
+  { key: "audio", label: "Audio" },
+  { key: "voices", label: "Cloned voices" },
+  { key: "share_copies", label: "Share copies" },
+] as const;
+
+function BreakdownCard({ id, storage }: { id: string; storage: Storage }) {
+  const b = storage.breakdown!;
+  const quota = storage.quota_bytes;
+  const left = Math.max(0, quota - storage.used_bytes);
+  const percent = (bytes: number) => Math.min(100, (bytes / quota) * 100);
+  return (
+    <div role="tooltip" id={id} className="storage-card">
+      <div className="storage-card-head"><span className="eyebrow">Storage</span><span className="storage-left">{fmtBytes(left)} left</span></div>
+      <div className="storage-total">{fmtBytes(storage.used_bytes)}<small> of {fmtBytes(quota)}</small></div>
+      <div className="storage-bar" aria-hidden="true">
+        {KINDS.map((k) => b[k.key] > 0 && <i key={k.key} className={`kind-${k.key}`} style={{ width: `${percent(b[k.key])}%` }} />)}
+      </div>
+      <ul className="storage-rows">
+        {KINDS.map((k) => (
+          <li key={k.key} className={b[k.key] === 0 ? "none" : undefined}>
+            <span className={`swatch kind-${k.key}`} aria-hidden="true" /><span className="grow">{k.label}</span>
+            <span className="mono small">{fmtBytes(b[k.key])}</span><span className="mono small muted pct">{Math.round(percent(b[k.key]))}%</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
-// How much of their storage the person has used. Nothing is shown while the usage is unknown or when there is no limit.
+// How much of their storage the person has used, with what it is made of in a card on hover, focus or tap.
+// Nothing is shown while the usage is unknown or when there is no limit.
 export default function StorageMeter({ storage }: { storage: Storage | null }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
   if (!storage || !storage.quota_bytes) return null;
   const level = storageLevel(storage);
   const percent = Math.min(100, Math.round((storage.used_bytes / storage.quota_bytes) * 100));
+  const used = `${fmtBytes(storage.used_bytes)} of ${fmtBytes(storage.quota_bytes)}`;
   return (
-    <span className={`pill mono small storage ${level}`} title={breakdownText(storage)}>
-      {level === "full" ? `Storage full · ${fmtBytes(storage.quota_bytes)}` : `${fmtBytes(storage.used_bytes)} of ${fmtBytes(storage.quota_bytes)}`}
-      <span className="meter" role="progressbar" aria-label="Storage used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><i style={{ width: `${percent}%` }} /></span>
+    <span className="storage-wrap" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
+      <button type="button" className={`pill mono small storage ${level}`} aria-label={`Storage: ${used} used`}
+        aria-describedby={storage.breakdown && open ? id : undefined} aria-expanded={storage.breakdown ? open : undefined}
+        onFocus={() => setOpen(true)} onBlur={() => setOpen(false)} onClick={() => setOpen((o) => !o)}
+        onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>
+        {level === "full" ? `Storage full · ${fmtBytes(storage.quota_bytes)}` : used}
+        <span className="meter" aria-hidden="true"><i style={{ width: `${percent}%` }} /></span>
+      </button>
+      {open && storage.breakdown && <BreakdownCard id={id} storage={storage} />}
     </span>
   );
 }
