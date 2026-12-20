@@ -15,7 +15,7 @@ const SLIDERS: { key: NumKey; label: string; min: number; max: number; step: num
 
 // Effects run on the server's CPU against the stored original, so the GPU is never involved and nothing is overwritten.
 // The parent gives this a new `key` per clip, so switching clips starts from a clean state.
-export default function EffectsPanel({ job, onClose }: { job: Job | null; onClose: () => void }) {
+export default function EffectsPanel({ job, onClose, onChange }: { job: Job | null; onClose: () => void; onChange?: (fx: Effects) => void }) {
   const [fx, setFx] = useState<Effects>(NEUTRAL_EFFECTS);
   const [url, setUrl] = useState<string | null>(null);
   const [presets, setPresets] = useState<EffectPreset[]>([]);
@@ -25,6 +25,7 @@ export default function EffectsPanel({ job, onClose }: { job: Job | null; onClos
 
   useEffect(() => { getEffectPresets().then(setPresets).catch((e) => setError(e.message)); }, []);
   useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+  useEffect(() => { onChange?.(fx); }, [fx, onChange]);   // the share dialog offers to share what you hear now
 
   const set = <K extends keyof Effects>(key: K, value: Effects[K]) => setFx((cur) => ({ ...cur, [key]: value }));
   async function guard(fn: () => Promise<void>) {

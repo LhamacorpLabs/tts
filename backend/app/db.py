@@ -66,6 +66,22 @@ CREATE TABLE IF NOT EXISTS effect_presets (
   created_at TEXT NOT NULL,
   UNIQUE(owner_id, name)
 );
+
+CREATE TABLE IF NOT EXISTS shares (
+  id TEXT PRIMARY KEY,               -- the secret token in the public link
+  job_id TEXT NOT NULL,
+  owner_id TEXT NOT NULL,
+  pin_hash TEXT,                     -- NULL: anyone with the link can listen
+  audio_path TEXT,                   -- a rendered copy with effects; NULL: serve the job's raw audio
+  allow_download INTEGER NOT NULL DEFAULT 0,
+  show_text INTEGER NOT NULL DEFAULT 0,
+  expires_at TEXT,                   -- NULL: until revoked
+  created_at TEXT NOT NULL,
+  opened INTEGER NOT NULL DEFAULT 0,
+  failed_attempts INTEGER NOT NULL DEFAULT 0,
+  locked_until TEXT
+);
+CREATE INDEX IF NOT EXISTS shares_job ON shares(job_id);
 """
 
 
@@ -242,7 +258,9 @@ class Store:
                           (now_iso(), job_id)) > 0
 
     def delete_job(self, job_id: str) -> None:
-        self._exec("DELETE FROM jobs WHERE id=?", (job_id,))
+        with closing(self._connect()) as conn, conn:
+            conn.execute("DELETE FROM shares WHERE job_id=?", (job_id,))
+            conn.execute("DELETE FROM jobs WHERE id=?", (job_id,))
 
     # --- statistics -----------------------------------------------------------------------------------------
 
@@ -303,3 +321,47 @@ class Store:
 
     def delete_effect_preset(self, preset_id: str) -> None:
         self._exec("DELETE FROM effect_presets WHERE id=?", (preset_id,))
+
+    # --- shares ---------------------------------------------------------------------------------------------
+
+    def add_share(self, *, token: str, job_id: str, owner_id: str, pin_hash: str | None, audio_path: str | None,
+                  allow_download: bool, show_text: bool, expires_at: str | None) -> dict:
+        self._exec(
+            "INSERT INTO shares(id, job_id, owner_id, pin_hash, audio_path, allow_download, show_text, expires_at, created_at)"
+            " VALUES (?,?,?,?,?,?,?,?,?)",
+            (token, job_id, owner_id, pin_hash, audio_path, int(allow_download), int(show_text), expires_at, now_iso()))
+        return self.get_share(token)  # type: ignore[return-value]
+
+    def get_share(self, token: str) -> dict | None:
+        return self._one("SELECT * FROM shares WHERE id=?", (token,))
+
+    def list_shares(self, job_id: str) -> list[dict]:
+        return self._all("SELECT * FROM shares WHERE job_id=? ORDER BY created_at DESC", (job_id,))
+
+    def share_counts(self, job_ids: list[str]) -> dict[str, int]:
+        """How many links that still work each job has."""
+        if not job_ids:
+            return {}
+        marks = ",".join("?" * len(job_ids))
+        rows = self._all(f"SELECT job_id, COUNT(*) AS n FROM shares WHERE job_id IN ({marks})"
+                         " AND (expires_at IS NULL OR expires_at > ?) GROUP BY job_id", (*job_ids, now_iso()))
+        return {r["job_id"]: r["n"] for r in rows}
+
+    def delete_share(self, token: str) -> None:
+        self._exec("DELETE FROM shares WHERE id=?", (token,))
+
+    def note_opened(self, token: str) -> None:
+        self._exec("UPDATE shares SET opened=opened+1 WHERE id=?", (token,))
+
+    def note_failed_pin(self, token: str, max_attempts: int, lock_seconds: float) -> dict | None:
+        """Count a wrong PIN. The max_attempts-th one locks the link for lock_seconds and resets the count."""
+        with closing(self._connect()) as conn, conn:
+            conn.execute("UPDATE shares SET failed_attempts=failed_attempts+1 WHERE id=?", (token,))
+            row = conn.execute("SELECT failed_attempts FROM shares WHERE id=?", (token,)).fetchone()
+            if row and row["failed_attempts"] >= max_attempts:
+                until = (datetime.now(timezone.utc) + timedelta(seconds=lock_seconds)).isoformat(timespec="microseconds")
+                conn.execute("UPDATE shares SET failed_attempts=0, locked_until=? WHERE id=?", (until, token))
+        return self.get_share(token)
+
+    def clear_failed_pins(self, token: str) -> None:
+        self._exec("UPDATE shares SET failed_attempts=0, locked_until=NULL WHERE id=?", (token,))

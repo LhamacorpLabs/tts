@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mockup: share a TTS generation (owner side)</title>
+<link rel="stylesheet" href="../src/styles.css">
+<style>
+  .mock-wrap { max-width: 1240px; margin: 0 auto; padding: 32px 24px 64px; }
+  .states { display: flex; flex-wrap: wrap; gap: 28px; margin-top: 24px; align-items: flex-start; }
+  .state { flex: 1 1 380px; max-width: 420px; display: flex; flex-direction: column; gap: 10px; }
+  .dlg { background: var(--panel); border: 1px solid var(--line2); border-radius: 18px; padding: 24px; box-shadow: 0 24px 60px rgba(0,0,0,.55); display: flex; flex-direction: column; gap: 18px; }
+  .dlg-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .quote { border: 1px solid var(--line); background: var(--panel2); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+  .quote .txt { color: var(--soft); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--soft); }
+  .field .in { background: var(--field); border: 1px solid var(--line2); border-radius: 10px; padding: 9px 12px; color: var(--text); }
+  .field .in.mono { letter-spacing: .3em; }
+  .tagrow { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tag { white-space: nowrap; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .switch { display: flex; align-items: flex-start; gap: 10px; color: var(--text); }
+  .switch small { display: block; color: var(--muted); font-size: 12px; }
+  .acts { display: flex; justify-content: flex-end; gap: 10px; }
+  .linkbox { display: flex; gap: 8px; }
+  .linkbox .in { flex: 1; min-width: 0; background: var(--field); border: 1px solid var(--line2); border-radius: 10px; padding: 9px 12px; font-size: 12.5px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tag { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--line2); border-radius: 999px; padding: 2px 10px; font-size: 12px; color: var(--muted); }
+  .tag.on { color: var(--good); border-color: rgba(110,231,160,.35); }
+  .share { border: 1px solid var(--line); background: var(--panel2); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .share .tags { display: flex; gap: 6px; flex-wrap: wrap; }
+  .cap { font-size: 11px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+  .list { border: 1px solid var(--line); border-radius: 16px; background: var(--panel); overflow: hidden; margin-top: 16px; max-width: 860px; }
+  .thumb { width: 32px; height: 32px; border-radius: 50%; background: rgba(255,255,255,.08); display:inline-flex; align-items:center; justify-content:center; font-size: 12px; flex: none; }
+  .sharedtag { color: var(--accent); font-size: 12px; white-space: nowrap; }
+  select.in { appearance: auto; }
+</style></head>
+<body>
+<div class="mock-wrap">
+  <div class="pagehead"><div><h1>Studio &rarr; Share</h1><p class="muted">Owner side. A new <b>Share</b> action on every finished generation opens this dialog.</p></div></div>
+
+  <p class="cap" style="margin-top:28px">Where the entry point lives</p>
+  <div class="list">
+    <div class="job done"><span class="thumb">▶</span><span class="who"><span class="initial" style="width:26px;height:26px;font-size:11px">N</span><span class="ellip">Narrator</span></span><span class="excerpt">Welcome back. Here is a short summary of this week's updates…</span><span class="meta mono">0:12 · 2m ago</span><span class="acts"><button class="icon-btn" aria-label="Share">🔗</button><button class="icon-btn" aria-label="Delete">🗑</button></span></div>
+    <div class="job done selected"><span class="thumb">▶</span><span class="who"><span class="initial" style="width:26px;height:26px;font-size:11px">A</span><span class="ellip">Anna</span></span><span class="excerpt">The quick brown fox jumps over the lazy dog near the riverbank.</span><span class="sharedtag" style="flex:none">🔗 shared</span><span class="meta mono">0:07 · 9m ago</span><span class="acts"><button class="icon-btn" aria-label="Share" style="background:rgba(255,255,255,.08);color:var(--text)">🔗</button><button class="icon-btn" aria-label="Delete">🗑</button></span></div>
+  </div>
+
+  <div class="states">
+    <!-- 1: create -->
+    <div class="state">
+      <p class="cap">1 · Create a link</p>
+      <div class="dlg" role="dialog" aria-label="Share">
+        <div class="dlg-head"><div><h2>Share this generation</h2><p class="muted" style="margin-top:6px">Anyone with the link can listen. No account needed.</p></div><button class="icon-btn" aria-label="Close">✕</button></div>
+        <div class="quote"><span class="eyebrow">Anna · 0:07</span><span class="txt">The quick brown fox jumps over the lazy dog near the riverbank.</span></div>
+
+        <label class="switch"><input type="checkbox" checked><span>Include current effects<small>Shares the audio exactly as you hear it now: speed +10%, reverb 30%, telephone. The original is not touched.</small></span></label>
+
+        <div class="field"><span>Access</span>
+          <div class="seg" role="group" aria-label="Access"><button aria-pressed="false">Public link</button><button aria-pressed="true">PIN protected</button></div>
+        </div>
+        <label class="field">PIN <span class="muted small">6 to 10 digits. Locked for 15 min after 5 wrong tries.</span>
+          <span class="row" style="gap:8px"><span class="in mono grow">•••••• </span><button class="btn">Generate</button></span></label>
+
+        <label class="field">Expires
+          <select class="in"><option>Never (until I revoke it)</option><option>In 1 hour</option><option>In 24 hours</option><option selected>In 7 days</option><option>In 30 days</option></select></label>
+
+        <label class="switch"><input type="checkbox" checked><span>Allow download<small>Shows a Download button on the shared page. Turn off for play only.</small></span></label>
+
+        <div class="acts"><button class="btn">Cancel</button><button class="btn primary">Create link</button></div>
+      </div>
+    </div>
+
+    <!-- 2: created -->
+    <div class="state">
+      <p class="cap">2 · Link created</p>
+      <div class="dlg" role="dialog" aria-label="Share">
+        <div class="dlg-head"><div><h2>Link ready</h2><p class="muted" style="margin-top:6px">Copy it now. The PIN is shown only once.</p></div><button class="icon-btn" aria-label="Close">✕</button></div>
+        <div class="field"><span>Link</span>
+          <div class="linkbox"><span class="in" style="font-family:var(--mono)">https://tts.example.com/s/Qm3x…k9Vw</span><button class="btn light">Copy</button></div></div>
+        <div class="field"><span>PIN</span>
+          <div class="linkbox"><span class="in mono" style="letter-spacing:.3em;color:var(--text)">482 913</span><button class="btn">Copy</button></div></div>
+        <div class="tagrow"><span class="tag">🔒 PIN</span><span class="tag">⏱ Expires in 7 days</span><span class="tag">⬇ Download on</span><span class="tag">🎚 With effects</span></div>
+        <div class="acts"><button class="btn primary">Done</button></div>
+      </div>
+    </div>
+
+    <!-- 3: manage -->
+    <div class="state">
+      <p class="cap">3 · Reopen: existing links</p>
+      <div class="dlg" role="dialog" aria-label="Share">
+        <div class="dlg-head"><div><h2>Shared links</h2><p class="muted" style="margin-top:6px">2 active links for this generation.</p></div><button class="icon-btn" aria-label="Close">✕</button></div>
+        <div class="share">
+          <div class="row"><span class="mono small ellip">…/s/Qm3x…k9Vw</span><span class="small muted">1 day ago</span></div>
+          <div class="tags"><span class="tag">🔒 PIN</span><span class="tag">⏱ 6 days left</span><span class="tag">⬇ Download</span><span class="tag">🎚 Effects</span></div>
+          <div class="row"><span class="small muted">Opened 4 times</span><span style="display:flex;gap:8px"><button class="btn">Copy link</button><button class="btn destructive">Revoke</button></span></div>
+        </div>
+        <div class="share">
+          <div class="row"><span class="mono small ellip">…/s/Zp0a…2LdT</span><span class="small muted">3 hours ago</span></div>
+          <div class="tags"><span class="tag on">🌐 Public</span><span class="tag">∞ Never expires</span><span class="tag">▶ Play only</span><span class="tag">Original audio</span></div>
+          <div class="row"><span class="small muted">Opened 17 times</span><span style="display:flex;gap:8px"><button class="btn">Copy link</button><button class="btn destructive">Revoke</button></span></div>
+        </div>
+        <div class="acts"><button class="btn">+ New link</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+</body></html>
