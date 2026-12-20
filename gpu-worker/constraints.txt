@@ -1,4 +1,4 @@
 # The GTX 1070 (Pascal, sm_61) needs the PyTorch 2.11 / CUDA 12.6 line.
 # Newer builds dropped sm_61 kernels or have no matching torchaudio.
-torch==2.11.*
+torch==2.15.*
 torchaudio==2.11.*
