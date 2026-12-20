@@ -67,6 +67,7 @@ class Settings:
     max_queued_per_user: int = 5
     token_cache_seconds: int = 60
     max_ref_bytes: int = 10_000_000
+    storage_quota_bytes: int = 500_000_000   # per user, the same for everyone; 0 = no limit
     min_ref_seconds: float = 1.0
     max_ref_seconds: float = 30.0
     consent_text: str = CONSENT_TEXT
@@ -102,4 +103,5 @@ class Settings:
             sweep_after_seconds=float(env.get("SWEEP_AFTER_SECONDS", "600")),
             max_text_chars=int(env.get("MAX_TEXT_CHARS", "5000")),
             max_queued_per_user=int(env.get("MAX_QUEUED_PER_USER", "5")),
+            storage_quota_bytes=int(float(env.get("STORAGE_QUOTA_MB", "500")) * 1_000_000),
         )

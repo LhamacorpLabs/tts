@@ -144,7 +144,8 @@ class Consumer:
             path = self.settings.data_dir / "jobs" / job_id / "raw.wav"
             path.parent.mkdir(parents=True, exist_ok=True)
             sf.write(path, audio, rate, subtype="PCM_16")
-            self.store.finish(job_id, str(path), len(audio) / rate, peaks.dumps(peaks.compute_peaks(audio)))
+            self.store.finish(job_id, str(path), len(audio) / rate, peaks.dumps(peaks.compute_peaks(audio)),
+                              size_bytes=path.stat().st_size)
         except Cancelled:
             log.info("job %s cancelled while running", job_id)
         except (WorkerUnavailable, WorkerError) as exc:

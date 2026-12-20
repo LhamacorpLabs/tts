@@ -151,6 +151,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     settings = settings or Settings.from_env()
     store = Store(settings.data_dir / "tts.db", settings.sqlite_journal_mode)
+    store.backfill_sizes()  # TEMPORARY one-time fill of size_bytes for older rows; remove once every database has run it
     catalog = yaml.safe_load(Path(settings.catalog_path).read_text())
     manager_factory = manager_factory or (
         lambda row: RemoteManager(catalog, row["url"], row["token"], timeout=settings.worker_timeout))
@@ -260,9 +261,16 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
             raise HTTPException(422, "The voice name must be 1 to 60 characters.")
         return name
 
+    def check_storage(user: User, extra: int = 0) -> None:
+        """Refuse when the user's stored audio plus `extra` bytes would go over the storage quota."""
+        quota = settings.storage_quota_bytes
+        if quota and store.storage_used(user.id) + extra > quota:
+            raise HTTPException(413, f"You have used your {quota / 1_000_000:g} MB of storage. Delete some audio to make room.")
+
     def check_job_quota(user: User) -> None:
         if store.count_active(user.id) >= settings.max_queued_per_user:
             raise HTTPException(429, f"You already have {settings.max_queued_per_user} jobs waiting.")
+        check_storage(user)  # the size of the new audio is not known yet, so this only stops users already at the limit
 
     # --- general --------------------------------------------------------------------------------------------
 
@@ -291,6 +299,10 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
                 "consent_text": settings.consent_text, "max_text_chars": settings.max_text_chars,
                 "max_queued_per_user": settings.max_queued_per_user,
                 "reference_seconds": {"min": settings.min_ref_seconds, "max": settings.max_ref_seconds}}
+
+    @app.get("/api/storage")
+    def storage(user: User = Depends(get_user)):
+        return {"used_bytes": store.storage_used(user.id), "quota_bytes": settings.storage_quota_bytes}
 
     @app.get("/api/queue")
     def queue_status(_user: User = Depends(get_user)):
@@ -327,6 +339,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         if not settings.min_ref_seconds <= seconds <= settings.max_ref_seconds:
             raise HTTPException(422, f"The clip is {seconds:.1f}s long; use {settings.min_ref_seconds:g} to "
                                      f"{settings.max_ref_seconds:g} seconds.")
+        check_storage(user, len(audio) * 2 + 44)  # 16-bit mono WAV
         voice_id = new_id()
         path = settings.data_dir / "voices" / voice_id / "ref.wav"
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -334,7 +347,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         voice = store.add_voice(voice_id=voice_id, owner_id=user.id, owner_name=user.username, name=name,
                                 ref_text=transcript, ref_path=str(path),
                                 consent_text=f"{settings.consent_text} [accepted by {user.username}]",
-                                peaks=waveform.dumps(waveform.compute_peaks(audio)))
+                                peaks=waveform.dumps(waveform.compute_peaks(audio)), size_bytes=path.stat().st_size)
         return vview(voice)
 
     @app.get("/api/voices/{voice_id}/audio")
@@ -473,16 +486,20 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
             raise HTTPException(422, f"The PIN must be {sharing.PIN_MIN} to {sharing.PIN_MAX} digits.")
         token = secrets.token_urlsafe(16)
         copy: str | None = None
+        copy_size: int | None = None
         if body.effects is not None and body.effects != Effects():
+            rendered = render_wav(raw, body.effects)
+            check_storage(user, len(rendered))
             target = settings.data_dir / "jobs" / job_id / "shares" / f"{token}.wav"
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(render_wav(raw, body.effects))
-            copy = str(target)
+            target.write_bytes(rendered)
+            copy, copy_size = str(target), len(rendered)
         expires = None
         if body.expires_in_hours:
             expires = (datetime.now(timezone.utc) + timedelta(hours=body.expires_in_hours)).isoformat(timespec="microseconds")
         share = store.add_share(token=token, job_id=job_id, owner_id=user.id, pin_hash=sharing.hash_pin(pin) if pin else None, pin_plain=pin,
-                                audio_path=copy, allow_download=body.allow_download, show_text=body.show_text, expires_at=expires)
+                                audio_path=copy, allow_download=body.allow_download, show_text=body.show_text, expires_at=expires,
+                                size_bytes=copy_size)
         return share_view(share)
 
     @app.get("/api/jobs/{job_id}/shares")
