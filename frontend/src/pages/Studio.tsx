@@ -32,7 +32,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const player = useAudioPlayer();
 
   const refresh = useCallback(async () => setJobs(await getJobs(all ? 200 : 50, all)), [all]);
-  usePoll(refresh, 2000);
+  usePoll(refresh, 5000);
   usePoll(async () => { const v = await getVoices(); setVoices(v); setVoice((cur) => cur || `preset:${v.presets[0]?.id ?? ""}`); }, 30000);
 
   const [kind, voiceId] = voice.split(/:(.*)/s) as [string, string];
