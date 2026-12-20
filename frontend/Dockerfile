@@ -5,6 +5,8 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 COPY . .
+# Identifies the build so open tabs can notice a newer deploy (see src/useNewVersion.ts). Falls back to a timestamp.
+ARG APP_VERSION
 RUN npm run build
 
 FROM nginx:1.31-alpine
