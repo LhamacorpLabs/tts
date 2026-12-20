@@ -109,13 +109,15 @@ def job_view(job: dict, peaks: list[int] | None = None) -> dict:
     view["progress"] = {"done": job["progress_done"], "total": job["progress_total"]}
     if job["state"] == "done":
         view["audio_url"] = f"/api/jobs/{job['id']}/audio"
+        view["size_bytes"] = job["size_bytes"]
         view["peaks"] = peaks
     return view
 
 
 def voice_view(voice: dict, peaks: list[int] | None = None) -> dict:
     return {"id": voice["id"], "name": voice["name"], "ref_text": voice["ref_text"],
-            "created_at": voice["created_at"], "audio_url": f"/api/voices/{voice['id']}/audio", "peaks": peaks}
+            "created_at": voice["created_at"], "audio_url": f"/api/voices/{voice['id']}/audio", "size_bytes": voice["size_bytes"],
+            "peaks": peaks}
 
 
 def export_filename(name: str, taken: set[str]) -> str:

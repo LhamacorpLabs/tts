@@ -7,6 +7,7 @@ const config = {
   kinds: ["preset"], presets: ["aiden"], languages: ["English"], consent_text: "", max_text_chars: 5000, max_queued_per_user: 2,
   reference_seconds: { min: 1, max: 30 },
 };
+let jobs: unknown[] = [];
 let storage = { used_bytes: 120_000_000, quota_bytes: 500_000_000 };
 
 const json = (body: unknown, status = 200) =>
@@ -21,7 +22,7 @@ beforeEach(() => {
     if (url === "/api/storage") return json(storage);
     if (url === "/api/voices") return json({ presets: [{ id: "aiden", name: "aiden" }], clones: [] });
     if (url === "/api/queue") return json({ queue: { available: 0, inFlight: 0, delayed: 0 }, gpu: true, loaded: null });
-    if (url.startsWith("/api/jobs")) return json([]);
+    if (url.startsWith("/api/jobs")) return json(jobs);
     return json({}, 404);
   });
 });
@@ -75,4 +76,12 @@ test("Voices shows the same meter", async () => {
   const user = await signIn();
   await user.click(await screen.findByRole("button", { name: "Voices" }));
   await waitFor(() => expect(screen.getByText(/120 MB of 500 MB/)).toBeInTheDocument());
+});
+
+test("a finished job shows its size next to the duration", async () => {
+  jobs = [{ id: "j1", kind: "preset", voice: "aiden", voice_label: "aiden", text: "hi", language: "English", instruct: null, state: "done",
+    error: null, duration_seconds: 3, created_at: "", owner: "alice", progress: { done: 1, total: 1 }, size_bytes: 1_200_000, audio_url: "/api/jobs/j1/audio" }];
+  await signIn();
+  expect(await screen.findByText(/EN · .* · 1\.2 MB/)).toBeInTheDocument();
+  jobs = [];
 });

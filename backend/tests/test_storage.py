@@ -76,3 +76,12 @@ def test_backfill_fills_sizes_of_older_rows_once(tmp_path):
     assert store.backfill_sizes() == 0                                           # nothing left to do
     with closing(sqlite3.connect(store.path)) as conn:
         assert conn.execute("SELECT size_bytes FROM voices WHERE id='v2'").fetchone()[0] == 0   # a missing file counts as 0
+
+
+def test_each_job_and_voice_reports_its_size(client, tokens, drain):
+    voice = add_voice(client, tokens["alice"]).json()
+    assert voice["size_bytes"] > 0
+    job_id = done_job(client, tokens, drain)
+    job = client.get(f"/api/jobs/{job_id}", headers=tokens["alice"]).json()
+    assert job["size_bytes"] > 0
+    assert job["size_bytes"] + voice["size_bytes"] == used(client, tokens["alice"])
