@@ -9,3 +9,14 @@ describe("resamplePeaks", () => {
     expect(resamplePeaks([40, 80], 4)).toEqual([0.4, 0.4, 0.8, 0.8]);
   });
 });
+
+import { playedBars } from "./ui";
+describe("playedBars", () => {
+  it("fills whole bars up to the playhead", () => {
+    expect(playedBars(10, 0)).toBe(0);
+    expect(playedBars(10, 0.35)).toBe(3);
+    expect(playedBars(10, 0.3)).toBe(3);
+    expect(playedBars(10, 1)).toBe(10);
+    expect(playedBars(10, 1.5)).toBe(10);
+  });
+});
