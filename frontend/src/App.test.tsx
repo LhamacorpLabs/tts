@@ -88,6 +88,15 @@ test("only admins get the GPUs page", async () => {
   expect(screen.queryByRole("button", { name: "GPUs" })).not.toBeInTheDocument();
 });
 
+test("a moderator also gets the GPUs page", async () => {
+  const base = (globalThis.fetch as unknown as { getMockImplementation(): typeof fetch }).getMockImplementation();
+  vi.spyOn(globalThis, "fetch").mockImplementation((input, init) =>
+    String(input) === "/api/admin/workers" ? json([]) : base!(input, init));
+  const user = await signIn("MODERATOR");
+  await user.click(await screen.findByRole("button", { name: "GPUs" }));
+  expect(await screen.findByRole("heading", { name: "GPU workers" })).toBeInTheDocument();
+});
+
 test("an admin registers a GPU worker and can test, disable and remove it", async () => {
   let workers = [{ id: "w1", name: "default", url: "http://gpu-1:9000", enabled: true, token_set: true, state: "online", loaded: null, job: null }];
   const calls: string[] = [];

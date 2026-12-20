@@ -31,7 +31,16 @@ def test_the_worker_from_the_environment_is_registered_on_first_start(client, to
     assert "token" not in workers[0] and workers[0]["token_set"] is True
 
 
-def test_only_admins_manage_workers(client, tokens):
+def test_a_moderator_manages_workers_but_is_not_an_admin_elsewhere(client, tokens):
+    assert client.get("/api/admin/workers", headers=tokens["mod"]).status_code == 200
+    assert add_worker(client, tokens["mod"]).status_code == 201
+    assert client.post("/api/admin/workers/probe", headers=tokens["mod"],
+                       json={"url": LAN, "token": FakeWorker.TOKEN}).status_code == 200
+    assert client.get("/api/me", headers=tokens["mod"]).json()["admin"] is False
+    assert client.get("/api/jobs?all=true", headers=tokens["mod"]).status_code == 403   # still not everyone's jobs
+
+
+def test_only_admins_and_moderators_manage_workers(client, tokens):
     assert client.get("/api/admin/workers").status_code == 401
     for method, path in (("get", "/api/admin/workers"), ("post", "/api/admin/workers"),
                          ("patch", "/api/admin/workers/x"), ("delete", "/api/admin/workers/x"),

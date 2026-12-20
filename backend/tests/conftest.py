@@ -54,6 +54,7 @@ def world() -> FakeWorld:
     for name in ("tts-backend", "alice", "bob"):
         w.add_user(name)
     w.add_user("root", roles=("ADMIN",))
+    w.add_user("mod", roles=("MODERATOR",))
     return w
 
 
@@ -77,7 +78,7 @@ def client(app) -> TestClient:
 @pytest.fixture
 def tokens(world) -> dict[str, dict[str, str]]:
     """Authorization headers per user."""
-    return {name: {"Authorization": f"Bearer {world.issue_token(name)}"} for name in ("alice", "bob", "root")}
+    return {name: {"Authorization": f"Bearer {world.issue_token(name)}"} for name in ("alice", "bob", "root", "mod")}
 
 
 @pytest.fixture

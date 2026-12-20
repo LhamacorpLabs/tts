@@ -27,6 +27,11 @@ class User:
     def is_admin(self) -> bool:
         return "ADMIN" in self.roles
 
+    @property
+    def can_manage_workers(self) -> bool:
+        """Admins and moderators run the GPU workers. Only admins see other people's jobs and voices."""
+        return "ADMIN" in self.roles or "MODERATOR" in self.roles
+
 
 class AuthClient:
     def __init__(self, auth_api: str, ttl_seconds: int = 60, *, http: httpx.Client | None = None, clock=time.monotonic):

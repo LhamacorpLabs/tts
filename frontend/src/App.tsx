@@ -19,7 +19,7 @@ function Sidebar({ page, setPage, session, onSignOut }: { page: Page; setPage: (
 
   const avatar = useAvatar(session.token);
   const online = !!queue && queue.gpu !== false;
-  const isAdmin = session.roles.includes("ADMIN");
+  const canManageGpus = session.roles.includes("ADMIN") || session.roles.includes("MODERATOR");
   const fleet = queue?.workers && queue.workers.total > 1 ? queue.workers : null;
   const busy = queue ? Math.round((queue.queue.inFlight / Math.max(waiting, 1)) * 100) : 0;
 
@@ -31,7 +31,7 @@ function Sidebar({ page, setPage, session, onSignOut }: { page: Page; setPage: (
         <button className={`navlink ${page === "studio" ? "active" : ""}`} onClick={() => setPage("studio")}>
           <Icon name="mic" size={18} />Studio{waiting > 0 && <span className="badge mono" aria-hidden="true">{waiting}</span>}</button>
         <button className={`navlink ${page === "voices" ? "active" : ""}`} onClick={() => setPage("voices")}><Icon name="users" size={18} />Voices</button>
-        {isAdmin && <button className={`navlink ${page === "gpus" ? "active" : ""}`} onClick={() => setPage("gpus")}><Icon name="server" size={18} />GPUs</button>}
+        {canManageGpus && <button className={`navlink ${page === "gpus" ? "active" : ""}`} onClick={() => setPage("gpus")}><Icon name="server" size={18} />GPUs</button>}
       </nav>
       <span className="spacer" />
       <div className="status" role="status">
@@ -93,7 +93,7 @@ export default function App() {
         {error && <p className="error pad" role="alert">{error}</p>}
         {!config ? <p className="muted pad">Loading…</p> : page === "studio"
           ? <Studio config={config} isAdmin={session.roles.includes("ADMIN")} initialVoice={useVoice} />
-          : page === "gpus" && session.roles.includes("ADMIN") ? <Workers />
+          : page === "gpus" && (session.roles.includes("ADMIN") || session.roles.includes("MODERATOR")) ? <Workers />
           : <Voices config={config} onUse={(id) => { setUseVoice(`clone:${id}`); setPage("studio"); }} />}
       </main>
     </div>

@@ -17,7 +17,7 @@ Models, their loading and the idle unload all live in the worker. `catalog.yaml`
 
 Any number of GPU workers can serve the one queue. Each is a `gpu-worker` container on a server with its own GPU. When jobs start to pile up, start another one and register it; no restart or redeploy of the backend is needed.
 
-Admins get a **GPUs** page in the app (and the `/api/admin/workers` endpoints behind it):
+Admins and moderators get a **GPUs** page in the app (and the `/api/admin/workers` endpoints behind it):
 
 - **Add** a worker with a name, its address and its `WORKER_TOKEN`. Plain `http://` on your LAN is fine, for example `http://192.168.178.165:9000`. **Test connection** checks that it answers, that it accepts the token, and that it offers the kinds, preset voices and languages in `catalog.yaml`.
 - **Disable** stops giving it jobs; the job it is running finishes first. **Enable** brings it back. Editing the address or token works the same way.

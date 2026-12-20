@@ -179,8 +179,8 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         return user
 
     def require_admin(user: User = Depends(get_user)) -> User:
-        if not user.is_admin:
-            raise HTTPException(403, "Only admins can manage GPU workers.")
+        if not user.can_manage_workers:
+            raise HTTPException(403, "Only admins and moderators can manage GPU workers.")
         return user
 
     def stored_peaks(table: str, row: dict, path: str | None) -> list[int] | None:
