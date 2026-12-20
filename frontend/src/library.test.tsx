@@ -69,8 +69,11 @@ test("searching asks the server and says when nothing matches", async () => {
 
 test("a voice you added appears in the Studio voice picker with its creator", async () => {
   library = [{ ...marlowe, added: true }];
-  await signIn();
-  expect(await screen.findByRole("button", { name: /Marlowe.*by Carol Q\./ })).toBeInTheDocument();
+  const user = await signIn();
+  await user.click(await screen.findByRole("button", { name: /Change voice/ }));
+  const option = await screen.findByRole("option", { name: /Marlowe.*by Carol Q\./ });
+  await user.click(option);
+  expect(screen.getByRole("button", { name: /Voice: Marlowe/ })).toBeInTheDocument();
 });
 
 test("sharing one of your voices needs the consent box", async () => {
