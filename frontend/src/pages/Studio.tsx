@@ -1,5 +1,6 @@
 import { KeyboardEvent, useCallback, useState } from "react";
 import { AppConfig, Job, Voices, cancelJob, createJob, deleteJob, downloadAudio, getJobs, getVoices, retryJob } from "../api";
+import ConfirmDialog from "../components/ConfirmDialog";
 import EffectsPanel from "../components/EffectsPanel";
 import { Avatar, Icon, Wave, fmtDuration } from "../ui";
 import { useAudioPlayer } from "../useAudioPlayer";
@@ -21,6 +22,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const [all, setAll] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filter, setFilter] = useState<"all" | "active" | "done">("all");
+  const [pendingDelete, setPendingDelete] = useState<Job | null>(null);
   const [fxOpen, setFxOpen] = useState(false);   // the effects sheet, on a narrow screen
 
   const [voice, setVoice] = useState(initialVoice ?? "");   // "preset:aiden" or "clone:<id>"
@@ -143,7 +145,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
                       <button className="icon-btn" aria-label="Retry" title="Run this again" onClick={() => act(() => retryJob(j.id))}><Icon name="retry" /></button>
                     )}
                     <button className="icon-btn" aria-label={active ? "Cancel" : "Delete"}
-                      onClick={() => act(() => (active ? cancelJob(j.id) : deleteJob(j.id)))}><Icon name={active ? "x" : "trash"} /></button>
+                      onClick={() => (active ? act(() => cancelJob(j.id)) : setPendingDelete(j))}><Icon name={active ? "x" : "trash"} /></button>
                   </span>
                   {j.state === "running" && j.progress.total > 0 && <i className="bar" style={{ width: `${(j.progress.done / j.progress.total) * 100}%` }} />}
                 </div>
@@ -157,6 +159,12 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
         <div className="sheet-handle" aria-hidden="true" />
         <EffectsPanel key={selected?.id ?? "none"} job={selected} onClose={() => setFxOpen(false)} />
       </aside>
+      {pendingDelete && (
+        <ConfirmDialog title="Delete this generation?" onCancel={() => setPendingDelete(null)}
+          onConfirm={() => { const id = pendingDelete.id; setPendingDelete(null); act(() => deleteJob(id)); }}>
+          {pendingDelete.state === "done" ? `“${pendingDelete.text}” by ${pendingDelete.voice_label} will be permanently removed.` : `This ${pendingDelete.state} generation will be permanently removed.`}
+        </ConfirmDialog>
+      )}
       {fxOpen && <div className="scrim" aria-hidden="true" onClick={() => setFxOpen(false)} />}
     </div>
   );
