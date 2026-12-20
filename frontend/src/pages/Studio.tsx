@@ -215,7 +215,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
         </ConfirmDialog>
       )}
       {downloading && (
-        <DownloadDialog onCancel={() => setDownloading(null)}
+        <DownloadDialog job={downloading} onCancel={() => setDownloading(null)}
           onPick={(format) => {
             const j = downloading; setDownloading(null);
             const base = `${j.voice_label}-${j.id.slice(0, 6)}`;
