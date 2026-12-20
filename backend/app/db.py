@@ -223,12 +223,12 @@ class Store:
                          " ORDER BY a.added_at DESC", (user_id,))
 
     def voice_uses(self, voice_ids: list[str]) -> dict[str, int]:
-        """Generations made with each voice by people other than its owner."""
+        """Generations made with each voice, by anyone including its owner."""
         if not voice_ids:
             return {}
         marks = ",".join("?" * len(voice_ids))
-        rows = self._all(f"SELECT j.voice AS id, COUNT(*) AS n FROM jobs j JOIN voices v ON v.id=j.voice"
-                         f" WHERE j.kind='clone' AND j.voice IN ({marks}) AND j.owner_id!=v.owner_id GROUP BY j.voice", tuple(voice_ids))
+        rows = self._all(f"SELECT j.voice AS id, COUNT(*) AS n FROM jobs j"
+                         f" WHERE j.kind='clone' AND j.voice IN ({marks}) GROUP BY j.voice", tuple(voice_ids))
         return {r["id"]: r["n"] for r in rows}
 
     # --- jobs -----------------------------------------------------------------------------------------------
