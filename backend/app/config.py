@@ -46,6 +46,7 @@ class Settings:
     smq_api: str
     smq_username: str
     smq_password: str
+    img_api: str = "https://i.aboba.app"   # the shared image service that holds voice pictures
     queue: str = "tts/requests"
     data_dir: Path = Path("/data")
     worker_url: str = ""         # optional: registered as the first GPU worker when none exist yet
@@ -85,6 +86,7 @@ class Settings:
             smq_api=env["SMQ_API"].rstrip("/"),
             smq_username=secrets["SMQ_USERNAME"],
             smq_password=secrets["SMQ_PASSWORD"],
+            img_api=env.get("IMG_API", "https://i.aboba.app").strip().rstrip("/"),
             queue=env.get("QUEUE_NAME", "tts/requests").strip("/"),
             data_dir=Path(env.get("DATA_DIR", "/data")),
             worker_url=env.get("WORKER_URL", "").strip().rstrip("/"),

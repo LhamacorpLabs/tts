@@ -24,6 +24,7 @@ from .auth import AuthClient, AuthUnavailable, Unauthorized, User
 from .config import Settings
 from .db import Store, new_id, now_iso
 from . import peaks as waveform
+from .images import ALLOWED_TYPES, MAX_BYTES as MAX_IMAGE_BYTES, ImageClient, ImageError
 from .effects import Effects, render_wav, to_mp3
 from .remote import RemoteManager
 from . import shares as sharing
@@ -163,7 +164,8 @@ MAX_WORKERS = 32
 
 
 def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None, auth: AuthClient | None = None,
-               manager_factory: ManagerFactory | None = None, start_consumer: bool | None = None) -> FastAPI:
+               manager_factory: ManagerFactory | None = None, start_consumer: bool | None = None,
+               images: ImageClient | None = None) -> FastAPI:
     if not logging.getLogger().handlers:
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     settings = settings or Settings.from_env()
@@ -173,6 +175,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         lambda row: RemoteManager(catalog, row["url"], row["token"], timeout=settings.worker_timeout))
     smq = smq or SmqClient(settings.auth_api, settings.smq_api, settings.smq_username, settings.smq_password)
     auth = auth or AuthClient(settings.auth_api, settings.token_cache_seconds)
+    images = images or ImageClient(settings.img_api)
     run_consumer = settings.run_consumer if start_consumer is None else start_consumer
     pool = WorkerPool(settings, store, smq, manager_factory, run_threads=run_consumer)
     pool.seed()
@@ -246,7 +249,9 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
 
     def vview(voice: dict, uses: int | None = None) -> dict:
         n = store.voice_uses([voice["id"]]).get(voice["id"], 0) if uses is None else uses
-        return voice_view(voice, stored_peaks("voices", voice, voice["ref_path"]), n)
+        view = voice_view(voice, stored_peaks("voices", voice, voice["ref_path"]), n)
+        view["image_url"] = images.thumb_url(voice["image_id"]) if voice["image_id"] else None
+        return view
 
     def job_for(user: User, job_id: str) -> dict:
         job = store.get_job(job_id)
@@ -269,7 +274,9 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
 
     def lview(voice: dict, user: User, uses: int | None = None) -> dict:
         n = store.voice_uses([voice["id"]]).get(voice["id"], 0) if uses is None else uses
-        return library_view(voice, uses=n, added=store.has_added(user.id, voice["id"]), mine=voice["owner_id"] == user.id)
+        view = library_view(voice, uses=n, added=store.has_added(user.id, voice["id"]), mine=voice["owner_id"] == user.id)
+        view["image_url"] = images.thumb_url(voice["image_id"]) if voice["image_id"] else None
+        return view
 
     def voice_for_use(user_id: str, voice_id: str) -> dict:
         """A voice you may generate with: your own, or a shared one you have added to your list."""
@@ -388,6 +395,28 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         if not Path(voice["ref_path"]).exists():
             raise HTTPException(404, "Audio not found")
         return FileResponse(voice["ref_path"], media_type="audio/wav")
+
+    @app.put("/api/voices/{voice_id}/image")
+    def set_voice_image(voice_id: str, file: UploadFile = File(...), user: User = Depends(get_user),
+                        authorization: str = Header(...)):
+        voice = voice_for_owner(user, voice_id)
+        if (file.content_type or "").lower() not in ALLOWED_TYPES:
+            raise HTTPException(422, "Use a JPEG, PNG, GIF or WebP picture.")
+        data = file.file.read(MAX_IMAGE_BYTES + 1)
+        if not data:
+            raise HTTPException(422, "Choose a picture to upload.")
+        if len(data) > MAX_IMAGE_BYTES:
+            raise HTTPException(413, "That picture is too large (maximum 1 MB).")
+        try:
+            image_id = images.upload(data, file.filename or "voice", file.content_type or "image/png", authorization)
+        except ImageError as exc:
+            raise HTTPException(422 if exc.bad_picture else 503, str(exc))
+        return vview(store.set_voice_image(voice["id"], image_id))
+
+    @app.delete("/api/voices/{voice_id}/image")
+    def remove_voice_image(voice_id: str, user: User = Depends(get_user)):
+        voice_for_owner(user, voice_id)
+        return vview(store.set_voice_image(voice_id, None))
 
     # --- the shared voice library ---------------------------------------------------------------------------
 

@@ -29,7 +29,7 @@ export default function ShareVoiceDialog({ voice, config, onClose, onDone }:
   return (
     <div className="modal-scrim" onClick={onClose}>
       <form className="dialog wide" role="dialog" aria-modal="true" aria-labelledby="sv-title" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
-        <div className="vhead"><Avatar name={voice.name} size={40} square />
+        <div className="vhead"><Avatar name={voice.name} size={40} square src={voice.image_url} />
           <div><h2 id="sv-title">{shared ? "Sharing settings" : "Share this voice"}</h2><p className="muted small">{voice.name}</p></div></div>
         <p className="muted small">Others can generate speech with it. They never get your reference recording or its words, and they cannot clone it. You can unshare at any time; audio people already made stays theirs.</p>
         <label className="step"><span className="stephead">Description</span>

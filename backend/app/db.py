@@ -130,7 +130,7 @@ class Store:
                                             ("jobs", "size_bytes", "INTEGER"), ("shares", "size_bytes", "INTEGER"),
                                             ("voices", "visibility", "TEXT NOT NULL DEFAULT 'private'"), ("voices", "description", "TEXT"),
                                             ("voices", "language", "TEXT"), ("voices", "shared_at", "TEXT"),
-                                            ("voices", "shared_by", "TEXT")):  # older databases
+                                            ("voices", "shared_by", "TEXT"), ("voices", "image_id", "TEXT")):  # older databases
                     if column not in {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}:
                         conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
         except sqlite3.OperationalError as exc:
@@ -180,6 +180,10 @@ class Store:
         with closing(self._connect()) as conn, conn:
             conn.execute("UPDATE voices SET name=? WHERE id=?", (name, voice_id))
             conn.execute("UPDATE jobs SET voice_label=? WHERE kind='clone' AND voice=?", (name, voice_id))
+        return self.get_voice(voice_id)
+
+    def set_voice_image(self, voice_id: str, image_id: str | None) -> dict | None:
+        self._exec("UPDATE voices SET image_id=? WHERE id=?", (image_id, voice_id))
         return self.get_voice(voice_id)
 
     def delete_voice(self, voice_id: str) -> None:

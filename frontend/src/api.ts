@@ -10,11 +10,13 @@ export interface Job {
 }
 export type Visibility = "private" | "link" | "public"
 export interface CloneVoice {
+  image_url?: string | null;
   id: string; name: string; ref_text: string; created_at: string; audio_url: string; size_bytes?: number | null; peaks: number[] | null
   visibility?: Visibility; description?: string | null; language?: string | null; shared_at?: string | null; uses?: number
 }
 // A voice someone shared, as other people see it: never the reference recording or its words.
 export interface LibraryVoice {
+  image_url?: string | null;
   id: string; name: string; description: string; language: string | null; owner: string; visibility: Visibility
   shared_at: string | null; uses: number; added: boolean; mine: boolean
 }
@@ -93,6 +95,11 @@ export const cancelJob = (id: string) => json<Job>(`/api/jobs/${id}/cancel`, { m
 export const deleteJob = async (id: string) => { await call(`/api/jobs/${id}`, { method: "DELETE" }); };
 export const renameVoice = (id: string, name: string) =>
   json<CloneVoice>(`/api/voices/${id}`, { method: "PATCH", body: JSON.stringify({ name }) });
+export const uploadVoiceImage = (id: string, file: File) => {
+  const body = new FormData(); body.set("file", file);
+  return json<CloneVoice>(`/api/voices/${id}/image`, { method: "PUT", body });
+};
+export const removeVoiceImage = (id: string) => json<CloneVoice>(`/api/voices/${id}/image`, { method: "DELETE" });
 export const deleteVoice = async (id: string) => { await call(`/api/voices/${id}`, { method: "DELETE" }); };
 
 export const getLibrary = (q = "") => json<LibraryVoice[]>(`/api/library${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ""}`);

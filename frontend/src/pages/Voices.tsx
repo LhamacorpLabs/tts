@@ -1,5 +1,5 @@
-import { FormEvent, useCallback, useState } from "react";
-import { AppConfig, CloneVoice, Voices as VoiceList, deleteVoice, exportAllVoices, exportVoice, getStorage, getVoices, renameVoice, uploadVoice, Storage } from "../api";
+import { FormEvent, useCallback, useRef, useState } from "react";
+import { AppConfig, CloneVoice, Voices as VoiceList, deleteVoice, exportAllVoices, exportVoice, getStorage, getVoices, removeVoiceImage, renameVoice, uploadVoice, uploadVoiceImage, Storage } from "../api";
 import ConfirmDialog from "../components/ConfirmDialog";
 import MoreMenu from "../components/MoreMenu";
 import ShareVoiceDialog from "../components/ShareVoiceDialog";
@@ -59,6 +59,23 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
     try { await renameVoice(id, next); await refresh(); } catch (err) { setError((err as Error).message); }
   }
 
+  // One hidden file input serves every card: pickImage remembers which voice the chosen file is for.
+  const imageInput = useRef<HTMLInputElement>(null);
+  const imageFor = useRef<string | null>(null);
+  function pickImage(id: string) { imageFor.current = id; imageInput.current?.click(); }
+  async function chosenImage(file: File | undefined) {
+    const id = imageFor.current;
+    if (imageInput.current) imageInput.current.value = "";
+    if (!file || !id) return;
+    if (!/^image\/(jpeg|png|gif|webp)$/.test(file.type)) return setError("Use a JPEG, PNG, GIF or WebP picture.");
+    if (file.size > 1024 * 1024) return setError("The picture must be 1 MB or smaller.");
+    setError("");
+    try { await uploadVoiceImage(id, file); await refresh(); } catch (err) { setError((err as Error).message); }
+  }
+  async function dropImage(id: string) {
+    try { await removeVoiceImage(id); await refresh(); } catch (err) { setError((err as Error).message); }
+  }
+
   async function exportAll() {
     try { await exportAllVoices(); } catch (err) { setError((err as Error).message); }
   }
@@ -72,14 +89,17 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
         <div className="section-head"><h2>My voices</h2><span className="mono small">{voices?.clones.length ?? 0}</span>
           {!!voices?.clones.length && <button className="btn" onClick={() => exportAll()}>Export all</button>}</div>
         {voices && voices.clones.length === 0 && <p className="empty">You have no cloned voices yet. Create one on the right.</p>}
+        <input ref={imageInput} type="file" accept="image/jpeg,image/png,image/gif,image/webp" hidden onChange={(e) => void chosenImage(e.target.files?.[0])} />
         <div className="vgrid">
           {voices?.clones.map((v) => (
             <article key={v.id} className="vcard">
               <div className="vhead">
-                <Avatar name={v.name} size={44} square />
+                <Avatar name={v.name} size={44} square src={v.image_url} />
                 <div className="vwho"><strong className="vname one">{v.name}</strong><VoiceStatus voice={v} /></div>
                 <MoreMenu label={`More actions for ${v.name}`} items={[
                   { label: "Rename", icon: <Icon name="edit" />, onSelect: () => rename(v.id, v.name) },
+                  { label: v.image_url ? "Change picture" : "Add picture", icon: <Icon name="upload" />, onSelect: () => pickImage(v.id) },
+                  ...(v.image_url ? [{ label: "Remove picture", icon: <Icon name="trash" />, onSelect: () => dropImage(v.id) }] : []),
                   { label: "Export", icon: <Icon name="download" />, onSelect: () => { exportVoice(v.id, v.name).catch((err) => setError((err as Error).message)); } },
                   { label: "Delete", icon: <Icon name="trash" />, danger: true, onSelect: () => setPendingDelete({ id: v.id, name: v.name }) },
                 ]} />
