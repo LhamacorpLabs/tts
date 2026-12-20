@@ -29,6 +29,10 @@ How it works: every enabled worker gets its own consumer thread and its own view
 
 The address must be `http(s)://host:port`. Link-local addresses (169.254.x.x, fe80::), which is where cloud metadata services live, are refused; the check resolves the host name, but it is done when you save, not on every request.
 
+## Analytics
+
+Admins and moderators also get an **Analytics** page, fed by `GET /api/admin/stats?days=30&scope=all|me` (`days` 1 to 180). It aggregates the stored jobs and voices in `app/stats.py`: generations per day by final state, audio and characters (against the previous period), voices, languages, a weekday-by-hour heatmap, queue wait, failure reasons and a per-GPU table. The per-user table is only returned to admins, because only admins see other people's jobs. Each job stores the name of the worker that ran it (`jobs.worker_name`); jobs from before that column existed show as "Before tracking", and renaming a worker does not rename its history.
+
 ## Failures, retries and time limits
 
 Any failure ends the job as **failed**, with the reason shown on the job, and the person retries it with the **Retry** button (`POST /api/jobs/{id}/retry`; it runs the same text, voice and settings again). That covers a model error, running out of GPU memory, a synthesis the worker gave up on, and an unreachable worker. Nothing is retried behind their back.
