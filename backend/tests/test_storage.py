@@ -16,7 +16,7 @@ def used(client, headers) -> int:
 
 
 def test_usage_counts_jobs_voices_and_share_copies_and_drops_on_delete(client, tokens, drain):
-    assert client.get("/api/storage", headers=tokens["alice"]).json() == {"used_bytes": 0, "quota_bytes": 500_000_000}
+    assert client.get("/api/storage", headers=tokens["alice"]).json() == {"used_bytes": 0, "quota_bytes": 100_000_000}
     voice = add_voice(client, tokens["alice"]).json()
     after_voice = used(client, tokens["alice"])
     assert after_voice > 0
