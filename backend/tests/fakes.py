@@ -39,8 +39,9 @@ class FakeWorld:
 
     # --- setup helpers --------------------------------------------------------------------------------------
 
-    def add_user(self, username: str, password: str = "pw", roles=("USER",), verified: bool = True) -> None:
-        self.users[username] = {"id": f"id-{username}", "password": password, "roles": list(roles), "verified": verified}
+    def add_user(self, username: str, password: str = "pw", roles=("USER",), verified: bool = True, display_name: str | None = None) -> None:
+        self.users[username] = {"id": f"id-{username}", "password": password, "roles": list(roles), "verified": verified,
+                                "displayName": display_name}
 
     def issue_token(self, username: str, ttl: float = 3600) -> str:
         self._n += 1
@@ -90,7 +91,8 @@ class FakeWorld:
                 return httpx.Response(401)
             user = self.users[username]
             return httpx.Response(200, json={"id": user["id"], "username": username, "roles": user["roles"],
-                                             "emailVerified": user["verified"]})
+                                             "emailVerified": user["verified"],
+                                             **({"displayName": user["displayName"]} if user["displayName"] else {})})
         return httpx.Response(404)
 
     # --- SMQ ------------------------------------------------------------------------------------------------

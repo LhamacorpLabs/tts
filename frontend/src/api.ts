@@ -8,8 +8,17 @@ export interface Job {
   duration_seconds: number | null; created_at: string; owner: string
   favorite?: boolean; size_bytes?: number | null; progress: { done: number; total: number }; audio_url?: string; peaks?: number[] | null; shares?: number
 }
-export interface CloneVoice { id: string; name: string; ref_text: string; created_at: string; audio_url: string; size_bytes?: number | null; peaks: number[] | null }
-export interface Voices { presets: { id: string; name: string }[]; clones: CloneVoice[] }
+export type Visibility = "private" | "link" | "public"
+export interface CloneVoice {
+  id: string; name: string; ref_text: string; created_at: string; audio_url: string; size_bytes?: number | null; peaks: number[] | null
+  visibility?: Visibility; description?: string | null; language?: string | null; shared_at?: string | null
+}
+// A voice someone shared, as other people see it: never the reference recording or its words.
+export interface LibraryVoice {
+  id: string; name: string; description: string; language: string | null; owner: string; visibility: Visibility
+  shared_at: string | null; uses: number; added: boolean; mine: boolean
+}
+export interface Voices { presets: { id: string; name: string }[]; clones: CloneVoice[]; library?: LibraryVoice[] }
 export interface AppConfig {
   kinds: string[]; presets: string[]; languages: string[]; consent_text: string
   max_text_chars: number; max_queued_per_user: number; reference_seconds: { min: number; max: number }
@@ -85,6 +94,15 @@ export const deleteJob = async (id: string) => { await call(`/api/jobs/${id}`, {
 export const renameVoice = (id: string, name: string) =>
   json<CloneVoice>(`/api/voices/${id}`, { method: "PATCH", body: JSON.stringify({ name }) });
 export const deleteVoice = async (id: string) => { await call(`/api/voices/${id}`, { method: "DELETE" }); };
+
+export const getLibrary = (q = "") => json<LibraryVoice[]>(`/api/library${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ""}`);
+export const getLibraryVoice = (id: string) => json<LibraryVoice>(`/api/library/${encodeURIComponent(id)}`);
+export const addLibraryVoice = async (id: string) => { await call(`/api/library/${id}/add`, { method: "POST" }); };
+export const removeLibraryVoice = async (id: string) => { await call(`/api/library/${id}/add`, { method: "DELETE" }); };
+export const shareVoice = (id: string, body: { description: string; language: string; visibility: "public" | "link"; consent: boolean }) =>
+  json<CloneVoice>(`/api/voices/${id}/share`, { method: "PUT", body: JSON.stringify(body) });
+export const unshareVoice = (id: string) => json<CloneVoice>(`/api/voices/${id}/share`, { method: "DELETE" });
+export const libraryLink = (id: string) => `${window.location.origin}/library?voice=${encodeURIComponent(id)}`;
 
 export function uploadVoice(form: { name: string; transcript: string; consent: boolean; file: File }) {
   const body = new FormData();

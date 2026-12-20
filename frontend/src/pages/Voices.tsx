@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useState } from "react";
-import { AppConfig, Voices as VoiceList, deleteVoice, exportAllVoices, exportVoice, getStorage, getVoices, renameVoice, uploadVoice, Storage } from "../api";
+import { AppConfig, CloneVoice, Voices as VoiceList, deleteVoice, exportAllVoices, exportVoice, getStorage, getVoices, renameVoice, uploadVoice, Storage } from "../api";
 import ConfirmDialog from "../components/ConfirmDialog";
+import ShareVoiceDialog from "../components/ShareVoiceDialog";
 import StorageMeter, { fmtBytes } from "../components/StorageMeter";
 import { Avatar, Icon, Wave } from "../ui";
 import { useAudioPlayer } from "../useAudioPlayer";
@@ -15,6 +16,7 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [sharing, setSharing] = useState<CloneVoice | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
   const player = useAudioPlayer();
 
@@ -54,7 +56,7 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
   return (
     <div className="studio">
       <section className="center">
-        <header className="pagehead"><div><h1>Voices</h1><p className="muted">Your cloned voices are private to your account.</p></div><StorageMeter storage={storage} /></header>
+        <header className="pagehead"><div><h1>Voices</h1><p className="muted">Your cloned voices are private until you share them.</p></div><StorageMeter storage={storage} /></header>
 
         <div className="section-head"><h2>My voices</h2><span className="mono small">{voices?.clones.length ?? 0}</span>
           {!!voices?.clones.length && <button className="btn" onClick={() => exportAll()}>Export all</button>}</div>
@@ -62,7 +64,7 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
         <div className="vgrid">
           {voices?.clones.map((v) => (
             <article key={v.id} className="vcard">
-              <div className="vhead"><Avatar name={v.name} size={44} square /><strong className="vname">{v.name}</strong>{!!v.size_bytes && <span className="muted mono small">{fmtBytes(v.size_bytes)}</span>}</div>
+              <div className="vhead"><Avatar name={v.name} size={44} square /><strong className="vname">{v.name}</strong>{v.visibility && v.visibility !== "private" && <span className="tag on">{v.visibility === "link" ? "Link" : "Shared"}</span>}{!!v.size_bytes && <span className="muted mono small">{fmtBytes(v.size_bytes)}</span>}</div>
               <div className="vwave">
                 <button className="play ghost" aria-label={`${player.playing === v.id ? "Pause" : "Play"} sample of ${v.name}`}
                   onClick={() => player.toggle(v.id, v.audio_url)}><Icon name={player.playing === v.id ? "pause" : "play"} size={11} /></button>
@@ -71,6 +73,8 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
               <p className="clamp">“{v.ref_text}”</p>
               <div className="vacts">
                 <button className="btn grow" onClick={() => onUse(v.id)}>Use in Studio</button>
+                <button className="icon-btn" aria-label={`${v.visibility && v.visibility !== "private" ? "Sharing settings for" : "Share"} ${v.name}`}
+                  title="Share to the library" onClick={() => setSharing(v)}><Icon name="globe" /></button>
                 <button className="icon-btn" aria-label={`Rename ${v.name}`} onClick={() => rename(v.id, v.name)}><Icon name="edit" /></button>
                 <button className="icon-btn" aria-label={`Export ${v.name}`}
                   onClick={() => exportVoice(v.id, v.name).catch((err) => setError((err as Error).message))}><Icon name="download" /></button>
@@ -117,6 +121,7 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
           </button>
         </form>
       </aside>
+      {sharing && <ShareVoiceDialog voice={sharing} config={config} onClose={() => setSharing(null)} onDone={() => void refresh()} />}
       {pendingDelete && (
         <ConfirmDialog title="Delete this voice?" onCancel={() => setPendingDelete(null)}
           onConfirm={() => { const id = pendingDelete.id; setPendingDelete(null); remove(id); }}>

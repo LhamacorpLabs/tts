@@ -12,7 +12,7 @@ export default function CopyTextButton({ text, label, onFail, className = "" }: 
     else onFail?.("Could not copy. Select the text and copy it by hand.");
   }
   return (
-    <button className={`icon-btn ${className} ${done ? "copied" : ""}`} aria-label={done ? "Copied" : label} title={done ? "Copied" : label} onClick={copy}>
+    <button type="button" className={`icon-btn ${className} ${done ? "copied" : ""}`} aria-label={done ? "Copied" : label} title={done ? "Copied" : label} onClick={copy}>
       <Icon name={done ? "check" : "copy"} />
     </button>
   );

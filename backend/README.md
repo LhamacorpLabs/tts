@@ -29,6 +29,10 @@ How it works: every enabled worker gets its own consumer thread and its own view
 
 The address must be `http(s)://host:port`. Link-local addresses (169.254.x.x, fe80::), which is where cloud metadata services live, are refused; the check resolves the host name, but it is done when you save, not on every request.
 
+## Voice library
+
+An owner can share a cloned voice with `PUT /api/voices/{id}/share` (`description`, `language`, `visibility` `public` or `link`, and `consent: true`) and take it back with `DELETE` on the same path, which also removes it from everyone who added it. `GET /api/library?q=` lists public voices, most used first; `GET /api/library/{id}` opens a public or link voice; `POST` / `DELETE /api/library/{id}/add` put it in or take it out of your own list (`GET /api/voices` then returns it under `library`). You can generate with your own voices and with shared voices you added. The library never exposes the reference clip or its transcript. The creator is the auth-service `displayName` when it returns one, otherwise the username, stored when the voice is shared. Uses count generations by people other than the owner.
+
 ## Analytics
 
 Admins and moderators also get an **Analytics** page, fed by `GET /api/admin/stats?days=30&scope=all|me` (`days` 1 to 180). It aggregates the stored jobs and voices in `app/stats.py`: generations per day by final state, audio and characters (against the previous period), voices, languages, a weekday-by-hour heatmap, queue wait, failure reasons and a per-GPU table. The per-user table is only returned to admins, because only admins see other people's jobs. Each job stores the name of the worker that ran it (`jobs.worker_name`); jobs from before that column existed show as "Before tracking", and renaming a worker does not rename its history.
@@ -113,7 +117,7 @@ Listeners use the open routes `GET /api/public/{token}`, `POST /api/public/{toke
 
 ## Limits
 
-5 waiting jobs per user, 500 characters of text, 100 MB of stored audio per user (`STORAGE_QUOTA_MB`), reference clips of 1 to 30 seconds. Cloned voices are private to their owner and need the consent checkbox.
+5 waiting jobs per user, 500 characters of text, 100 MB of stored audio per user (`STORAGE_QUOTA_MB`), reference clips of 1 to 30 seconds. Cloned voices are private to their owner until shared, and need the consent checkbox.
 
 ## Known gaps
 
