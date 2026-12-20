@@ -11,7 +11,7 @@ export interface Job {
 export type Visibility = "private" | "link" | "public"
 export interface CloneVoice {
   id: string; name: string; ref_text: string; created_at: string; audio_url: string; size_bytes?: number | null; peaks: number[] | null
-  visibility?: Visibility; description?: string | null; language?: string | null; shared_at?: string | null
+  visibility?: Visibility; description?: string | null; language?: string | null; shared_at?: string | null; uses?: number
 }
 // A voice someone shared, as other people see it: never the reference recording or its words.
 export interface LibraryVoice {
