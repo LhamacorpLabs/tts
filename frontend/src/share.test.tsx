@@ -145,7 +145,8 @@ test("a job that already has links opens on the list, where one can be revoked a
   const { revoked, user } = ownerApp(done({ shares: 1 }), [link]);
   await user.click(await screen.findByRole("button", { name: "Share Anna" }));
   expect(await screen.findByText("Opened 4 times")).toBeInTheDocument();
-  expect(within(screen.getByRole("dialog")).getByText("Effects")).toBeInTheDocument();
+  expect(within(screen.getByRole("dialog")).getByText("With effects")).toBeInTheDocument();
+  expect(screen.getByLabelText("Link")).toHaveValue(`${window.location.origin}/s/AAAA1111222233334444`);
   await user.click(screen.getByRole("button", { name: "Revoke" }));
   expect(revoked).toEqual([]);                                                                 // the first click only asks
   await user.click(screen.getByRole("button", { name: "Confirm" }));

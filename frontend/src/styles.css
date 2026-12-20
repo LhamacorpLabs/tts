@@ -414,3 +414,20 @@ table.an-t { width: 100%; border-collapse: collapse; font-size: 13px; }
 .an-fail .cnt { flex: none; width: 34px; text-align: right; color: var(--bad); font-family: var(--mono); }
 .an-fail .msg { flex: 1; min-width: 0; color: var(--soft); overflow-wrap: anywhere; } .an-fail .msg small { display: block; color: var(--muted); margin-top: 2px; }
 .an-note { font-size: 12px; color: var(--muted); border: 1px dashed var(--line2); border-radius: 12px; padding: 10px 14px; }
+
+/* sharing: the list of a job's links */
+.linklist { display: flex; flex-direction: column; gap: 10px; max-height: 52vh; overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
+.linkcard { border: 1px solid var(--line); background: var(--panel2); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.linkcard.expired { opacity: .7; }
+.lc-head { display: flex; align-items: center; gap: 12px; }
+.lc-ic { flex: none; width: 34px; height: 34px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; background: rgba(255,255,255,.07); color: var(--soft); }
+.lc-ic.pub { background: rgba(110,231,160,.12); color: var(--good); }
+.lc-title { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+.lc-title > span { display: flex; flex-wrap: wrap; gap: 0 6px; } .lc-title i { font-style: normal; opacity: .6; }
+.lc-meta { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--muted); font-size: 12.5px; }
+.lc-meta span { display: inline-flex; align-items: center; gap: 6px; }
+.lc-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 24px; border-top: 1px solid var(--line); padding-top: 10px; margin-top: -2px; }
+.linkcard .linkbox input { font-size: 12.5px; color: var(--soft); text-overflow: ellipsis; }
+.linkcard .linkbox .btn { white-space: nowrap; }
+.btn.small { padding: 5px 12px; font-size: 13px; border-radius: 9px; }
+.newlink { border-style: dashed; color: var(--soft); }
