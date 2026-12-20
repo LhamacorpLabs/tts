@@ -173,14 +173,14 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
                         title={j.favorite ? "Remove from favorites" : "Add to favorites"} onClick={() => act(() => setFavorite(j.id, !j.favorite))}><Icon name="star" /></button>
                     )}
                     {j.state === "done" && (
-                      <button className="icon-btn fx-open" aria-label={`Effects for ${j.voice_label}`} onClick={() => { setSelectedId(j.id); setFxOpen(true); }}><Icon name="sliders" /></button>
+                      <button className="icon-btn fx-open" aria-label={`Effects for ${j.voice_label}`} title="Effects" onClick={() => { setSelectedId(j.id); setFxOpen(true); }}><Icon name="sliders" /></button>
                     )}
                     {j.state === "done" && (
                       <button className={`icon-btn ${j.shares ? "shared" : ""}`} aria-label={`Share ${j.voice_label}`} title={j.shares ? `${j.shares} active ${j.shares === 1 ? "link" : "links"}` : "Share"}
                         onClick={() => setSharing(j)}><Icon name="link" /></button>
                     )}
                     {j.state === "done" && j.audio_url && (
-                      <button className="icon-btn" aria-label="Download" onClick={() => act(() => downloadAudio(j.audio_url!, `${j.voice_label}-${j.id.slice(0, 6)}.wav`))}><Icon name="download" /></button>
+                      <button className="icon-btn" aria-label="Download" title="Download as WAV" onClick={() => act(() => downloadAudio(j.audio_url!, `${j.voice_label}-${j.id.slice(0, 6)}.wav`))}><Icon name="download" /></button>
                     )}
                     {j.state === "done" && j.audio_url && (
                       <button className="icon-btn mp3" aria-label="Download MP3" title="Download as MP3" onClick={() => act(() => downloadAudio(`${j.audio_url!}?format=mp3`, `${j.voice_label}-${j.id.slice(0, 6)}.mp3`))}>MP3</button>
@@ -191,7 +191,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
                     {(j.state === "failed" || j.state === "cancelled") && (
                       <button className="icon-btn" aria-label="Retry" title="Run this again" onClick={() => act(() => retryJob(j.id))}><Icon name="retry" /></button>
                     )}
-                    <button className="icon-btn" aria-label={active ? "Cancel" : "Delete"}
+                    <button className="icon-btn" aria-label={active ? "Cancel" : "Delete"} title={active ? "Cancel" : "Delete"}
                       onClick={() => (active ? act(() => cancelJob(j.id)) : setPendingDelete(j))}><Icon name={active ? "x" : "trash"} /></button>
                   </span>
                 </div>
