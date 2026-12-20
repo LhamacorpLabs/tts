@@ -20,6 +20,8 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const [jobs, setJobs] = useState<Job[]>([]);
   const [all, setAll] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [filter, setFilter] = useState<"all" | "active" | "done">("all");
+  const [fxOpen, setFxOpen] = useState(false);   // the effects sheet, on a narrow screen
 
   const [voice, setVoice] = useState(initialVoice ?? "");   // "preset:aiden" or "clone:<id>"
   const [language, setLanguage] = useState("English");
@@ -36,7 +38,9 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const [kind, voiceId] = voice.split(/:(.*)/s) as [string, string];
   const isPreset = kind === "preset";
   const voiceName = isPreset ? voiceId : voices?.clones.find((c) => c.id === voiceId)?.name ?? "";
-  const atLimit = jobs.filter((j) => !all && (j.state === "queued" || j.state === "running")).length >= config.max_queued_per_user;
+  const activeCount = jobs.filter((j) => !all && (j.state === "queued" || j.state === "running")).length;
+  const atLimit = activeCount >= config.max_queued_per_user;
+  const shownJobs = jobs.filter((j) => filter === "all" || (filter === "done" ? j.state === "done" : j.state === "queued" || j.state === "running"));
   const canGenerate = !busy && !!text.trim() && !!voiceId && !atLimit;
   const selected = jobs.find((j) => j.id === selectedId && j.state === "done") ?? jobs.find((j) => j.state === "done") ?? null;
 
@@ -56,36 +60,41 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   return (
     <div className="studio">
       <section className="center">
-        <h1>Studio</h1>
+        <header className="pagehead">
+          <div><h1>Studio</h1><p className="muted">Turn text into natural speech with a preset or your own cloned voice.</p></div>
+          {!all && <span className="pill mono small">{activeCount} of {config.max_queued_per_user} job slots used</span>}
+        </header>
         <div className="editor">
+          <div className="voicebar">
+            <div className="eyebrow" id="voice-label">Voice</div>
+            <div className="vpicker" role="group" aria-labelledby="voice-label">
+              {voices?.presets.map((p) => {
+                const val = `preset:${p.id}`;
+                return <button key={val} type="button" className="vchip" aria-pressed={voice === val} onClick={() => setVoice(val)}><Avatar name={p.name} size={26} />{p.name}</button>;
+              })}
+              {voices?.clones.map((c) => {
+                const val = `clone:${c.id}`;
+                return <button key={val} type="button" className="vchip" aria-pressed={voice === val} onClick={() => setVoice(val)}><Avatar name={c.name} size={26} />{c.name}<small>Clone</small></button>;
+              })}
+            </div>
+          </div>
           <textarea className="main" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey}
             placeholder="Type or paste what you want to hear…" maxLength={config.max_text_chars} rows={5} aria-label="Text" />
-          <div className="counter mono">{text.length.toLocaleString()} / {config.max_text_chars.toLocaleString()}</div>
           <div className="toolbar">
             <label className="chip">
-              <Avatar name={voiceName || "voice"} size={22} />
-              <select value={voice} onChange={(e) => setVoice(e.target.value)} aria-label="Voice">
-                <optgroup label="Preset voices">
-                  {voices?.presets.map((p) => <option key={p.id} value={`preset:${p.id}`}>{p.name}</option>)}
-                </optgroup>
-                {!!voices?.clones.length && (
-                  <optgroup label="My cloned voices">
-                    {voices.clones.map((c) => <option key={c.id} value={`clone:${c.id}`}>{c.name}</option>)}
-                  </optgroup>
-                )}
-              </select>
-            </label>
-            <label className="chip">
+              <Icon name="globe" size={15} />
               <select value={language} onChange={(e) => setLanguage(e.target.value)} aria-label="Language">
                 {config.languages.map((l) => <option key={l}>{l}</option>)}
               </select>
             </label>
             {isPreset && (
               <label className="chip grow">
-                <input value={instruct} onChange={(e) => setInstruct(e.target.value)} placeholder="Style (optional)" aria-label="Style" />
+                <Icon name="spark" size={15} />
+                <input value={instruct} onChange={(e) => setInstruct(e.target.value)} placeholder="Style, e.g. calm and warm (optional)" aria-label="Style" />
               </label>
             )}
             <span className="spacer" />
+            <span className="counter mono">{text.length.toLocaleString()} / {config.max_text_chars.toLocaleString()}</span>
             <button className="btn primary" disabled={!canGenerate} onClick={generate}>
               Generate<kbd className="mono" aria-hidden="true">⌘ ↵</kbd>
             </button>
@@ -96,12 +105,19 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
 
         <div className="section-head">
           <h2>Recent</h2>
+          <div className="seg" role="group" aria-label="Filter jobs">
+            {(["all", "active", "done"] as const).map((f) => (
+              <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>{f === "all" ? "All" : f === "active" ? "Active" : "Done"}</button>
+            ))}
+          </div>
+          <span className="spacer" />
           {isAdmin && <label className="inline"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Everyone's jobs</label>}
-          <span className="mono small">{jobs.length} {jobs.length === 1 ? "job" : "jobs"}</span>
+          <span className="mono small">{shownJobs.length} {shownJobs.length === 1 ? "job" : "jobs"}</span>
         </div>
-        {jobs.length === 0 ? <p className="empty">Nothing yet. Your generated audio will show up here.</p> : (
+        {jobs.length === 0 ? <p className="empty">Nothing yet. Your generated audio will show up here.</p>
+          : shownJobs.length === 0 ? <p className="empty">No jobs match this filter.</p> : (
           <div className="list">
-            {jobs.map((j) => {
+            {shownJobs.map((j) => {
               const active = j.state === "queued" || j.state === "running";
               return (
                 <div key={j.id} className={`job ${j.state} ${selected?.id === j.id ? "selected" : ""}`}>
@@ -114,9 +130,12 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
                   {j.state === "done"
                     ? <button className="excerpt" title={j.text} aria-pressed={selected?.id === j.id} onClick={() => setSelectedId(j.id)}>{j.text}</button>
                     : <span className="excerpt" title={j.text}>{j.state === "failed" ? j.error : j.text}</span>}
-                  {j.state === "done" && <Wave seed={j.id} />}
+                  {j.state === "done" && <Wave seed={j.id} count={22} amp={9} />}
                   <span className={`meta mono ${j.state}`}>{meta(j)}{all ? ` · ${j.owner}` : ""}</span>
                   <span className="acts">
+                    {j.state === "done" && (
+                      <button className="icon-btn fx-open" aria-label={`Effects for ${j.voice_label}`} onClick={() => { setSelectedId(j.id); setFxOpen(true); }}><Icon name="sliders" /></button>
+                    )}
                     {j.state === "done" && j.audio_url && (
                       <button className="icon-btn" aria-label="Download" onClick={() => act(() => downloadAudio(j.audio_url!, `${j.voice_label}-${j.id.slice(0, 6)}.wav`))}><Icon name="download" /></button>
                     )}
@@ -134,9 +153,11 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
         )}
       </section>
 
-      <aside className="inspector">
-        <EffectsPanel key={selected?.id ?? "none"} job={selected} />
+      <aside className="inspector" data-open={fxOpen} aria-label="Effects">
+        <div className="sheet-handle" aria-hidden="true" />
+        <EffectsPanel key={selected?.id ?? "none"} job={selected} onClose={() => setFxOpen(false)} />
       </aside>
+      {fxOpen && <div className="scrim" aria-hidden="true" onClick={() => setFxOpen(false)} />}
     </div>
   );
 }

@@ -7,8 +7,8 @@ export function voiceGradient(name: string): string {
   return `linear-gradient(135deg, hsl(${h} 80% 68%), hsl(${(h + 60) % 360} 70% 52%))`;
 }
 
-export function Avatar({ name, size = 20 }: { name: string; size?: number }) {
-  return <span className="avatar" style={{ width: size, height: size, background: voiceGradient(name) }} aria-hidden="true" />;
+export function Avatar({ name, size = 20, square = false }: { name: string; size?: number; square?: boolean }) {
+  return <span className="avatar" style={{ width: size, height: size, background: voiceGradient(name), ...(square ? { borderRadius: size * 0.3 } : {}) }} aria-hidden="true" />;
 }
 
 export function fmtDuration(seconds: number | null): string {
@@ -18,14 +18,18 @@ export function fmtDuration(seconds: number | null): string {
 }
 
 // A decorative waveform, the same every time for a given clip. It is not the real audio.
-export function Wave({ seed }: { seed: string }) {
+export function Wave({ seed, count = 18, amp = 7.5, big = false }: { seed: string; count?: number; amp?: number; big?: boolean }) {
   let h = 7;
   for (const ch of seed) h = (h * 33 + ch.charCodeAt(0)) >>> 0;
-  const bars = Array.from({ length: 18 }, (_, i) => 5 + Math.round(Math.abs(Math.sin(i * 0.8 + (h % 9)) + Math.sin(i * 0.31 + (h % 5))) * 7.5));
-  return <span className="wave" aria-hidden="true">{bars.map((b, i) => <i key={i} style={{ height: b }} />)}</span>;
+  const bars = Array.from({ length: count }, (_, i) => 4 + Math.round(Math.abs(Math.sin(i * 0.8 + (h % 9)) + Math.sin(i * 0.31 + (h % 5))) * amp));
+  return <span className={`wave${big ? " big" : ""}`} aria-hidden="true">{bars.map((b, i) => <i key={i} style={{ height: b }} />)}</span>;
 }
 
-type IconName = "retry" | "chevron" | "mic" | "users" | "play" | "pause" | "download" | "trash" | "clock" | "x" | "upload";
+export function Mark({ size = 32 }: { size?: number }) {
+  return <span className="mark" style={{ width: size, height: size }} aria-hidden="true"><i /><i /><i /><i /><i /></span>;
+}
+
+type IconName = "retry" | "chevron" | "mic" | "users" | "play" | "pause" | "download" | "trash" | "clock" | "x" | "upload" | "sliders" | "globe" | "spark";
 const PATHS: Record<IconName, ReactNode> = {
   chevron: <path d="M6 9l6 6 6-6" />,
   retry: <path d="M4 12a8 8 0 0 1 14-5.3M20 4v4h-4M20 12a8 8 0 0 1-14 5.3M4 20v-4h4" />,
@@ -38,6 +42,9 @@ const PATHS: Record<IconName, ReactNode> = {
   clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
   x: <path d="M6 6l12 12M18 6L6 18" />,
   upload: <path d="M12 16V4M7 9l5-5 5 5M5 20h14" />,
+  globe: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></>,
+  spark: <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" />,
+  sliders: <path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6" />,
 };
 
 export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
