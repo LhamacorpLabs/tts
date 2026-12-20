@@ -38,6 +38,10 @@ class JobCreate(BaseModel):
     instruct: str | None = None
 
 
+class VoiceRename(BaseModel):
+    name: str
+
+
 class EffectPresetCreate(BaseModel):
     name: str
     settings: Effects
@@ -199,6 +203,14 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         if not Path(voice["ref_path"]).exists():
             raise HTTPException(404, "Audio not found")
         return FileResponse(voice["ref_path"], media_type="audio/wav")
+
+    @app.patch("/api/voices/{voice_id}")
+    def rename_voice(voice_id: str, body: VoiceRename, user: User = Depends(get_user)):
+        voice_for_owner(user, voice_id)
+        name = body.name.strip()
+        if not 1 <= len(name) <= 60:
+            raise HTTPException(422, "The voice name must be 1 to 60 characters.")
+        return voice_view(store.rename_voice(voice_id, name))
 
     @app.delete("/api/voices/{voice_id}", status_code=204)
     def delete_voice(voice_id: str, user: User = Depends(get_user)):

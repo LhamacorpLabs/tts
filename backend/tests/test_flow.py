@@ -104,6 +104,21 @@ def test_cloned_voices_are_private_to_their_owner(client, tokens, drain):
     assert client.delete(f"/api/voices/{voice['id']}", headers=tokens["alice"]).status_code == 204
 
 
+def test_renaming_a_voice_updates_its_job_labels(client, tokens):
+    voice = add_voice(client, tokens["alice"]).json()
+    job = make_job(client, tokens["alice"], kind="clone", voice=voice["id"]).json()
+    url = f"/api/voices/{voice['id']}"
+
+    assert client.patch(url, json={"name": "New"}, headers=tokens["bob"]).status_code == 404
+    assert client.patch(url, json={"name": "New"}, headers=tokens["root"]).status_code == 404
+    assert client.patch(url, json={"name": "  "}, headers=tokens["alice"]).status_code == 422
+    assert client.patch(url, json={"name": "x" * 61}, headers=tokens["alice"]).status_code == 422
+
+    res = client.patch(url, json={"name": " Narrator "}, headers=tokens["alice"])
+    assert res.status_code == 200 and res.json()["name"] == "Narrator"
+    assert client.get(f"/api/jobs/{job['id']}", headers=tokens["alice"]).json()["voice_label"] == "Narrator"
+
+
 def test_users_only_see_their_own_jobs_and_admins_can_see_all(client, tokens):
     mine = make_job(client, tokens["alice"]).json()
     make_job(client, tokens["bob"])
