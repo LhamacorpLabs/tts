@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
-import { Icon } from "../ui";
 import { EffectPreset, Effects, Job, NEUTRAL_EFFECTS, deleteEffectPreset, getEffectPresets, renderAudioUrl, saveEffectPreset } from "../api";
-import { Avatar, Wave, fmtDuration } from "../ui";
+import { Avatar, Icon, Wave, fmtDuration } from "../ui";
 
 type NumKey = { [K in keyof Effects]: Effects[K] extends number ? K : never }[keyof Effects];
 const SLIDERS: { key: NumKey; label: string; min: number; max: number; step: number; unit: string }[] = [

@@ -46,7 +46,7 @@ class Settings:
     smq_api: str
     smq_username: str
     smq_password: str
-    queue: str = "tts/requests"   # the one SMQ queue every job goes through
+    queue: str = "tts/requests"
     data_dir: Path = Path("/data")
     worker_url: str = "http://localhost:9000"
     worker_token: str = ""

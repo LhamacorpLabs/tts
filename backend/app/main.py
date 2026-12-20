@@ -178,6 +178,28 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
             raise HTTPException(404, "Voice not found")
         return voice
 
+    def voice_for_owner(user: User, voice_id: str) -> dict:
+        # Cloned voices are private: only the owner may speak with one, admins included.
+        voice = store.get_voice(voice_id)
+        if voice is None or voice["owner_id"] != user.id:
+            raise HTTPException(404, "Voice not found")
+        return voice
+
+    def audio_path(job: dict) -> str:
+        if job["state"] != "done" or not job["raw_path"] or not Path(job["raw_path"]).exists():
+            raise HTTPException(404, "No audio for this job")
+        return job["raw_path"]
+
+    def check_voice_name(name: str) -> str:
+        name = name.strip()
+        if not 1 <= len(name) <= 60:
+            raise HTTPException(422, "The voice name must be 1 to 60 characters.")
+        return name
+
+    def check_job_quota(user: User) -> None:
+        if store.count_active(user.id) >= settings.max_queued_per_user:
+            raise HTTPException(429, f"You already have {settings.max_queued_per_user} jobs waiting.")
+
     # --- general --------------------------------------------------------------------------------------------
 
     @app.get("/api/health")
@@ -216,9 +238,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
                      file: UploadFile = File(...), user: User = Depends(get_user)):
         if not consent:
             raise HTTPException(400, "Confirm that you own this voice or have the speaker's permission.")
-        name, transcript = name.strip(), transcript.strip()
-        if not 1 <= len(name) <= 60:
-            raise HTTPException(422, "The voice name must be 1 to 60 characters.")
+        name, transcript = check_voice_name(name), transcript.strip()
         if not transcript:
             raise HTTPException(422, "Type the exact words spoken in the clip.")
         data = file.file.read(settings.max_ref_bytes + 1)
@@ -268,10 +288,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
     @app.patch("/api/voices/{voice_id}")
     def rename_voice(voice_id: str, body: VoiceRename, user: User = Depends(get_user)):
         voice_for_owner(user, voice_id)
-        name = body.name.strip()
-        if not 1 <= len(name) <= 60:
-            raise HTTPException(422, "The voice name must be 1 to 60 characters.")
-        return vview(store.rename_voice(voice_id, name))
+        return vview(store.rename_voice(voice_id, check_voice_name(body.name)))
 
     @app.delete("/api/voices/{voice_id}", status_code=204)
     def delete_voice(voice_id: str, user: User = Depends(get_user)):
@@ -301,8 +318,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
             if body.instruct:
                 raise HTTPException(422, "Style instructions only work with preset voices.")
             label = voice_for_owner(user, body.voice)["name"]
-        if store.count_active(user.id) >= settings.max_queued_per_user:
-            raise HTTPException(429, f"You already have {settings.max_queued_per_user} jobs waiting.")
+        check_job_quota(user)
         job = store.create_job(owner_id=user.id, owner_name=user.username, kind=body.kind, voice=body.voice,
                                voice_label=label, text=text, language=body.language, instruct=body.instruct or None)
         return jview(enqueue(job))
@@ -325,17 +341,9 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
             raise HTTPException(409, "Only a failed or cancelled job can be retried.")
         if job["kind"] == "clone" and store.get_voice(job["voice"]) is None:
             raise HTTPException(404, "The cloned voice for this job no longer exists.")
-        if store.count_active(user.id) >= settings.max_queued_per_user:
-            raise HTTPException(429, f"You already have {settings.max_queued_per_user} jobs waiting.")
+        check_job_quota(user)
         store.retry(job_id)
         return jview(enqueue(store.get_job(job_id)))
-
-    def voice_for_owner(user: User, voice_id: str) -> dict:
-        # Cloned voices are private: only the owner may speak with one, admins included.
-        voice = store.get_voice(voice_id)
-        if voice is None or voice["owner_id"] != user.id:
-            raise HTTPException(404, "Voice not found")
-        return voice
 
     @app.get("/api/jobs")
     def list_jobs(limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0), all: bool = False,
@@ -350,18 +358,12 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
 
     @app.get("/api/jobs/{job_id}/audio")
     def job_audio(job_id: str, user: User = Depends(get_user)):
-        job = job_for(user, job_id)
-        if job["state"] != "done" or not job["raw_path"] or not Path(job["raw_path"]).exists():
-            raise HTTPException(404, "No audio for this job")
-        return FileResponse(job["raw_path"], media_type="audio/wav")
+        return FileResponse(audio_path(job_for(user, job_id)), media_type="audio/wav")
 
     @app.post("/api/jobs/{job_id}/render")
     def render_job(job_id: str, fx: Effects, user: User = Depends(get_user)):
         """Apply effects to the stored raw audio on the CPU. Nothing is saved; the original stays untouched."""
-        job = job_for(user, job_id)
-        if job["state"] != "done" or not job["raw_path"] or not Path(job["raw_path"]).exists():
-            raise HTTPException(404, "No audio for this job")
-        return Response(render_wav(job["raw_path"], fx), media_type="audio/wav")
+        return Response(render_wav(audio_path(job_for(user, job_id)), fx), media_type="audio/wav")
 
     @app.get("/api/effect-presets")
     def list_effect_presets(user: User = Depends(get_user)):

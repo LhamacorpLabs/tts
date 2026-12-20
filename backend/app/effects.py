@@ -23,10 +23,6 @@ class Effects(BaseModel):
     telephone: bool = False
     volume: float = Field(0.0, ge=-20, le=10, description="Output gain in dB.")
 
-    @property
-    def is_neutral(self) -> bool:
-        return self == Effects()
-
 
 def apply_effects(audio: np.ndarray, rate: int, fx: Effects) -> np.ndarray:
     """audio: mono float32 in [-1, 1]. Returns mono float32, limited so it cannot clip."""

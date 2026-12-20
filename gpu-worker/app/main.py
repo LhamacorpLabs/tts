@@ -11,6 +11,7 @@ import hashlib
 import hmac
 import io
 import logging
+import os
 import shutil
 import tempfile
 import threading
@@ -20,9 +21,9 @@ from pathlib import Path
 
 import soundfile as sf
 import yaml
-from fastapi.exceptions import RequestValidationError
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 
 from .engines import ModelManager, SpeechRequest
@@ -36,8 +37,6 @@ MAX_CACHED_REFS = 50
 def create_app(config: dict | None = None, *, token: str | None = None, idle_unload_seconds: float | None = None,
                max_chunk_chars: int | None = None, clock=time.monotonic, start_unloader: bool = True,
                synthesis_timeout_seconds: float | None = None, exit_fn=None, restart_delay: float = 1.0) -> FastAPI:
-    import os
-
     if not logging.getLogger().handlers:
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     token = token if token is not None else os.environ.get("WORKER_TOKEN", "")
@@ -84,16 +83,6 @@ def create_app(config: dict | None = None, *, token: str | None = None, idle_unl
 
     app = FastAPI(title="TTS GPU worker", lifespan=lifespan)
     app.state.manager = manager
-
-    @app.middleware("http")
-    async def show_rejected_bodies(request, call_next):
-        """When a request is refused with 422, log the start of its body: the quickest way to see what a client
-        really sent. (Never the token: that is a header.)"""
-        body = await request.body() if request.url.path == "/v1/synthesize" else b""
-        response = await call_next(request)
-        if response.status_code == 422:
-            log.warning("rejected body starts with: %r", body[:300])
-        return response
 
     @app.exception_handler(RequestValidationError)
     async def log_bad_request(request, exc: RequestValidationError):
@@ -194,8 +183,6 @@ def create_app(config: dict | None = None, *, token: str | None = None, idle_unl
                 raise HTTPException(422, "Could not read the reference audio.")
             request = SpeechRequest(kind=kind, language=language, ref_audio=ref_path(data), ref_text=ref_text.strip())
 
-        if stuck.is_set():
-            raise HTTPException(503, "The worker is restarting after a stuck job. Try again shortly.")
         with gpu:
             if stuck.is_set():
                 raise HTTPException(503, "The worker is restarting after a stuck job. Try again shortly.")
