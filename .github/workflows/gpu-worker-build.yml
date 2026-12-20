@@ -1,7 +1,7 @@
 name: GPU Worker Test
 
 # Only the tests run on a pull request: they use a fake engine. Building the image downloads PyTorch (gigabytes),
-# so that happens once, on the deploy workflow after merging.
+# so it is built by hand on the GPU server.
 on:
   pull_request:
     branches: [ main ]

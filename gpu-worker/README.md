@@ -8,7 +8,7 @@ A thin HTTP service that runs the speech models on the GPU server. It has no dat
 2. `docker compose up -d --build` (needs Docker with the NVIDIA Container Toolkit).
 3. Check `curl localhost:9000/health`.
 
-The image is built in two layers so that everyday builds take seconds. `Dockerfile.base` holds Python, PyTorch and the model libraries and is pushed as `lhamacorp/tts-gpu-worker:base`; `Dockerfile` only adds the app code on top of it. The base is rebuilt only when `Dockerfile.base`, `requirements.txt` or `constraints.txt` change (CI does this, or run `gpu-worker-base` by hand). To build locally for the first time, build the base first:
+The image is built in two layers so that everyday builds take seconds. `Dockerfile.base` holds Python, PyTorch and the model libraries and is pushed as `lhamacorp/tts-gpu-worker:base`; `Dockerfile` only adds the app code on top of it. CI does not build the image: build it on the GPU server. Rebuild the base only when `Dockerfile.base`, `requirements.txt` or `constraints.txt` change. To build for the first time, build the base first:
 
     docker build -f Dockerfile.base -t lhamacorp/tts-gpu-worker:base .
     docker compose up -d --build
