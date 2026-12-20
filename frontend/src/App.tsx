@@ -12,7 +12,7 @@ type Page = "studio" | "voices";
 
 function Sidebar({ page, setPage, session, onSignOut }: { page: Page; setPage: (p: Page) => void; session: Session; onSignOut: () => void }) {
   const [queue, setQueue] = useState<QueueStatus | null>(null);
-  usePoll(async () => setQueue(await getQueue()), 3000);
+  usePoll(async () => setQueue(await getQueue()), 5000);
   const waiting = queue ? queue.queue.available + queue.queue.inFlight : 0;
 
   const avatar = useAvatar(session.token);
