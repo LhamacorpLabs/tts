@@ -22,6 +22,12 @@ class User:
     username: str
     roles: tuple[str, ...]
     email_verified: bool = False
+    display_name: str | None = None
+
+    @property
+    def label(self) -> str:
+        """What other people see: the display name when the auth service has one, otherwise the username."""
+        return self.display_name or self.username
 
     @property
     def is_admin(self) -> bool:
@@ -60,7 +66,8 @@ class AuthClient:
             raise AuthUnavailable(f"Auth service answered {response.status_code}")
         data = response.json()
         user = User(id=str(data["id"]), username=data["username"], roles=tuple(data.get("roles") or ()),
-                    email_verified=data.get("emailVerified") is True)
+                    email_verified=data.get("emailVerified") is True,
+                    display_name=(data.get("displayName") or "").strip() or None)
         with self._lock:
             if len(self._cache) > 1000:
                 self._cache = {k: v for k, v in self._cache.items() if v[0] > now}

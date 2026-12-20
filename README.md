@@ -19,7 +19,8 @@ Type text, pick or clone a voice, get audio back. The GPU work runs on your own 
 
 ## Features
 
-- **Preset and cloned voices** (Qwen3-TTS). Cloning requires a consent checkbox, and cloned voices stay private to their owner.
+- **Preset and cloned voices** (Qwen3-TTS). Cloning requires a consent checkbox, and cloned voices stay private until their owner shares them to the voice library.
+- **Shared voice library**: share a cloned voice publicly or by link; others add it to their Studio and generate speech with it, but never get the reference recording. The creator shown is the auth-service display name when there is one, otherwise the username.
 - **Queued jobs**: one queue, one job at a time per GPU, with retry, cancel and history.
 - **Effects** (speed, pitch, EQ, reverb and more) applied on the CPU to the stored audio, so sliders never use the GPU.
 - **Several GPU workers**: an admin registers them in the UI; if one is off, jobs wait in the queue.

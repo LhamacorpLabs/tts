@@ -24,6 +24,14 @@ CREATE TABLE IF NOT EXISTS voices (
 );
 CREATE INDEX IF NOT EXISTS voices_owner ON voices(owner_id);
 
+-- Shared voices other people have added to their own list. A row only matters while the voice is still shared.
+CREATE TABLE IF NOT EXISTS voice_adds (
+  user_id TEXT NOT NULL,
+  voice_id TEXT NOT NULL,
+  added_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, voice_id)
+);
+
 CREATE TABLE IF NOT EXISTS jobs (
   id TEXT PRIMARY KEY,
   owner_id TEXT NOT NULL,
@@ -119,7 +127,10 @@ class Store:
                 for table, column, decl in (("jobs", "queued_at", "TEXT"), ("jobs", "peaks", "TEXT"), ("jobs", "worker_name", "TEXT"),
                                             ("jobs", "favorite", "INTEGER NOT NULL DEFAULT 0"), ("voices", "peaks", "TEXT"),
                                             ("shares", "pin_plain", "TEXT"), ("voices", "size_bytes", "INTEGER"),
-                                            ("jobs", "size_bytes", "INTEGER"), ("shares", "size_bytes", "INTEGER")):  # older databases
+                                            ("jobs", "size_bytes", "INTEGER"), ("shares", "size_bytes", "INTEGER"),
+                                            ("voices", "visibility", "TEXT NOT NULL DEFAULT 'private'"), ("voices", "description", "TEXT"),
+                                            ("voices", "language", "TEXT"), ("voices", "shared_at", "TEXT"),
+                                            ("voices", "shared_by", "TEXT")):  # older databases
                     if column not in {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}:
                         conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
         except sqlite3.OperationalError as exc:
@@ -173,6 +184,48 @@ class Store:
 
     def delete_voice(self, voice_id: str) -> None:
         self._exec("DELETE FROM voices WHERE id=?", (voice_id,))
+        self._exec("DELETE FROM voice_adds WHERE voice_id=?", (voice_id,))
+
+    # --- the shared voice library ---------------------------------------------------------------------------
+
+    def share_voice(self, voice_id: str, *, description: str, language: str, visibility: str, shared_by: str) -> dict | None:
+        self._exec("UPDATE voices SET visibility=?, description=?, language=?, shared_at=?, shared_by=? WHERE id=?",
+                   (visibility, description, language, now_iso(), shared_by, voice_id))
+        return self.get_voice(voice_id)
+
+    def unshare_voice(self, voice_id: str) -> dict | None:
+        """Make a voice private again. Everyone who had added it loses it; what they already generated stays theirs."""
+        self._exec("UPDATE voices SET visibility='private', shared_at=NULL WHERE id=?", (voice_id,))
+        self._exec("DELETE FROM voice_adds WHERE voice_id=?", (voice_id,))
+        return self.get_voice(voice_id)
+
+    def list_public_voices(self) -> list[dict]:
+        return self._all("SELECT * FROM voices WHERE visibility='public' ORDER BY shared_at DESC")
+
+    def add_to_library(self, user_id: str, voice_id: str) -> None:
+        self._exec("INSERT OR IGNORE INTO voice_adds(user_id, voice_id, added_at) VALUES (?,?,?)", (user_id, voice_id, now_iso()))
+
+    def remove_from_library(self, user_id: str, voice_id: str) -> None:
+        self._exec("DELETE FROM voice_adds WHERE user_id=? AND voice_id=?", (user_id, voice_id))
+
+    def has_added(self, user_id: str, voice_id: str) -> bool:
+        return self._one("SELECT 1 AS x FROM voice_adds WHERE user_id=? AND voice_id=?", (user_id, voice_id)) is not None
+
+    def added_ids(self, user_id: str) -> set[str]:
+        return {r["voice_id"] for r in self._all("SELECT voice_id FROM voice_adds WHERE user_id=?", (user_id,))}
+
+    def list_added_voices(self, user_id: str) -> list[dict]:
+        return self._all("SELECT v.* FROM voices v JOIN voice_adds a ON a.voice_id=v.id WHERE a.user_id=? AND v.visibility!='private'"
+                         " ORDER BY a.added_at DESC", (user_id,))
+
+    def voice_uses(self, voice_ids: list[str]) -> dict[str, int]:
+        """Generations made with each voice by people other than its owner."""
+        if not voice_ids:
+            return {}
+        marks = ",".join("?" * len(voice_ids))
+        rows = self._all(f"SELECT j.voice AS id, COUNT(*) AS n FROM jobs j JOIN voices v ON v.id=j.voice"
+                         f" WHERE j.kind='clone' AND j.voice IN ({marks}) AND j.owner_id!=v.owner_id GROUP BY j.voice", tuple(voice_ids))
+        return {r["id"]: r["n"] for r in rows}
 
     # --- jobs -----------------------------------------------------------------------------------------------
 

@@ -50,6 +50,13 @@ class VoiceRename(BaseModel):
     name: str
 
 
+class VoiceShare(BaseModel):
+    description: str = ""
+    language: str = "English"
+    visibility: str = "public"      # "public": listed in the library; "link": only people who have the link
+    consent: bool = False
+
+
 class WorkerCreate(BaseModel):
     name: str
     url: str
@@ -117,7 +124,15 @@ def job_view(job: dict, peaks: list[int] | None = None) -> dict:
 def voice_view(voice: dict, peaks: list[int] | None = None) -> dict:
     return {"id": voice["id"], "name": voice["name"], "ref_text": voice["ref_text"],
             "created_at": voice["created_at"], "audio_url": f"/api/voices/{voice['id']}/audio", "size_bytes": voice["size_bytes"],
-            "peaks": peaks}
+            "peaks": peaks, "visibility": voice["visibility"], "description": voice["description"], "language": voice["language"],
+            "shared_at": voice["shared_at"]}
+
+
+def library_view(voice: dict, *, uses: int, added: bool, mine: bool) -> dict:
+    """A shared voice as other people see it: never the reference clip or its transcript."""
+    return {"id": voice["id"], "name": voice["name"], "description": voice["description"] or "", "language": voice["language"],
+            "owner": voice["shared_by"] or voice["owner_name"], "visibility": voice["visibility"], "shared_at": voice["shared_at"],
+            "uses": uses, "added": added, "mine": mine}
 
 
 def export_filename(name: str, taken: set[str]) -> str:
@@ -251,6 +266,17 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
             raise HTTPException(404, "Voice not found")
         return voice
 
+    def lview(voice: dict, user: User, uses: int | None = None) -> dict:
+        n = store.voice_uses([voice["id"]]).get(voice["id"], 0) if uses is None else uses
+        return library_view(voice, uses=n, added=store.has_added(user.id, voice["id"]), mine=voice["owner_id"] == user.id)
+
+    def voice_for_use(user_id: str, voice_id: str) -> dict:
+        """A voice you may generate with: your own, or a shared one you have added to your list."""
+        voice = store.get_voice(voice_id)
+        if voice is None or (voice["owner_id"] != user_id and (voice["visibility"] == "private" or not store.has_added(user_id, voice_id))):
+            raise HTTPException(404, "Voice not found")
+        return voice
+
     def audio_path(job: dict) -> str:
         if job["state"] != "done" or not job["raw_path"] or not Path(job["raw_path"]).exists():
             raise HTTPException(404, "No audio for this job")
@@ -319,7 +345,8 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
     @app.get("/api/voices")
     def list_voices(user: User = Depends(get_user)):
         return {"presets": [{"id": name, "name": name} for name in catalog["presets"]],
-                "clones": [vview(v) for v in store.list_voices(user.id)]}
+                "clones": [vview(v) for v in store.list_voices(user.id)],
+                "library": [lview(v, user) for v in store.list_added_voices(user.id)]}
 
     @app.post("/api/voices", status_code=201)
     def create_voice(name: str = Form(...), transcript: str = Form(...), consent: bool = Form(False),
@@ -358,6 +385,59 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         if not Path(voice["ref_path"]).exists():
             raise HTTPException(404, "Audio not found")
         return FileResponse(voice["ref_path"], media_type="audio/wav")
+
+    # --- the shared voice library ---------------------------------------------------------------------------
+
+    @app.put("/api/voices/{voice_id}/share")
+    def share_voice(voice_id: str, body: VoiceShare, user: User = Depends(get_user)):
+        voice = voice_for_owner(user, voice_id)
+        if not body.consent:
+            raise HTTPException(400, "Confirm that you have the speaker's permission to share this voice.")
+        if body.visibility not in ("public", "link"):
+            raise HTTPException(422, "Visibility must be 'public' or 'link'.")
+        if body.language not in catalog["languages"]:
+            raise HTTPException(422, f"Unsupported language '{body.language}'.")
+        description = body.description.strip()
+        if len(description) > 160:
+            raise HTTPException(422, "The description must be 160 characters or fewer.")
+        shared = store.share_voice(voice["id"], description=description, language=body.language, visibility=body.visibility,
+                                   shared_by=user.label)
+        return vview(shared)
+
+    @app.delete("/api/voices/{voice_id}/share")
+    def unshare_voice(voice_id: str, user: User = Depends(get_user)):
+        voice_for_owner(user, voice_id)
+        return vview(store.unshare_voice(voice_id))
+
+    @app.get("/api/library")
+    def library(q: str = "", user: User = Depends(get_user)):
+        """Public voices, most used first. Voices shared by link are not listed."""
+        voices = store.list_public_voices()
+        needle = q.strip().lower()
+        if needle:
+            voices = [v for v in voices if needle in f"{v['name']} {v['description'] or ''} {v['shared_by'] or v['owner_name']} {v['language'] or ''}".lower()]
+        uses = store.voice_uses([v["id"] for v in voices])
+        return sorted((lview(v, user, uses.get(v["id"], 0)) for v in voices), key=lambda v: -v["uses"])
+
+    @app.get("/api/library/{voice_id}")
+    def library_voice(voice_id: str, user: User = Depends(get_user)):
+        voice = store.get_voice(voice_id)
+        if voice is None or (voice["visibility"] == "private" and voice["owner_id"] != user.id):
+            raise HTTPException(404, "Voice not found")
+        return lview(voice, user)
+
+    @app.post("/api/library/{voice_id}/add", status_code=204)
+    def add_library_voice(voice_id: str, user: User = Depends(get_user)):
+        voice = store.get_voice(voice_id)
+        if voice is None or voice["visibility"] == "private":
+            raise HTTPException(404, "Voice not found")
+        if voice["owner_id"] == user.id:
+            raise HTTPException(400, "This is your own voice.")
+        store.add_to_library(user.id, voice_id)
+
+    @app.delete("/api/library/{voice_id}/add", status_code=204)
+    def remove_library_voice(voice_id: str, user: User = Depends(get_user)):
+        store.remove_from_library(user.id, voice_id)
 
     @app.get("/api/voices/export")
     def export_voices(user: User = Depends(get_user)):
@@ -406,7 +486,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         else:
             if body.instruct:
                 raise HTTPException(422, "Style instructions only work with preset voices.")
-            label = voice_for_owner(user, body.voice)["name"]
+            label = voice_for_use(user.id, body.voice)["name"]
         check_job_quota(user)
         job = store.create_job(owner_id=user.id, owner_name=user.username, kind=body.kind, voice=body.voice,
                                voice_label=label, text=text, language=body.language, instruct=body.instruct or None)
@@ -428,8 +508,11 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         job = job_for(user, job_id)
         if job["state"] not in ("failed", "cancelled"):
             raise HTTPException(409, "Only a failed or cancelled job can be retried.")
-        if job["kind"] == "clone" and store.get_voice(job["voice"]) is None:
-            raise HTTPException(404, "The cloned voice for this job no longer exists.")
+        if job["kind"] == "clone":
+            try:
+                voice_for_use(job["owner_id"], job["voice"])
+            except HTTPException:
+                raise HTTPException(404, "The cloned voice for this job no longer exists or is no longer shared with you.")
         check_job_quota(user)
         store.retry(job_id)
         return jview(enqueue(store.get_job(job_id)))

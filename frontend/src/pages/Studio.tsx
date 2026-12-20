@@ -61,7 +61,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
 
   const [kind, voiceId] = voice.split(/:(.*)/s) as [string, string];
   const isPreset = kind === "preset";
-  const voiceName = isPreset ? voiceId : voices?.clones.find((c) => c.id === voiceId)?.name ?? "";
+  const voiceName = isPreset ? voiceId : (voices?.clones.find((c) => c.id === voiceId) ?? voices?.library?.find((c) => c.id === voiceId))?.name ?? "";
   const activeCount = jobs.filter((j) => !all && (j.state === "queued" || j.state === "running")).length;
   const atLimit = activeCount >= config.max_queued_per_user;
   const needle = query.trim().toLowerCase();
@@ -102,6 +102,10 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
               {voices?.presets.map((p) => {
                 const val = `preset:${p.id}`;
                 return <button key={val} type="button" className="vchip" aria-pressed={voice === val} onClick={() => setVoice(val)}><Avatar name={p.name} size={26} />{p.name}</button>;
+              })}
+              {voices?.library?.map((c) => {
+                const val = `clone:${c.id}`;
+                return <button key={val} type="button" className="vchip" aria-pressed={voice === val} onClick={() => setVoice(val)}><Avatar name={c.name} size={26} />{c.name}<small>by {c.owner}</small></button>;
               })}
               {voices?.clones.map((c) => {
                 const val = `clone:${c.id}`;
