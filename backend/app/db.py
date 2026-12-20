@@ -127,6 +127,13 @@ class Store:
     def list_voices(self, owner_id: str) -> list[dict]:
         return self._all("SELECT * FROM voices WHERE owner_id=? ORDER BY created_at DESC", (owner_id,))
 
+    def rename_voice(self, voice_id: str, name: str) -> dict | None:
+        """Rename a voice and the label of every job that used it, in one transaction."""
+        with closing(self._connect()) as conn, conn:
+            conn.execute("UPDATE voices SET name=? WHERE id=?", (name, voice_id))
+            conn.execute("UPDATE jobs SET voice_label=? WHERE kind='clone' AND voice=?", (name, voice_id))
+        return self.get_voice(voice_id)
+
     def delete_voice(self, voice_id: str) -> None:
         self._exec("DELETE FROM voices WHERE id=?", (voice_id,))
 

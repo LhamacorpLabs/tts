@@ -60,6 +60,8 @@ export const createJob = (body: { kind: string; voice: string; text: string; lan
 export const retryJob = (id: string) => json<Job>(`/api/jobs/${id}/retry`, { method: "POST" });
 export const cancelJob = (id: string) => json<Job>(`/api/jobs/${id}/cancel`, { method: "POST" });
 export const deleteJob = async (id: string) => { await call(`/api/jobs/${id}`, { method: "DELETE" }); };
+export const renameVoice = (id: string, name: string) =>
+  json<CloneVoice>(`/api/voices/${id}`, { method: "PATCH", body: JSON.stringify({ name }) });
 export const deleteVoice = async (id: string) => { await call(`/api/voices/${id}`, { method: "DELETE" }); };
 
 export function uploadVoice(form: { name: string; transcript: string; consent: boolean; file: File }) {

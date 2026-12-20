@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useState } from "react";
-import { AppConfig, Voices as VoiceList, deleteVoice, getVoices, uploadVoice } from "../api";
+import { AppConfig, Voices as VoiceList, deleteVoice, getVoices, renameVoice, uploadVoice } from "../api";
 import { Avatar, Icon, Wave } from "../ui";
 import { useAudioPlayer } from "../useAudioPlayer";
 import { usePoll } from "../usePoll";
@@ -34,6 +34,12 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
     try { await deleteVoice(id); await refresh(); } catch (err) { setError((err as Error).message); }
   }
 
+  async function rename(id: string, current: string) {
+    const next = window.prompt("Rename voice", current)?.trim();
+    if (!next || next === current) return;
+    try { await renameVoice(id, next); await refresh(); } catch (err) { setError((err as Error).message); }
+  }
+
   const { min, max } = config.reference_seconds;
   return (
     <div className="studio">
@@ -52,6 +58,7 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
                 <button className="play ghost" aria-label={`${player.playing === v.id ? "Pause" : "Play"} sample of ${v.name}`}
                   onClick={() => player.toggle(v.id, v.audio_url)}><Icon name={player.playing === v.id ? "pause" : "play"} size={11} /></button>
                 <button className="btn grow" onClick={() => onUse(v.id)}>Use in Studio</button>
+                <button className="icon-btn" aria-label={`Rename ${v.name}`} onClick={() => rename(v.id, v.name)}><Icon name="edit" /></button>
                 <button className="icon-btn" aria-label={`Delete ${v.name}`} onClick={() => remove(v.id, v.name)}><Icon name="trash" /></button>
               </div>
             </article>
