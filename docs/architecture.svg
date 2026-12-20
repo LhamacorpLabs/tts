@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 850" role="img" aria-label="TTS architecture: browser, nginx frontend, backend with SMQ queue and SQLite, GPU worker running Qwen3-TTS, plus the job lifecycle.">
+<title>TTS architecture</title>
+<style>
+svg{--bg:#fafaf7;--fg:#1d1d1b;--mut:#6b6b66;--box:#fff;--line:#c9c8c0;--acc:#0b7a75;--gpu:#b4540a;--ext:#5b4bb7;color:var(--fg)}
+@media(prefers-color-scheme:dark){svg{--bg:#161615;--fg:#ececE6;--mut:#9a9a92;--box:#1f1f1d;--line:#3d3d39;--acc:#4fd1c5;--gpu:#f0a35e;--ext:#a99cf0}}
+text{fill:currentColor;font-family:system-ui,sans-serif;font-size:12px}
+.t{font-weight:600;font-size:13px}.m{fill:var(--mut)!important;font-size:11px}
+.b{fill:var(--box);stroke:var(--line);stroke-width:1.2}
+.zone{fill:none;stroke:var(--line);stroke-dasharray:5 4}
+.zl{fill:var(--mut)!important;font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+.a{stroke:currentColor;stroke-width:1.3;fill:none}
+.q{stroke:var(--acc);stroke-width:1.6;fill:none}
+</style>
+<rect width="100%" height="100%" fill="var(--bg)"/>
+<g>
+<defs>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+<marker id="aq" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--acc)"/></marker>
+</defs>
+
+<!-- zones -->
+<rect class="zone" x="10" y="30" width="170" height="250" rx="10"/><text class="zl" x="22" y="48">Client</text>
+<rect class="zone" x="200" y="30" width="170" height="250" rx="10"/><text class="zl" x="212" y="48">Frontend server</text>
+<rect class="zone" x="390" y="30" width="400" height="590" rx="10"/><text class="zl" x="402" y="48">Backend (FastAPI, no GPU) · any server</text>
+<rect class="zone" x="830" y="330" width="220" height="290" rx="10" style="stroke:var(--gpu)"/><text class="zl" x="842" y="348" style="fill:var(--gpu)!important">GPU server</text>
+<rect class="zone" x="830" y="30" width="220" height="270" rx="10" style="stroke:var(--ext)"/><text class="zl" x="842" y="48" style="fill:var(--ext)!important">Shared services</text>
+
+<!-- client -->
+<rect class="b" x="30" y="80" width="130" height="70" rx="8"/><text class="t" x="95" y="106" text-anchor="middle">Browser</text><text class="m" x="95" y="124" text-anchor="middle">React SPA</text><text class="m" x="95" y="138" text-anchor="middle">polls job status</text>
+<rect class="b" x="30" y="190" width="130" height="64" rx="8" style="stroke:var(--ext)"/><text class="t" x="95" y="216" text-anchor="middle">auth-ui</text><text class="m" x="95" y="234" text-anchor="middle">shared login page</text>
+
+<!-- frontend -->
+<rect class="b" x="220" y="80" width="130" height="90" rx="8"/><text class="t" x="285" y="106" text-anchor="middle">nginx</text><text class="m" x="285" y="124" text-anchor="middle">static SPA</text><text class="m" x="285" y="138" text-anchor="middle">/api → backend</text><text class="m" x="285" y="152" text-anchor="middle">/config.js</text>
+
+<!-- backend internals -->
+<rect class="b" x="410" y="70" width="170" height="130" rx="8"/><text class="t" x="495" y="92" text-anchor="middle">HTTP API (main.py)</text>
+<text class="m" x="495" y="112" text-anchor="middle">/api/jobs · /api/voices</text><text class="m" x="495" y="126" text-anchor="middle">/api/effect-presets</text><text class="m" x="495" y="140" text-anchor="middle">/api/admin/workers</text><text class="m" x="495" y="154" text-anchor="middle">auth.py: token check</text><text class="m" x="495" y="168" text-anchor="middle">consent + limits</text>
+<rect class="b" x="600" y="70" width="170" height="60" rx="8"/><text class="t" x="685" y="94" text-anchor="middle">Effects (CPU)</text><text class="m" x="685" y="112" text-anchor="middle">pedalboard; /render</text>
+<rect class="b" x="600" y="146" width="170" height="54" rx="8"/><text class="t" x="685" y="170" text-anchor="middle">Watchdog thread</text><text class="m" x="685" y="186" text-anchor="middle">fails stuck jobs</text>
+
+<rect class="b" x="410" y="250" width="170" height="64" rx="8"/><text class="t" x="495" y="276" text-anchor="middle">Worker registry</text><text class="m" x="495" y="294" text-anchor="middle">workers.py · reconcile()</text>
+<rect class="b" x="600" y="250" width="170" height="64" rx="8"/><text class="t" x="685" y="276" text-anchor="middle">Consumer per worker</text><text class="m" x="685" y="294" text-anchor="middle">claim → chunk → store</text>
+<rect class="b" x="600" y="350" width="170" height="64" rx="8"/><text class="t" x="685" y="376" text-anchor="middle">RemoteManager</text><text class="m" x="685" y="394" text-anchor="middle">1 HTTP call per chunk</text>
+
+<rect class="b" x="410" y="450" width="170" height="130" rx="8"/><text class="t" x="495" y="474" text-anchor="middle">Storage (/data)</text>
+<text class="m" x="495" y="496" text-anchor="middle">SQLite: voices, jobs,</text><text class="m" x="495" y="510" text-anchor="middle">presets, workers</text>
+<text class="m" x="495" y="532" text-anchor="middle">Files: raw WAV,</text><text class="m" x="495" y="546" text-anchor="middle">voice refs, peaks</text>
+
+<!-- shared -->
+<rect class="b" x="850" y="80" width="180" height="76" rx="8" style="stroke:var(--ext)"/><text class="t" x="940" y="106" text-anchor="middle">auth-service</text><text class="m" x="940" y="124" text-anchor="middle">validates user tokens</text><text class="m" x="940" y="138" text-anchor="middle">service-account login</text>
+<rect class="b" x="850" y="190" width="180" height="90" rx="8" style="stroke:var(--acc)"/><text class="t" x="940" y="216" text-anchor="middle">SMQ queue</text><text class="m" x="940" y="234" text-anchor="middle">msg = {"jobId"} only</text><text class="m" x="940" y="248" text-anchor="middle">tts/requests</text><text class="m" x="940" y="262" text-anchor="middle">cannot delete by id</text>
+
+<!-- gpu -->
+<rect class="b" x="850" y="380" width="180" height="76" rx="8" style="stroke:var(--gpu)"/><text class="t" x="940" y="406" text-anchor="middle">GPU worker (FastAPI)</text><text class="m" x="940" y="424" text-anchor="middle">/v1/synthesize → WAV</text><text class="m" x="940" y="438" text-anchor="middle">shared-token auth, no state</text>
+<rect class="b" x="850" y="490" width="180" height="100" rx="8" style="stroke:var(--gpu)"/><text class="t" x="940" y="514" text-anchor="middle">ModelManager</text><text class="m" x="940" y="532" text-anchor="middle">Qwen3-TTS preset 1.7B</text><text class="m" x="940" y="546" text-anchor="middle">Qwen3-TTS clone 0.6B</text><text class="m" x="940" y="560" text-anchor="middle">swap on demand,</text><text class="m" x="940" y="574" text-anchor="middle">unload when idle</text>
+
+<!-- arrows -->
+<line class="a" x1="160" y1="115" x2="218" y2="115" marker-end="url(#ar)"/><text class="m" x="189" y="106" text-anchor="middle">HTTPS</text>
+<path class="a" d="M95 150V188" marker-end="url(#ar)" stroke-dasharray="4 3"/><text class="m" x="102" y="174">sign in</text>
+<line class="a" x1="350" y1="115" x2="408" y2="115" marker-end="url(#ar)"/><text class="m" x="379" y="132" text-anchor="middle">/api</text>
+<line class="a" x1="580" y1="100" x2="598" y2="100" marker-end="url(#ar)"/>
+<path class="a" d="M580 85Q650 40 760 56Q830 62 848 100" marker-end="url(#ar)"/><text class="m" x="720" y="42">verify token</text>
+<path class="q" d="M580 130L640 220L848 225" marker-end="url(#aq)"/><text class="m" x="700" y="216" style="fill:var(--acc)!important">enqueue jobId</text>
+<path class="q" d="M850 245H820V270H772" marker-end="url(#aq)"/><text class="m" x="780" y="240" style="fill:var(--acc)!important">pull</text>
+<path class="a" d="M495 200V248" marker-end="url(#ar)"/><text class="m" x="502" y="228">manage</text>
+<path class="a" d="M580 270H598" marker-end="url(#ar)"/>
+<line class="a" x1="685" y1="314" x2="685" y2="348" marker-end="url(#ar)"/>
+<path class="a" d="M770 382H848" marker-end="url(#ar)"/><text class="m" x="810" y="374" text-anchor="middle">HTTP</text>
+<line class="a" x1="940" y1="456" x2="940" y2="488" marker-end="url(#ar)"/>
+<path class="a" d="M640 314V332H590V515H582" marker-end="url(#ar)"/><text class="m" x="584" y="430" transform="rotate(-90 584 430)" text-anchor="middle">claim, save</text>
+<path class="a" d="M410 130H398V500H410" marker-end="url(#ar)"/><text class="m" x="396" y="330" transform="rotate(-90 396 330)" text-anchor="middle">read / write</text>
+</g>
+<g transform="translate(0 660)">
+<defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g>
+<rect class="b" x="10" y="50" width="150" height="80" rx="8"/><text class="t" x="85" y="76" text-anchor="middle">1 POST /api/jobs</text><text class="m" x="85" y="95" text-anchor="middle">validate token,</text><text class="m" x="85" y="109" text-anchor="middle">consent, limits</text>
+<rect class="b" x="190" y="50" width="150" height="80" rx="8"/><text class="t" x="265" y="76" text-anchor="middle">2 Queue</text><text class="m" x="265" y="95" text-anchor="middle">row in SQLite +</text><text class="m" x="265" y="109" text-anchor="middle">jobId into SMQ</text>
+<rect class="b" x="370" y="50" width="150" height="80" rx="8"/><text class="t" x="445" y="76" text-anchor="middle">3 Claim</text><text class="m" x="445" y="95" text-anchor="middle">atomic; skips done</text><text class="m" x="445" y="109" text-anchor="middle">or cancelled</text>
+<rect class="b" x="550" y="50" width="150" height="80" rx="8" style="stroke:var(--gpu)"/><text class="t" x="625" y="76" text-anchor="middle">4 Synthesize</text><text class="m" x="625" y="95" text-anchor="middle">split text, 1 call</text><text class="m" x="625" y="109" text-anchor="middle">per chunk to GPU</text>
+<rect class="b" x="730" y="50" width="150" height="80" rx="8"/><text class="t" x="805" y="76" text-anchor="middle">5 Store</text><text class="m" x="805" y="95" text-anchor="middle">join chunks, save</text><text class="m" x="805" y="109" text-anchor="middle">WAV + peaks</text>
+<rect class="b" x="910" y="50" width="140" height="80" rx="8"/><text class="t" x="980" y="76" text-anchor="middle">6 Render</text><text class="m" x="980" y="95" text-anchor="middle">optional CPU effects</text><text class="m" x="980" y="109" text-anchor="middle">on raw audio</text>
+</g>
+<g class="a"><path d="M160 90H188" marker-end="url(#a2)"/><path d="M340 90H368" marker-end="url(#a2)"/><path d="M520 90H548" marker-end="url(#a2)"/><path d="M700 90H728" marker-end="url(#a2)"/><path d="M880 90H908" marker-end="url(#a2)"/></g>
+<text class="m" x="530" y="172" text-anchor="middle">GPU unreachable → job waits in queue · watchdog fails jobs stuck too long (retry allowed)</text>
+</g>
+</svg>

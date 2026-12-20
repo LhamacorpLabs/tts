@@ -6,6 +6,7 @@ Self-hosted text-to-speech with queued jobs, a voice library and multiple users.
 - [`gpu-worker/`](gpu-worker/README.md): thin model server for the GPU machine
 - [`frontend/`](frontend/README.md): web UI
 - [`PLAN.md`](PLAN.md): architecture, phases and next steps
+- [`docs/architecture.svg`](docs/architecture.svg): architecture diagram
 
 ## Run
 
