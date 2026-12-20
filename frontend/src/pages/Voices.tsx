@@ -60,7 +60,7 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
               <div className="vwave">
                 <button className="play ghost" aria-label={`${player.playing === v.id ? "Pause" : "Play"} sample of ${v.name}`}
                   onClick={() => player.toggle(v.id, v.audio_url)}><Icon name={player.playing === v.id ? "pause" : "play"} size={11} /></button>
-                <Wave seed={v.id} count={26} amp={11} big />
+                <Wave seed={v.id} src={v.audio_url} count={26} amp={11} big />
               </div>
               <p className="clamp">“{v.ref_text}”</p>
               <div className="vacts">

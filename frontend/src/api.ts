@@ -97,6 +97,9 @@ export async function fetchAudioUrl(path: string): Promise<string> {
   const blob = await (await call(path)).blob();
   return URL.createObjectURL(blob);
 }
+export async function fetchAudioBytes(path: string): Promise<ArrayBuffer> {
+  return (await call(path)).arrayBuffer();
+}
 export async function downloadAudio(path: string, filename: string) {
   const url = await fetchAudioUrl(path);
   const a = document.createElement("a");
