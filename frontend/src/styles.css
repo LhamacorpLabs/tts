@@ -586,3 +586,4 @@ table.an-t { width: 100%; border-collapse: collapse; font-size: 13px; }
 .account-pic { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
 .account-pic .btnline { margin-bottom: 8px; }
 .initial.big { width: 72px; height: 72px; font-size: 26px; }
+.vcard .vacts { margin-top: auto; }
