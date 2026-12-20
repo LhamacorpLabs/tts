@@ -4,6 +4,7 @@ import ConfirmDialog from "../components/ConfirmDialog";
 import CopyTextButton from "../components/CopyTextButton";
 import DownloadDialog from "../components/DownloadDialog";
 import ShareDialog from "../components/ShareDialog";
+import MoreMenu, { MenuItem } from "../components/MoreMenu";
 import StorageMeter, { fmtBytes, storageLevel } from "../components/StorageMeter";
 import EffectsPanel from "../components/EffectsPanel";
 import { GenRing, GenWave } from "../components/GenProgress";
@@ -28,6 +29,19 @@ function loadDraft(): Partial<Draft> {
 }
 const isMac = typeof navigator !== "undefined" && /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent);
 
+function useIsPhone(): boolean {
+  const q = "(max-width: 700px)";
+  const [m, setM] = useState(() => typeof window.matchMedia === "function" && window.matchMedia(q).matches);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia(q);
+    const on = () => setM(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  return m;
+}
+
 export default function Studio({ config, isAdmin, initialVoice }: { config: AppConfig; isAdmin: boolean; initialVoice: string | null }) {
   const [voices, setVoices] = useState<Voices | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -36,6 +50,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filter, setFilter] = useState<"all" | "active" | "done" | "favorites">("all");
   const [pendingDelete, setPendingDelete] = useState<Job | null>(null);
+  const phone = useIsPhone();   // on a phone the row actions collapse into a "more" menu
   const [fxOpen, setFxOpen] = useState(false);   // the effects sheet, on a narrow screen
   const [sharing, setSharing] = useState<Job | null>(null);
   const [downloading, setDownloading] = useState<Job | null>(null);   // the job whose download format is being chosen
@@ -158,6 +173,17 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
           <div className="list">
             {shownJobs.map((j) => {
               const active = j.state === "queued" || j.state === "running";
+              const rowItems = (j: Job): MenuItem[] => [
+                ...(j.state === "done" ? [
+                  { label: j.favorite ? "Unfavorite" : "Favorite", icon: <Icon name="star" />, onSelect: () => act(() => setFavorite(j.id, !j.favorite)) },
+                  { label: "Effects", icon: <Icon name="sliders" />, onSelect: () => { setSelectedId(j.id); setFxOpen(true); } },
+                  { label: "Share", icon: <Icon name="link" />, onSelect: () => setSharing(j) },
+                ] : []),
+                ...(j.state === "done" && j.audio_url ? [{ label: "Download", icon: <Icon name="download" />, onSelect: () => setDownloading(j) }] : []),
+                { label: "Edit", icon: <Icon name="edit" />, onSelect: () => editJob(j) },
+                ...(j.state === "failed" || j.state === "cancelled" ? [{ label: "Retry", icon: <Icon name="retry" />, onSelect: () => act(() => retryJob(j.id)) }] : []),
+                { label: active ? "Cancel" : "Delete", icon: <Icon name={active ? "x" : "trash"} />, danger: true, onSelect: () => (active ? act(() => cancelJob(j.id)) : setPendingDelete(j)) },
+              ];
               return (
                 <div key={j.id} className={`job ${j.state} ${selected?.id === j.id ? "selected" : ""}`}>
                   {j.state === "done" && j.audio_url ? (
@@ -173,7 +199,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
                   {j.state === "running" && <GenWave id={j.id} done={j.progress.done} total={j.progress.total} />}
                   {j.state === "done" && <Wave seed={j.id} peaks={j.peaks} play={j.audio_url ? { player, id: j.id, path: j.audio_url } : undefined} count={22} amp={9} />}
                   <span className={`meta mono ${j.state}`}>{meta(j)}{all ? ` · ${j.owner}` : ""}</span>
-                  <span className="acts">
+                  {phone ? <MoreMenu label={`More actions for ${j.voice_label}`} items={rowItems(j)} /> : <span className="acts">
                     {j.state === "done" && (
                       <button className={`icon-btn ${j.favorite ? "fav" : ""}`} aria-pressed={!!j.favorite} aria-label={`${j.favorite ? "Unfavorite" : "Favorite"} ${j.voice_label}`}
                         title={j.favorite ? "Remove from favorites" : "Add to favorites"} onClick={() => act(() => setFavorite(j.id, !j.favorite))}><Icon name="star" /></button>
@@ -196,7 +222,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
                     )}
                     <button className="icon-btn" aria-label={active ? "Cancel" : "Delete"} title={active ? "Cancel" : "Delete"}
                       onClick={() => (active ? act(() => cancelJob(j.id)) : setPendingDelete(j))}><Icon name={active ? "x" : "trash"} /></button>
-                  </span>
+                  </span>}
                 </div>
               );
             })}
