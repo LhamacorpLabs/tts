@@ -104,6 +104,7 @@ class WorkerPool:
                     self._retire(worker_id, entry, removed=False)
                 else:
                     entry.row = row                  # a rename
+                    entry.consumer.worker_name = row["name"]   # so the next job it claims is recorded under it
             for worker_id, row in rows.items():
                 if row["enabled"] and worker_id not in self._entries:
                     self._start(row)
