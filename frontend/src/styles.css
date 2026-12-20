@@ -388,7 +388,17 @@ label.inline { display: flex; align-items: center; gap: 8px; color: var(--soft);
 .share-quote { color: var(--soft); border-left: 2px solid var(--line2); padding-left: 12px; margin: 0; overflow-wrap: anywhere; }
 .share-player { display: flex; align-items: center; gap: 14px; }
 .share-player .wave.big { flex: 1; }
-.share-downloads { display: flex; flex-direction: column; gap: 8px; }
+.split { position: relative; }
+.split-row { display: flex; gap: 2px; }
+.split-main { flex: 1; border-radius: 11px 0 0 11px; padding: 13px 14px; }
+.split-caret { width: 52px; border-radius: 0 11px 11px 0; padding: 0; }
+.split-menu { position: absolute; left: 0; right: 0; top: calc(100% + 8px); z-index: 5; display: flex; flex-direction: column; gap: 2px; padding: 6px;
+  background: #1b1c21; border: 1px solid var(--line2); border-radius: 14px; box-shadow: 0 12px 32px rgba(0,0,0,.45); }
+.split-menu button { display: flex; align-items: center; justify-content: space-between; height: 44px; padding: 0 14px; border: 0; border-radius: 10px;
+  background: transparent; color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+.split-menu button:hover, .split-menu button.on { background: rgba(255,255,255,.07); }
+.split-menu small { color: var(--muted); font-size: inherit; font-weight: 500; }
+.split-menu button.on svg { color: var(--accent); }
 .big-play { width: 52px; height: 52px; background: var(--accent); color: var(--bg); }
 .big-play:hover { background: var(--accent-hi); }
 .share-foot { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11.5px; margin: 0; }

@@ -94,11 +94,42 @@ function Listen({ share }: { share: PublicShare }) {
       </div>
       {player.error && <p className="error small" role="alert">{player.error}</p>}
       {share.allow_download && share.audio_url && (
-        <div className="share-downloads">
-          <a className="btn wide" href={`${share.audio_url}${share.audio_url.includes("?") ? "&" : "?"}download=true`} download>
-            <Icon name="download" /> Download</a>
-          <a className="btn wide" href={`${share.audio_url}${share.audio_url.includes("?") ? "&" : "?"}download=true&format=mp3`} download>
-            <Icon name="download" /> Download MP3</a>
+        <DownloadSplit url={share.audio_url} />
+      )}
+    </div>
+  );
+}
+
+const FORMATS = [{ id: "wav", label: "WAV", note: "lossless" }, { id: "mp3", label: "MP3", note: "smaller file" }] as const;
+
+// One Download button for the chosen format; the chevron opens a small menu to switch between WAV and MP3.
+function DownloadSplit({ url }: { url: string }) {
+  const [format, setFormat] = useState<"wav" | "mp3">("wav");
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", away); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
+  }, [open]);
+  const href = `${url}${url.includes("?") ? "&" : "?"}download=true${format === "mp3" ? "&format=mp3" : ""}`;
+  return (
+    <div className="split" ref={box}>
+      <div className="split-row">
+        <a className="btn primary split-main" href={href} download><Icon name="download" /> Download {format.toUpperCase()}</a>
+        <button type="button" className="btn primary split-caret" aria-label="Choose format" aria-haspopup="menu" aria-expanded={open}
+          onClick={() => setOpen(!open)}><Icon name="chevron" /></button>
+      </div>
+      {open && (
+        <div className="split-menu" role="menu">
+          {FORMATS.map((f) => (
+            <button key={f.id} type="button" role="menuitemradio" aria-checked={format === f.id} className={format === f.id ? "on" : ""}
+              onClick={() => { setFormat(f.id); setOpen(false); }}>
+              <span>{f.label} <small>· {f.note}</small></span>{format === f.id && <Icon name="check" size={15} />}
+            </button>
+          ))}
         </div>
       )}
     </div>
