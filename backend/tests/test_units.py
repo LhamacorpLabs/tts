@@ -99,3 +99,23 @@ def test_peaks_are_the_loudest_sample_per_slice_scaled_to_100():
     peaks = compute_peaks(audio)
     assert len(peaks) == 64 and peaks[0] == 50 and peaks[7] == 100 and peaks[20] == 20 and sum(peaks) == 170
     assert compute_peaks(np.zeros(100)) == [0] * 64 and compute_peaks(np.zeros(0)) == [0] * 64
+
+
+def test_jobs_list_newest_first_even_within_one_second_and_next_to_old_second_resolution_rows(tmp_path):
+    from app.db import Store
+
+    store = Store(tmp_path / "t.db")
+
+    def make(text):
+        return store.create_job(owner_id="o", owner_name="o", kind="preset", voice="aiden", voice_label="aiden",
+                                text=text, language="en", instruct=None)
+
+    old = make("old")
+    with store._connect() as conn:  # a row written before timestamps had microseconds
+        conn.execute("UPDATE jobs SET created_at='2000-01-01T00:00:00+00:00' WHERE id=?", (old["id"],))
+    ids = [make(str(i))["id"] for i in range(20)]  # created in a tight loop, many in the same second
+
+    listed = [j["id"] for j in store.list_jobs("o", 50, 0)]
+    assert listed[-1] == old["id"]
+    assert listed[:-1] == ids[::-1]
+    assert [j["id"] for j in store.list_jobs("o", 5, 5)] == listed[5:10]  # paging neither skips nor repeats
