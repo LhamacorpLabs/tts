@@ -325,3 +325,20 @@ def test_rows_from_before_peaks_existed_are_filled_in_when_first_listed(client, 
     listed = client.get("/api/voices", headers=tokens["alice"]).json()["clones"][0]
     assert listed["peaks"] == voice["peaks"]
     assert app.state.store.get_voice(voice["id"])["peaks"] is not None
+
+
+def test_favoriting_a_job_marks_it_and_filters_the_list_for_its_owner_only(client, tokens, drain):
+    first = make_job(client, tokens["alice"]).json()["id"]
+    second = make_job(client, tokens["alice"]).json()["id"]
+    drain()
+
+    assert client.get(f"/api/jobs/{first}", headers=tokens["alice"]).json()["favorite"] is False
+    assert client.put(f"/api/jobs/{first}/favorite", headers=tokens["bob"]).status_code == 404
+    assert client.put(f"/api/jobs/{first}/favorite", headers=tokens["alice"]).json()["favorite"] is True
+
+    favorites = client.get("/api/jobs?favorite=true", headers=tokens["alice"]).json()
+    assert [j["id"] for j in favorites] == [first]
+    assert {j["id"] for j in client.get("/api/jobs", headers=tokens["alice"]).json()} == {first, second}
+
+    assert client.delete(f"/api/jobs/{first}/favorite", headers=tokens["alice"]).json()["favorite"] is False
+    assert client.get("/api/jobs?favorite=true", headers=tokens["alice"]).json() == []

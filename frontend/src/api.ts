@@ -6,7 +6,7 @@ export interface Job {
   id: string; kind: "preset" | "clone"; voice: string; voice_label: string; text: string; language: string
   instruct: string | null; state: "queued" | "running" | "done" | "failed" | "cancelled"; error: string | null
   duration_seconds: number | null; created_at: string; owner: string
-  progress: { done: number; total: number }; audio_url?: string; peaks?: number[] | null; shares?: number
+  favorite?: boolean; progress: { done: number; total: number }; audio_url?: string; peaks?: number[] | null; shares?: number
 }
 export interface CloneVoice { id: string; name: string; ref_text: string; created_at: string; audio_url: string; peaks: number[] | null }
 export interface Voices { presets: { id: string; name: string }[]; clones: CloneVoice[] }
@@ -58,7 +58,9 @@ export const getMe = () => json<Me>("/api/me");
 export const getConfig = () => json<AppConfig>("/api/config");
 export const getVoices = () => json<Voices>("/api/voices");
 export const getQueue = () => json<QueueStatus>("/api/queue");
-export const getJobs = (limit = 50, all = false) => json<Job[]>(`/api/jobs?limit=${limit}${all ? "&all=true" : ""}`);
+export const getJobs = (limit = 50, all = false, favorite = false) =>
+  json<Job[]>(`/api/jobs?limit=${limit}${all ? "&all=true" : ""}${favorite ? "&favorite=true" : ""}`);
+export const setFavorite = (id: string, favorite: boolean) => json<Job>(`/api/jobs/${id}/favorite`, { method: favorite ? "PUT" : "DELETE" });
 export const createJob = (body: { kind: string; voice: string; text: string; language: string; instruct?: string }) =>
   json<Job>("/api/jobs", { method: "POST", body: JSON.stringify(body) });
 export const retryJob = (id: string) => json<Job>(`/api/jobs/${id}/retry`, { method: "POST" });
