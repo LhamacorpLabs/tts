@@ -1,12 +1,14 @@
 import { FormEvent, useCallback, useState } from "react";
-import { AppConfig, Voices as VoiceList, deleteVoice, exportAllVoices, exportVoice, getVoices, renameVoice, uploadVoice } from "../api";
+import { AppConfig, Voices as VoiceList, deleteVoice, exportAllVoices, exportVoice, getStorage, getVoices, renameVoice, uploadVoice, Storage } from "../api";
 import ConfirmDialog from "../components/ConfirmDialog";
+import StorageMeter from "../components/StorageMeter";
 import { Avatar, Icon, Wave } from "../ui";
 import { useAudioPlayer } from "../useAudioPlayer";
 import { usePoll } from "../usePoll";
 
 export default function Voices({ config, onUse }: { config: AppConfig; onUse: (voiceId: string) => void }) {
   const [voices, setVoices] = useState<VoiceList | null>(null);
+  const [storage, setStorage] = useState<Storage | null>(null);
   const [name, setName] = useState("");
   const [transcript, setTranscript] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -16,7 +18,10 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
   const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
   const player = useAudioPlayer();
 
-  const refresh = useCallback(async () => setVoices(await getVoices()), []);
+  const refresh = useCallback(async () => {
+    getStorage().then(setStorage).catch(() => {});   // a meter that cannot load is simply not shown
+    setVoices(await getVoices());
+  }, []);
   usePoll(refresh, 60000);
 
   async function submit(e: FormEvent) {
@@ -49,7 +54,7 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
   return (
     <div className="studio">
       <section className="center">
-        <header className="pagehead"><div><h1>Voices</h1><p className="muted">Your cloned voices are private to your account.</p></div></header>
+        <header className="pagehead"><div><h1>Voices</h1><p className="muted">Your cloned voices are private to your account.</p></div><StorageMeter storage={storage} /></header>
 
         <div className="section-head"><h2>My voices</h2><span className="mono small">{voices?.clones.length ?? 0}</span>
           {!!voices?.clones.length && <button className="btn" onClick={() => exportAll()}>Export all</button>}</div>

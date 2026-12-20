@@ -2,6 +2,7 @@
 thread never share a connection."""
 from __future__ import annotations
 
+import os
 import sqlite3
 import uuid
 from contextlib import closing
@@ -16,6 +17,7 @@ CREATE TABLE IF NOT EXISTS voices (
   name TEXT NOT NULL,
   ref_text TEXT NOT NULL,
   ref_path TEXT NOT NULL,
+  size_bytes INTEGER,                -- size of the file at ref_path
   consent_text TEXT NOT NULL,
   consent_at TEXT NOT NULL,
   created_at TEXT NOT NULL,
@@ -40,6 +42,7 @@ CREATE TABLE IF NOT EXISTS jobs (
   progress_done INTEGER NOT NULL DEFAULT 0,
   progress_total INTEGER NOT NULL DEFAULT 0,
   raw_path TEXT,
+  size_bytes INTEGER,                -- size of the file at raw_path
   duration_seconds REAL,
   peaks TEXT,
   created_at TEXT NOT NULL,
@@ -75,6 +78,7 @@ CREATE TABLE IF NOT EXISTS shares (
   pin_hash TEXT,                     -- NULL: anyone with the link can listen
   pin_plain TEXT,                    -- the PIN as typed, so its owner can look it up; NULL for links made before this existed
   audio_path TEXT,                   -- a rendered copy with effects; NULL: serve the job's raw audio
+  size_bytes INTEGER,                -- size of the file at audio_path
   allow_download INTEGER NOT NULL DEFAULT 0,
   show_text INTEGER NOT NULL DEFAULT 0,
   expires_at TEXT,                   -- NULL: until revoked
@@ -115,7 +119,8 @@ class Store:
                 conn.executescript(SCHEMA)
                 for table, column, decl in (("jobs", "queued_at", "TEXT"), ("jobs", "peaks", "TEXT"), ("jobs", "worker_name", "TEXT"),
                                             ("jobs", "favorite", "INTEGER NOT NULL DEFAULT 0"), ("voices", "peaks", "TEXT"),
-                                            ("shares", "pin_plain", "TEXT")):  # older databases
+                                            ("shares", "pin_plain", "TEXT"), ("voices", "size_bytes", "INTEGER"),
+                                            ("jobs", "size_bytes", "INTEGER"), ("shares", "size_bytes", "INTEGER")):  # older databases
                     if column not in {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}:
                         conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
         except sqlite3.OperationalError as exc:
@@ -146,12 +151,12 @@ class Store:
     # --- voices ---------------------------------------------------------------------------------------------
 
     def add_voice(self, *, voice_id: str, owner_id: str, owner_name: str, name: str, ref_text: str, ref_path: str,
-                  consent_text: str, peaks: str | None = None) -> dict:
+                  consent_text: str, peaks: str | None = None, size_bytes: int | None = None) -> dict:
         now = now_iso()
         self._exec(
-            "INSERT INTO voices(id, owner_id, owner_name, name, ref_text, ref_path, consent_text, consent_at, created_at, peaks)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?)",
-            (voice_id, owner_id, owner_name, name, ref_text, ref_path, consent_text, now, now, peaks))
+            "INSERT INTO voices(id, owner_id, owner_name, name, ref_text, ref_path, consent_text, consent_at, created_at, peaks, size_bytes)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            (voice_id, owner_id, owner_name, name, ref_text, ref_path, consent_text, now, now, peaks, size_bytes))
         return self.get_voice(voice_id)  # type: ignore[return-value]
 
     def get_voice(self, voice_id: str) -> dict | None:
@@ -220,7 +225,7 @@ class Store:
         now = now_iso()
         return self._exec(
             "UPDATE jobs SET state='queued', error=NULL, claimed_by=NULL, worker_name=NULL, progress_done=0, progress_total=0, raw_path=NULL,"
-            " duration_seconds=NULL, peaks=NULL, started_at=NULL, finished_at=NULL, created_at=?, queued_at=?"
+            " size_bytes=NULL, duration_seconds=NULL, peaks=NULL, started_at=NULL, finished_at=NULL, created_at=?, queued_at=?"
             " WHERE id=? AND state IN ('failed','cancelled')", (now, now, job_id)) > 0
 
     def claim(self, job_id: str, instance_id: str, process_id: str | None = None,
@@ -249,11 +254,12 @@ class Store:
     def set_progress(self, job_id: str, done: int, total: int) -> None:
         self._exec("UPDATE jobs SET progress_done=?, progress_total=? WHERE id=?", (done, total, job_id))
 
-    def finish(self, job_id: str, raw_path: str, duration: float, peaks: str | None = None) -> bool:
+    def finish(self, job_id: str, raw_path: str, duration: float, peaks: str | None = None,
+               size_bytes: int | None = None) -> bool:
         # Only a running job can finish, so a cancel that arrived meanwhile wins.
         return self._exec(
-            "UPDATE jobs SET state='done', raw_path=?, duration_seconds=?, peaks=?, finished_at=?"
-            " WHERE id=? AND state='running'", (raw_path, duration, peaks, now_iso(), job_id)) > 0
+            "UPDATE jobs SET state='done', raw_path=?, size_bytes=?, duration_seconds=?, peaks=?, finished_at=?"
+            " WHERE id=? AND state='running'", (raw_path, size_bytes, duration, peaks, now_iso(), job_id)) > 0
 
     def set_peaks(self, table: str, row_id: str, peaks: str) -> None:
         assert table in ("jobs", "voices")
@@ -271,6 +277,31 @@ class Store:
         with closing(self._connect()) as conn, conn:
             conn.execute("DELETE FROM shares WHERE job_id=?", (job_id,))
             conn.execute("DELETE FROM jobs WHERE id=?", (job_id,))
+
+    # --- storage --------------------------------------------------------------------------------------------
+
+    def storage_used(self, owner_id: str) -> int:
+        """Bytes of audio on disk that belong to this user: job audio, cloned-voice clips and share copies."""
+        row = self._one(
+            "SELECT (SELECT COALESCE(SUM(size_bytes), 0) FROM jobs WHERE owner_id=:o)"
+            " + (SELECT COALESCE(SUM(size_bytes), 0) FROM voices WHERE owner_id=:o)"
+            " + (SELECT COALESCE(SUM(size_bytes), 0) FROM shares WHERE owner_id=:o) AS used", {"o": owner_id})  # type: ignore[arg-type]
+        return row["used"] if row else 0
+
+    def backfill_sizes(self) -> int:
+        """TEMPORARY, one-time: fill size_bytes for rows made before the column existed, by looking at the files.
+        A file that is gone counts as 0. Safe to run on every start (it only touches rows still NULL); once every
+        database has been through it, delete this method and its call in create_app."""
+        done = 0
+        for table, column in (("jobs", "raw_path"), ("voices", "ref_path"), ("shares", "audio_path")):
+            for row in self._all(f"SELECT id, {column} AS path FROM {table} WHERE size_bytes IS NULL AND {column} IS NOT NULL"):
+                try:
+                    size = os.path.getsize(row["path"])
+                except OSError:
+                    size = 0
+                self._exec(f"UPDATE {table} SET size_bytes=? WHERE id=?", (size, row["id"]))
+                done += 1
+        return done
 
     # --- statistics -----------------------------------------------------------------------------------------
 
@@ -335,11 +366,11 @@ class Store:
     # --- shares ---------------------------------------------------------------------------------------------
 
     def add_share(self, *, token: str, job_id: str, owner_id: str, pin_hash: str | None, pin_plain: str | None = None, audio_path: str | None,
-                  allow_download: bool, show_text: bool, expires_at: str | None) -> dict:
+                  allow_download: bool, show_text: bool, expires_at: str | None, size_bytes: int | None = None) -> dict:
         self._exec(
-            "INSERT INTO shares(id, job_id, owner_id, pin_hash, pin_plain, audio_path, allow_download, show_text, expires_at, created_at)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?)",
-            (token, job_id, owner_id, pin_hash, pin_plain, audio_path, int(allow_download), int(show_text), expires_at, now_iso()))
+            "INSERT INTO shares(id, job_id, owner_id, pin_hash, pin_plain, audio_path, allow_download, show_text, expires_at, created_at, size_bytes)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            (token, job_id, owner_id, pin_hash, pin_plain, audio_path, int(allow_download), int(show_text), expires_at, now_iso(), size_bytes))
         return self.get_share(token)  # type: ignore[return-value]
 
     def get_share(self, token: str) -> dict | None:

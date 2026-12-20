@@ -1,0 +1,78 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import App from "./App";
+import StorageMeter, { fmtBytes, storageLevel } from "./components/StorageMeter";
+
+const config = {
+  kinds: ["preset"], presets: ["aiden"], languages: ["English"], consent_text: "", max_text_chars: 5000, max_queued_per_user: 2,
+  reference_seconds: { min: 1, max: 30 },
+};
+let storage = { used_bytes: 120_000_000, quota_bytes: 500_000_000 };
+
+const json = (body: unknown, status = 200) =>
+  Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }));
+
+beforeEach(() => {
+  localStorage.clear();
+  vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+    const url = String(input);
+    if (url === "/api/me") return json({ id: "1", username: "alice", roles: ["USER"], admin: false, email_verified: true });
+    if (url === "/api/config") return json(config);
+    if (url === "/api/storage") return json(storage);
+    if (url === "/api/voices") return json({ presets: [{ id: "aiden", name: "aiden" }], clones: [] });
+    if (url === "/api/queue") return json({ queue: { available: 0, inFlight: 0, delayed: 0 }, gpu: true, loaded: null });
+    if (url.startsWith("/api/jobs")) return json([]);
+    return json({}, 404);
+  });
+});
+afterEach(() => { vi.restoreAllMocks(); window.history.replaceState(null, "", "/"); });
+
+async function signIn() {
+  window.history.replaceState(null, "", "/auth/callback#token=t&username=alice&expires=2999-01-01T00:00:00Z&roles=USER");
+  render(<App />);
+  return userEvent.setup();
+}
+
+test("sizes are written in decimal MB and GB", () => {
+  expect(fmtBytes(0)).toBe("0.0 MB");
+  expect(fmtBytes(4_200_000)).toBe("4.2 MB");
+  expect(fmtBytes(120_400_000)).toBe("120 MB");
+  expect(fmtBytes(1_500_000_000)).toBe("1.5 GB");
+});
+
+test("the level turns to warning at 80% and full at 100%; no limit is never a warning", () => {
+  expect(storageLevel({ used_bytes: 399, quota_bytes: 500 })).toBe("ok");
+  expect(storageLevel({ used_bytes: 400, quota_bytes: 500 })).toBe("warn");
+  expect(storageLevel({ used_bytes: 500, quota_bytes: 500 })).toBe("full");
+  expect(storageLevel({ used_bytes: 9e12, quota_bytes: 0 })).toBe("ok");
+  expect(storageLevel(null)).toBe("ok");
+});
+
+test("nothing is shown while unknown or when there is no limit", () => {
+  const { container, rerender } = render(<StorageMeter storage={null} />);
+  expect(container).toBeEmptyDOMElement();
+  rerender(<StorageMeter storage={{ used_bytes: 5, quota_bytes: 0 }} />);
+  expect(container).toBeEmptyDOMElement();
+});
+
+test("Studio shows the usage beside the job slots", async () => {
+  await signIn();
+  expect(await screen.findByText(/120 MB of 500 MB/)).toBeInTheDocument();
+  expect(screen.getByRole("progressbar", { name: "Storage used" })).toHaveAttribute("aria-valuenow", "24");
+});
+
+test("a full storage disables Generate and says why", async () => {
+  storage = { used_bytes: 500_000_000, quota_bytes: 500_000_000 };
+  const user = await signIn();
+  expect(await screen.findByText(/Storage full/)).toBeInTheDocument();
+  await user.type(screen.getByLabelText("Text"), "Hello world");
+  expect(screen.getByRole("button", { name: "Generate" })).toBeDisabled();
+  expect(screen.getByText(/Your storage is full/)).toBeInTheDocument();
+  storage = { used_bytes: 120_000_000, quota_bytes: 500_000_000 };
+});
+
+test("Voices shows the same meter", async () => {
+  const user = await signIn();
+  await user.click(await screen.findByRole("button", { name: "Voices" }));
+  await waitFor(() => expect(screen.getByText(/120 MB of 500 MB/)).toBeInTheDocument());
+});
