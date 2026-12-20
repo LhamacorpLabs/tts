@@ -11,7 +11,9 @@ Type text, pick or clone a voice, get audio back. The GPU work runs on your own 
 [![Frontend](https://img.shields.io/github/actions/workflow/status/LhamacorpLabs/tts/frontend-deploy.yml?branch=main&logo=github&label=frontend)](https://github.com/LhamacorpLabs/tts/actions/workflows/frontend-deploy.yml)
 [![GPU worker](https://img.shields.io/github/actions/workflow/status/LhamacorpLabs/tts/gpu-worker-deploy.yml?branch=main&logo=github&label=gpu%20worker)](https://github.com/LhamacorpLabs/tts/actions/workflows/gpu-worker-deploy.yml)
 [![docker pulls](https://img.shields.io/docker/pulls/lhamacorp/tts-be?label=docker%20pulls)](https://hub.docker.com/r/lhamacorp/tts-be)
-[![image size](https://img.shields.io/docker/image-size/lhamacorp/tts-be/latest?label=backend%20image)](https://hub.docker.com/r/lhamacorp/tts-be)
+[![backend image](https://img.shields.io/docker/image-size/lhamacorp/tts-be/latest?label=backend%20image)](https://hub.docker.com/r/lhamacorp/tts-be)
+[![frontend image](https://img.shields.io/docker/image-size/lhamacorp/tts-fe/latest?label=frontend%20image)](https://hub.docker.com/r/lhamacorp/tts-fe)
+[![gpu worker image](https://img.shields.io/docker/image-size/lhamacorp/tts-gpu-worker/latest?label=gpu%20worker%20image)](https://hub.docker.com/r/lhamacorp/tts-gpu-worker)
 
 </div>
 
