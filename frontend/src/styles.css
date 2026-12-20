@@ -431,3 +431,6 @@ table.an-t { width: 100%; border-collapse: collapse; font-size: 13px; }
 .linkcard .linkbox .btn { white-space: nowrap; }
 .btn.small { padding: 5px 12px; font-size: 13px; border-radius: 9px; }
 .newlink { border-style: dashed; color: var(--soft); }
+.lc-pin { display: flex; align-items: center; gap: 10px; background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 6px 6px 6px 12px; margin: 0; }
+.lc-pin.missing { display: block; padding: 8px 12px; line-height: 1.45; }
+.lc-pin .pinval { flex: 1; min-width: 0; letter-spacing: .25em; font-size: 14px; color: var(--text); }

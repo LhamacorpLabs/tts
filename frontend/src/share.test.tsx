@@ -97,7 +97,7 @@ function ownerApp(job: unknown, shares: unknown[] = []) {
     if (url === "/api/effect-presets") return json([]);
     if (url === "/api/jobs/j1/shares" && method === "POST") {
       const body = JSON.parse(String(init!.body)); posted.push(body);
-      return json({ id: "TOKEN1234567890abcd", job_id: "j1", path: "/s/TOKEN1234567890abcd", has_pin: !!body.pin, with_effects: !!body.effects,
+      return json({ id: "TOKEN1234567890abcd", job_id: "j1", path: "/s/TOKEN1234567890abcd", has_pin: !!body.pin, pin: body.pin ?? null, with_effects: !!body.effects,
         allow_download: body.allow_download, show_text: body.show_text, expires_at: null, expired: false, created_at: new Date().toISOString(), opened: 0 }, 201);
     }
     if (url === "/api/jobs/j1/shares") return json(shares);
@@ -140,7 +140,7 @@ test("a public link with the default choices is play-only, text hidden, no PIN f
 });
 
 test("a job that already has links opens on the list, where one can be revoked after confirming", async () => {
-  const link = { id: "AAAA1111222233334444", job_id: "j1", path: "/s/AAAA1111222233334444", has_pin: true, with_effects: true, allow_download: false,
+  const link = { id: "AAAA1111222233334444", job_id: "j1", path: "/s/AAAA1111222233334444", has_pin: true, pin: "482913", with_effects: true, allow_download: false,
     show_text: false, expires_at: null, expired: false, created_at: new Date().toISOString(), opened: 4 };
   const { revoked, user } = ownerApp(done({ shares: 1 }), [link]);
   await user.click(await screen.findByRole("button", { name: "Share Anna" }));
@@ -151,6 +151,21 @@ test("a job that already has links opens on the list, where one can be revoked a
   expect(revoked).toEqual([]);                                                                 // the first click only asks
   await user.click(screen.getByRole("button", { name: "Confirm" }));
   await waitFor(() => expect(revoked).toEqual(["AAAA1111222233334444"]));
+});
+
+test("the owner can look up a link's PIN any time, hidden until they ask", async () => {
+  const link = { id: "AAAA1111222233334444", job_id: "j1", path: "/s/AAAA1111222233334444", has_pin: true, pin: "482913", with_effects: false, allow_download: false,
+    show_text: false, expires_at: null, expired: false, created_at: new Date().toISOString(), opened: 0 };
+  const { user } = ownerApp(done({ shares: 2 }), [link, { ...link, id: "OLD", path: "/s/OLD", pin: null }]);
+  await user.click(await screen.findByRole("button", { name: "Share Anna" }));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(await dialog.findAllByLabelText("PIN hidden")).toHaveLength(1);
+  expect(dialog.queryByText("482913")).toBeNull();                                             // not on screen until asked
+  await user.click(dialog.getByRole("button", { name: "Show PIN" }));
+  expect(dialog.getByText("482913")).toBeInTheDocument();
+  await user.click(dialog.getByRole("button", { name: "Hide" }));
+  expect(dialog.queryByText("482913")).toBeNull();
+  expect(dialog.getByText(/PIN is not saved/)).toBeInTheDocument();                           // a link made before PINs were kept
 });
 
 test("describeEffects lists only what is set", () => {

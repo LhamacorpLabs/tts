@@ -48,12 +48,28 @@ function Tags({ share }: { share: Share }) {
   );
 }
 
-function CopyButton({ text, label = "Copy", light = false }: { text: string; label?: string; light?: boolean }) {
+function CopyButton({ text, label = "Copy", light = false, small = false }: { text: string; label?: string; light?: boolean; small?: boolean }) {
   const [done, setDone] = useState(false);
   async function copy() {
     try { await navigator.clipboard.writeText(text); setDone(true); setTimeout(() => setDone(false), 1800); } catch { /* the field stays selectable */ }
   }
-  return <button type="button" className={`btn ${light ? "light" : ""}`} onClick={copy}>{done ? "Copied" : label}</button>;
+  return <button type="button" className={`btn ${light ? "light" : ""} ${small ? "small" : ""}`} onClick={copy}>{done ? "Copied" : label}</button>;
+}
+
+// The PIN of one of the owner's links, hidden until asked for so it is not on screen for anyone looking over their shoulder.
+function PinRow({ pin }: { pin: string | null }) {
+  const [shown, setShown] = useState(false);
+  if (!pin) return <p className="lc-pin missing small muted">This link was made before PINs could be looked up, so its PIN is not saved. Revoke it and make a new link to get one you can see.</p>;
+  return (
+    <div className="lc-pin">
+      <span className="small muted">PIN</span>
+      <span className="mono pinval" aria-label={shown ? `PIN ${pin}` : "PIN hidden"}>{shown ? pin : "•".repeat(pin.length)}</span>
+      <span className="btnline">
+        <button className="btn small" aria-pressed={shown} onClick={() => setShown((v) => !v)}>{shown ? "Hide" : "Show PIN"}</button>
+        <CopyButton text={pin} label="Copy PIN" small />
+      </span>
+    </div>
+  );
 }
 
 type Step = { kind: "create" } | { kind: "created"; share: Share; pin: string | null } | { kind: "manage" };
@@ -186,6 +202,7 @@ export default function ShareDialog({ job, fx, onClose, onChanged }: { job: Job;
                     <span><Icon name={s.allow_download ? "download" : "play"} size={13} />{s.allow_download ? "Download allowed" : "Play only"}</span>
                     <span><Icon name="sliders" size={13} />{s.with_effects ? "With effects" : "Original audio"}</span>
                   </div>
+                  {s.has_pin && !s.expired && <PinRow pin={s.pin} />}
                   {!s.expired && (
                     <div className="linkbox"><input readOnly value={shareUrl(s)} aria-label="Link" onFocus={(e) => e.target.select()} /><CopyButton text={shareUrl(s)} label="Copy link" /></div>
                   )}

@@ -103,7 +103,7 @@ File contents are used with the trailing newline removed.
 
 The owner of a finished job can share it with someone who has no account: `POST /api/jobs/{id}/shares` makes a link, `GET /api/jobs/{id}/shares` lists a job's links and `DELETE /api/shares/{token}` revokes one. The owner decides, per link:
 
-- **Access**: public, or protected by a 6 to 10 digit PIN (stored as a salted PBKDF2 hash). Five wrong PINs lock the link for 15 minutes.
+- **Access**: public, or protected by a 6 to 10 digit PIN. The PIN is checked against a salted PBKDF2 hash. The PIN is also kept as typed so its owner can look it up later; only the owner's endpoints return it, never the public ones. Links made before this existed have no readable PIN. Five wrong PINs lock the link for 15 minutes.
 - **Expiry**: after N hours, or never, until revoked.
 - **Download**: whether the page shows a Download button. This only hides the button; anyone who can play the audio can capture it.
 - **Show the text**: whether the page shows what was said. Off by default.

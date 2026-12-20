@@ -72,6 +72,7 @@ CREATE TABLE IF NOT EXISTS shares (
   job_id TEXT NOT NULL,
   owner_id TEXT NOT NULL,
   pin_hash TEXT,                     -- NULL: anyone with the link can listen
+  pin_plain TEXT,                    -- the PIN as typed, so its owner can look it up; NULL for links made before this existed
   audio_path TEXT,                   -- a rendered copy with effects; NULL: serve the job's raw audio
   allow_download INTEGER NOT NULL DEFAULT 0,
   show_text INTEGER NOT NULL DEFAULT 0,
@@ -111,7 +112,7 @@ class Store:
             with closing(self._connect()) as conn, conn:
                 conn.execute(f"PRAGMA journal_mode={mode}")
                 conn.executescript(SCHEMA)
-                for table, column in (("jobs", "queued_at"), ("jobs", "peaks"), ("jobs", "worker_name"), ("voices", "peaks")):  # older databases
+                for table, column in (("jobs", "queued_at"), ("jobs", "peaks"), ("jobs", "worker_name"), ("voices", "peaks"), ("shares", "pin_plain")):  # older databases
                     if column not in {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}:
                         conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
         except sqlite3.OperationalError as exc:
@@ -324,12 +325,12 @@ class Store:
 
     # --- shares ---------------------------------------------------------------------------------------------
 
-    def add_share(self, *, token: str, job_id: str, owner_id: str, pin_hash: str | None, audio_path: str | None,
+    def add_share(self, *, token: str, job_id: str, owner_id: str, pin_hash: str | None, pin_plain: str | None = None, audio_path: str | None,
                   allow_download: bool, show_text: bool, expires_at: str | None) -> dict:
         self._exec(
-            "INSERT INTO shares(id, job_id, owner_id, pin_hash, audio_path, allow_download, show_text, expires_at, created_at)"
-            " VALUES (?,?,?,?,?,?,?,?,?)",
-            (token, job_id, owner_id, pin_hash, audio_path, int(allow_download), int(show_text), expires_at, now_iso()))
+            "INSERT INTO shares(id, job_id, owner_id, pin_hash, pin_plain, audio_path, allow_download, show_text, expires_at, created_at)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (token, job_id, owner_id, pin_hash, pin_plain, audio_path, int(allow_download), int(show_text), expires_at, now_iso()))
         return self.get_share(token)  # type: ignore[return-value]
 
     def get_share(self, token: str) -> dict | None:
