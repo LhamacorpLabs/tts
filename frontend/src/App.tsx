@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { AppConfig, QueueStatus, Session, getConfig, getQueue, setUnauthorizedHandler } from "./api";
+import { useAvatar } from "./avatar";
 import { clearSession, consumeCallback, loadSession } from "./session";
 import { Icon, Mark } from "./ui";
 import { usePoll } from "./usePoll";
@@ -14,6 +15,7 @@ function Sidebar({ page, setPage, session, onSignOut }: { page: Page; setPage: (
   usePoll(async () => setQueue(await getQueue()), 3000);
   const waiting = queue ? queue.queue.available + queue.queue.inFlight : 0;
 
+  const avatar = useAvatar(session.token);
   const online = !!queue && queue.gpu !== false;
   const busy = queue ? Math.round((queue.queue.inFlight / Math.max(waiting, 1)) * 100) : 0;
 
@@ -41,7 +43,8 @@ function Sidebar({ page, setPage, session, onSignOut }: { page: Page; setPage: (
         )}
       </div>
       <div className="user">
-        <span className="initial" aria-hidden="true">{session.username.slice(0, 1).toUpperCase()}</span>
+        <span className="initial" aria-hidden="true">
+          {avatar ? <img src={avatar} alt="" /> : session.username.slice(0, 1).toUpperCase()}</span>
         <div><div className="name">{session.username}{session.roles.includes("ADMIN") ? " (admin)" : ""}</div>
           <button className="textbtn" onClick={onSignOut}>Sign out</button></div>
       </div>
