@@ -1,4 +1,4 @@
-import { KeyboardEvent, useCallback, useState } from "react";
+import { KeyboardEvent, useCallback, useEffect, useState } from "react";
 import { AppConfig, Effects, Job, NEUTRAL_EFFECTS, Voices, cancelJob, createJob, deleteJob, downloadAudio, getJobs, getStorage, getVoices, retryJob, setFavorite, Storage } from "../api";
 import ConfirmDialog from "../components/ConfirmDialog";
 import CopyTextButton from "../components/CopyTextButton";
@@ -19,6 +19,13 @@ function meta(j: Job): string {
   }
 }
 
+const DRAFT_KEY = "tts.draft";
+interface Draft { voice: string; language: string; instruct: string; text: string }
+function loadDraft(): Partial<Draft> {
+  try { return JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "{}") ?? {}; } catch { return {}; }
+}
+const isMac = typeof navigator !== "undefined" && /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent);
+
 export default function Studio({ config, isAdmin, initialVoice }: { config: AppConfig; isAdmin: boolean; initialVoice: string | null }) {
   const [voices, setVoices] = useState<Voices | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -31,10 +38,15 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const [sharing, setSharing] = useState<Job | null>(null);
   const [liveFx, setLiveFx] = useState<{ id: string | null; fx: Effects }>({ id: null, fx: NEUTRAL_EFFECTS });   // the sliders, for the clip they are set on
 
-  const [voice, setVoice] = useState(initialVoice ?? "");   // "preset:aiden" or "clone:<id>"
-  const [language, setLanguage] = useState("English");
-  const [instruct, setInstruct] = useState("");
-  const [text, setText] = useState("");
+  const [draft] = useState(loadDraft);   // what was typed before the page was left
+  const [voice, setVoice] = useState(initialVoice ?? draft.voice ?? "");   // "preset:aiden" or "clone:<id>"
+  const [language, setLanguage] = useState(draft.language ?? "English");
+  const [instruct, setInstruct] = useState(draft.instruct ?? "");
+  const [text, setText] = useState(draft.text ?? "");
+  const [query, setQuery] = useState("");
+  useEffect(() => {
+    try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ voice, language, instruct, text })); } catch { /* storage unavailable */ }
+  }, [voice, language, instruct, text]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const player = useAudioPlayer();
@@ -51,7 +63,8 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const voiceName = isPreset ? voiceId : voices?.clones.find((c) => c.id === voiceId)?.name ?? "";
   const activeCount = jobs.filter((j) => !all && (j.state === "queued" || j.state === "running")).length;
   const atLimit = activeCount >= config.max_queued_per_user;
-  const shownJobs = jobs.filter((j) => filter === "all" || (filter === "done" ? j.state === "done" : filter === "favorites" ? !!j.favorite : j.state === "queued" || j.state === "running"));
+  const needle = query.trim().toLowerCase();
+  const shownJobs = jobs.filter((j) => (!needle || j.text.toLowerCase().includes(needle) || j.voice_label.toLowerCase().includes(needle)) && (filter === "all" || (filter === "done" ? j.state === "done" : filter === "favorites" ? !!j.favorite : j.state === "queued" || j.state === "running")));
   const storageFull = !all && storageLevel(storage) === "full";
   const canGenerate = !busy && !!text.trim() && !!voiceId && !atLimit && !storageFull;
   const selected = jobs.find((j) => j.id === selectedId && j.state === "done") ?? jobs.find((j) => j.state === "done") ?? null;
@@ -66,6 +79,10 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   const onKey = (e: KeyboardEvent) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); generate(); } };
+  function editJob(j: Job) {   // load a past job back into the editor to tweak and run again
+    setVoice(`${j.kind}:${j.voice}`); setLanguage(j.language); setInstruct(j.instruct ?? ""); setText(j.text);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
   async function act(fn: () => Promise<unknown>) {
     try { await fn(); await refresh(); } catch (e) { setError((e as Error).message); }
   }
@@ -109,7 +126,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
             <span className="spacer" />
             <span className="counter mono">{text.length.toLocaleString()} / {config.max_text_chars.toLocaleString()}</span>
             <button className="btn primary" disabled={!canGenerate} onClick={generate}>
-              Generate<kbd className="mono" aria-hidden="true">⌘ ↵</kbd>
+              Generate<kbd className="mono" aria-hidden="true">{isMac ? "⌘ ↵" : "Ctrl ↵"}</kbd>
             </button>
           </div>
         </div>
@@ -124,12 +141,13 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
               <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>{f === "all" ? "All" : f === "active" ? "Active" : f === "done" ? "Done" : "★ Favorites"}</button>
             ))}
           </div>
+          <input className="search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search…" aria-label="Search jobs" />
           <span className="spacer" />
           {isAdmin && <label className="inline"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Everyone's jobs</label>}
           <span className="mono small">{shownJobs.length} {shownJobs.length === 1 ? "job" : "jobs"}</span>
         </div>
         {jobs.length === 0 ? <p className="empty">Nothing yet. Your generated audio will show up here.</p>
-          : shownJobs.length === 0 ? <p className="empty">No jobs match this filter.</p> : (
+          : shownJobs.length === 0 ? <p className="empty">No jobs match{needle ? " your search" : " this filter"}.</p> : (
           <div className="list">
             {shownJobs.map((j) => {
               const active = j.state === "queued" || j.state === "running";
@@ -161,6 +179,12 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
                     )}
                     {j.state === "done" && j.audio_url && (
                       <button className="icon-btn" aria-label="Download" onClick={() => act(() => downloadAudio(j.audio_url!, `${j.voice_label}-${j.id.slice(0, 6)}.wav`))}><Icon name="download" /></button>
+                    )}
+                    {j.state === "done" && j.audio_url && (
+                      <button className="icon-btn mp3" aria-label="Download MP3" title="Download as MP3" onClick={() => act(() => downloadAudio(`${j.audio_url!}?format=mp3`, `${j.voice_label}-${j.id.slice(0, 6)}.mp3`))}>MP3</button>
+                    )}
+                    {(
+                      <button className="icon-btn" aria-label={`Edit and regenerate ${j.voice_label}`} title="Load into the editor" onClick={() => editJob(j)}><Icon name="edit" /></button>
                     )}
                     {(j.state === "failed" || j.state === "cancelled") && (
                       <button className="icon-btn" aria-label="Retry" title="Run this again" onClick={() => act(() => retryJob(j.id))}><Icon name="retry" /></button>

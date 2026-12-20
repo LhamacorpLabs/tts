@@ -62,6 +62,8 @@ def test_a_preset_job_goes_through_the_queue_and_comes_back_as_audio(client, tok
     audio = client.get(done["audio_url"], headers=tokens["alice"])
     assert audio.status_code == 200 and audio.headers["content-type"] == "audio/wav"
     assert audio.content[:4] == b"RIFF"
+    mp3 = client.get(done["audio_url"] + "?format=mp3", headers=tokens["alice"])
+    assert mp3.status_code == 200 and mp3.headers["content-type"] == "audio/mpeg" and len(mp3.content) > 100
     assert queue_counts(client, tokens["alice"]) == {"available": 0, "inFlight": 0, "delayed": 0}
 
 
