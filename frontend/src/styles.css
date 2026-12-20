@@ -519,7 +519,12 @@ table.an-t { width: 100%; border-collapse: collapse; font-size: 13px; }
 .icon-btn.mp3 { font-size: 10px; font-weight: 600; letter-spacing: .02em; }
 
 /* Voice library */
-.lsearch { width: 100%; max-width: 480px; }
+.lsearch { width: 100%; max-width: 480px; box-sizing: border-box; background: var(--field); border: 1px solid var(--line2); border-radius: 11px; padding: 10px 14px; font-size: 14px; color: var(--text); }
+.lsearch:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.vacts { flex-wrap: wrap; row-gap: 8px; }
+.vacts .btn.grow { flex: 1 1 120px; }
+.vacts .btn.quiet { background: transparent; border-color: var(--line2); color: var(--text); }
+.vacts .btn.quiet:hover:not(:disabled) { background: rgba(255,255,255,.06); }
 .vwho { display: flex; flex-direction: column; min-width: 0; }
 .vcard.picked { border-color: var(--accent); }
 .tag.on { border-color: rgba(200,241,105,.5); color: var(--accent); }
@@ -531,3 +536,10 @@ table.an-t { width: 100%; border-collapse: collapse; font-size: 13px; }
 .choice input { margin-top: 3px; accent-color: var(--accent); }
 .choice span { display: flex; flex-direction: column; gap: 2px; }
 .choice small { color: var(--muted); font-size: 13px; }
+.dialog.wide textarea, .dialog.wide select { width: 100%; box-sizing: border-box; background: var(--field); border: 1px solid var(--line2); border-radius: 10px; padding: 10px 12px; color: var(--text); font: inherit; }
+.dialog.wide textarea { resize: none; line-height: 1.55; }
+.dialog.wide .step { gap: 6px; }
+.dialog.wide .stephead { padding: 0; }
+.dialog.wide .vhead h2 { font-size: 18px; } .dialog.wide .vhead p { margin: 2px 0 0; }
+.dialog.wide > p { margin: 0; -webkit-line-clamp: unset; display: block; }
+.dialog.wide .btnline { display: flex; align-items: center; gap: 8px; }
