@@ -287,3 +287,27 @@ def test_a_new_job_starts_at_once_even_when_the_idle_consumer_polls_slowly(setti
         stop.set()
         app.state.consumer.wake()
         thread.join(timeout=5)
+
+
+# --- waveform peaks -----------------------------------------------------------------------------------------
+
+def test_finished_jobs_and_new_voices_carry_waveform_peaks(client, tokens, drain):
+    job = make_job(client, tokens["alice"]).json()
+    assert "peaks" not in client.get(f"/api/jobs/{job['id']}", headers=tokens["alice"]).json()
+    drain()
+    peaks = client.get(f"/api/jobs/{job['id']}", headers=tokens["alice"]).json()["peaks"]
+    assert len(peaks) == 64 and max(peaks) == 100 and min(peaks) >= 0
+
+    voice = add_voice(client, tokens["alice"]).json()
+    assert len(voice["peaks"]) == 64 and max(voice["peaks"]) == 100
+    assert client.get("/api/voices", headers=tokens["alice"]).json()["clones"][0]["peaks"] == voice["peaks"]
+
+
+def test_rows_from_before_peaks_existed_are_filled_in_when_first_listed(client, app, tokens):
+    voice = add_voice(client, tokens["alice"]).json()
+    import sqlite3
+    with sqlite3.connect(app.state.store.path) as conn:
+        conn.execute("UPDATE voices SET peaks=NULL WHERE id=?", (voice["id"],))
+    listed = client.get("/api/voices", headers=tokens["alice"]).json()["clones"][0]
+    assert listed["peaks"] == voice["peaks"]
+    assert app.state.store.get_voice(voice["id"])["peaks"] is not None

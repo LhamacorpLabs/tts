@@ -21,6 +21,7 @@ from .auth import AuthClient, AuthUnavailable, Unauthorized, User
 from .config import Settings
 from .consumer import Consumer
 from .db import Store, new_id
+from . import peaks as waveform
 from .effects import Effects, render_wav
 from .remote import RemoteManager
 from .smq import SmqClient, SmqError
@@ -54,18 +55,19 @@ def preset_view(preset: dict) -> dict:
             "created_at": preset["created_at"]}
 
 
-def job_view(job: dict) -> dict:
+def job_view(job: dict, peaks: list[int] | None = None) -> dict:
     view = {field: job[field] for field in JOB_FIELDS}
     view["owner"] = job["owner_name"]
     view["progress"] = {"done": job["progress_done"], "total": job["progress_total"]}
     if job["state"] == "done":
         view["audio_url"] = f"/api/jobs/{job['id']}/audio"
+        view["peaks"] = peaks
     return view
 
 
-def voice_view(voice: dict) -> dict:
+def voice_view(voice: dict, peaks: list[int] | None = None) -> dict:
     return {"id": voice["id"], "name": voice["name"], "ref_text": voice["ref_text"],
-            "created_at": voice["created_at"], "audio_url": f"/api/voices/{voice['id']}/audio"}
+            "created_at": voice["created_at"], "audio_url": f"/api/voices/{voice['id']}/audio", "peaks": peaks}
 
 
 def export_filename(name: str, taken: set[str]) -> str:
@@ -147,6 +149,23 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         except AuthUnavailable as exc:
             raise HTTPException(503, str(exc))
 
+    def stored_peaks(table: str, row: dict, path: str | None) -> list[int] | None:
+        """The row's peaks. Rows from before peaks existed are computed once from the audio and saved."""
+        found = waveform.loads(row["peaks"])
+        if found is not None or not path or not Path(path).exists():
+            return found
+        found = waveform.peaks_for_file(path)
+        if found is not None:
+            store.set_peaks(table, row["id"], waveform.dumps(found))  # type: ignore[arg-type]
+        return found
+
+    def jview(job: dict) -> dict:
+        done = job["state"] == "done"
+        return job_view(job, stored_peaks("jobs", job, job["raw_path"]) if done else None)
+
+    def vview(voice: dict) -> dict:
+        return voice_view(voice, stored_peaks("voices", voice, voice["ref_path"]))
+
     def job_for(user: User, job_id: str) -> dict:
         job = store.get_job(job_id)
         if job is None or (job["owner_id"] != user.id and not user.is_admin):
@@ -190,7 +209,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
     @app.get("/api/voices")
     def list_voices(user: User = Depends(get_user)):
         return {"presets": [{"id": name, "name": name} for name in manager.presets],
-                "clones": [voice_view(v) for v in store.list_voices(user.id)]}
+                "clones": [vview(v) for v in store.list_voices(user.id)]}
 
     @app.post("/api/voices", status_code=201)
     def create_voice(name: str = Form(...), transcript: str = Form(...), consent: bool = Form(False),
@@ -220,8 +239,9 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         sf.write(path, audio, rate, subtype="PCM_16")
         voice = store.add_voice(voice_id=voice_id, owner_id=user.id, owner_name=user.username, name=name,
                                 ref_text=transcript, ref_path=str(path),
-                                consent_text=f"{settings.consent_text} [accepted by {user.username}]")
-        return voice_view(voice)
+                                consent_text=f"{settings.consent_text} [accepted by {user.username}]",
+                                peaks=waveform.dumps(waveform.compute_peaks(audio)))
+        return vview(voice)
 
     @app.get("/api/voices/{voice_id}/audio")
     def voice_audio(voice_id: str, user: User = Depends(get_user)):
@@ -251,7 +271,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         name = body.name.strip()
         if not 1 <= len(name) <= 60:
             raise HTTPException(422, "The voice name must be 1 to 60 characters.")
-        return voice_view(store.rename_voice(voice_id, name))
+        return vview(store.rename_voice(voice_id, name))
 
     @app.delete("/api/voices/{voice_id}", status_code=204)
     def delete_voice(voice_id: str, user: User = Depends(get_user)):
@@ -285,7 +305,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
             raise HTTPException(429, f"You already have {settings.max_queued_per_user} jobs waiting.")
         job = store.create_job(owner_id=user.id, owner_name=user.username, kind=body.kind, voice=body.voice,
                                voice_label=label, text=text, language=body.language, instruct=body.instruct or None)
-        return job_view(enqueue(job))
+        return jview(enqueue(job))
 
     def enqueue(job: dict) -> dict:
         try:
@@ -308,7 +328,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         if store.count_active(user.id) >= settings.max_queued_per_user:
             raise HTTPException(429, f"You already have {settings.max_queued_per_user} jobs waiting.")
         store.retry(job_id)
-        return job_view(enqueue(store.get_job(job_id)))
+        return jview(enqueue(store.get_job(job_id)))
 
     def voice_for_owner(user: User, voice_id: str) -> dict:
         # Cloned voices are private: only the owner may speak with one, admins included.
@@ -322,11 +342,11 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
                   user: User = Depends(get_user)):
         if all and not user.is_admin:
             raise HTTPException(403, "Only admins can list everyone's jobs.")
-        return [job_view(j) for j in store.list_jobs(None if all else user.id, limit, offset)]
+        return [jview(j) for j in store.list_jobs(None if all else user.id, limit, offset)]
 
     @app.get("/api/jobs/{job_id}")
     def get_job(job_id: str, user: User = Depends(get_user)):
-        return job_view(job_for(user, job_id))
+        return jview(job_for(user, job_id))
 
     @app.get("/api/jobs/{job_id}/audio")
     def job_audio(job_id: str, user: User = Depends(get_user)):
@@ -368,7 +388,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         if job["state"] not in ("queued", "running"):
             raise HTTPException(409, "The job has already finished.")
         store.cancel(job_id)
-        return job_view(store.get_job(job_id))
+        return jview(store.get_job(job_id))
 
     @app.delete("/api/jobs/{job_id}", status_code=204)
     def delete_job(job_id: str, user: User = Depends(get_user)):

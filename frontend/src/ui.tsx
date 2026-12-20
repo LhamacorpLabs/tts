@@ -1,19 +1,4 @@
-import { ReactNode, useEffect, useRef, useState } from "react";
-import { useWaveform } from "./useWaveform";
-
-// True once the element has scrolled into view (and stays true), so off-screen clips are never decoded.
-function useVisible<T extends Element>() {
-  const ref = useRef<T>(null);
-  const [visible, setVisible] = useState(typeof IntersectionObserver === "undefined");
-  useEffect(() => {
-    const el = ref.current;
-    if (visible || !el) return;
-    const io = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) { setVisible(true); io.disconnect(); } });
-    io.observe(el);
-    return () => io.disconnect();
-  }, [visible]);
-  return [ref, visible] as const;
-}
+import { ReactNode } from "react";
 
 // A stable colour per name, so a voice looks the same everywhere.
 export function voiceGradient(name: string): string {
@@ -32,17 +17,24 @@ export function fmtDuration(seconds: number | null): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-// A waveform of the real audio. Until the clip has been decoded (or if it cannot be), it shows
-// decorative placeholder bars derived from `seed`.
-export function Wave({ seed, src, count = 18, amp = 7.5, big = false }: { seed: string; src?: string; count?: number; amp?: number; big?: boolean }) {
-  const [ref, visible] = useVisible<HTMLSpanElement>();
-  const peaks = useWaveform(visible ? src : undefined, count);
+// Shrink the server's peaks (0..100) to `count` bars, keeping the loudest value in each group.
+export function resamplePeaks(peaks: number[], count: number): number[] {
+  return Array.from({ length: count }, (_, i) => {
+    const from = Math.floor((i * peaks.length) / count);
+    const to = Math.max(from + 1, Math.floor(((i + 1) * peaks.length) / count));
+    return Math.max(...peaks.slice(from, to)) / 100;
+  });
+}
+
+// The real shape of a clip when the server sent its peaks. Otherwise decorative bars derived from `seed`.
+export function Wave({ seed, peaks, count = 18, amp = 7.5, big = false }: { seed: string; peaks?: number[] | null; count?: number; amp?: number; big?: boolean }) {
   let h = 7;
   for (const ch of seed) h = (h * 33 + ch.charCodeAt(0)) >>> 0;
-  const bars = peaks
-    ? peaks.map((p) => 4 + Math.round(p * amp * 2))
+  const real = peaks && peaks.length > 0;
+  const bars = real
+    ? resamplePeaks(peaks, count).map((p) => 4 + Math.round(p * amp * 2))
     : Array.from({ length: count }, (_, i) => 4 + Math.round(Math.abs(Math.sin(i * 0.8 + (h % 9)) + Math.sin(i * 0.31 + (h % 5))) * amp));
-  return <span ref={ref} className={`wave${big ? " big" : ""}${peaks ? " real" : ""}`} aria-hidden="true">{bars.map((b, i) => <i key={i} style={{ height: b }} />)}</span>;
+  return <span className={`wave${big ? " big" : ""}${real ? " real" : ""}`} aria-hidden="true">{bars.map((b, i) => <i key={i} style={{ height: b }} />)}</span>;
 }
 
 export function Mark({ size = 32 }: { size?: number }) {

@@ -6,9 +6,9 @@ export interface Job {
   id: string; kind: "preset" | "clone"; voice: string; voice_label: string; text: string; language: string
   instruct: string | null; state: "queued" | "running" | "done" | "failed" | "cancelled"; error: string | null
   duration_seconds: number | null; created_at: string; owner: string
-  progress: { done: number; total: number }; audio_url?: string
+  progress: { done: number; total: number }; audio_url?: string; peaks?: number[] | null
 }
-export interface CloneVoice { id: string; name: string; ref_text: string; created_at: string; audio_url: string }
+export interface CloneVoice { id: string; name: string; ref_text: string; created_at: string; audio_url: string; peaks: number[] | null }
 export interface Voices { presets: { id: string; name: string }[]; clones: CloneVoice[] }
 export interface AppConfig {
   kinds: string[]; presets: string[]; languages: string[]; consent_text: string
@@ -96,9 +96,6 @@ export async function renderAudioUrl(jobId: string, fx: Effects): Promise<string
 export async function fetchAudioUrl(path: string): Promise<string> {
   const blob = await (await call(path)).blob();
   return URL.createObjectURL(blob);
-}
-export async function fetchAudioBytes(path: string): Promise<ArrayBuffer> {
-  return (await call(path)).arrayBuffer();
 }
 export async function downloadAudio(path: string, filename: string) {
   const url = await fetchAudioUrl(path);
