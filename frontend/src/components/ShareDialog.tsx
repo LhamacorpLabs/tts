@@ -170,22 +170,42 @@ export default function ShareDialog({ job, fx, onClose, onChanged }: { job: Job;
 
         {step.kind === "manage" && (
           <>
-            {shares?.map((s) => (
-              <div key={s.id} className="share">
-                <div className="row"><span className="mono small ellip">…/s/{s.id.slice(0, 4)}…{s.id.slice(-4)}</span><span className="small muted">{ago(s.created_at)}</span></div>
-                <Tags share={s} />
-                <div className="row"><span className="small muted">Opened {s.opened} {s.opened === 1 ? "time" : "times"}</span>
-                  <span className="btnline">
-                    {!s.expired && <CopyButton text={shareUrl(s)} label="Copy link" />}
-                    {confirming === s.id
-                      ? <button className="btn destructive" onClick={() => revoke(s.id)}>Confirm</button>
-                      : <button className="btn destructive" onClick={() => setConfirming(s.id)}>Revoke</button>}
-                  </span></div>
-              </div>
-            ))}
+            <div className="linklist">
+              {shares?.map((s) => (
+                <div key={s.id} className={`linkcard ${s.expired ? "expired" : ""}`}>
+                  <div className="lc-head">
+                    <span className={`lc-ic ${s.has_pin ? "" : "pub"}`}><Icon name={s.has_pin ? "lock" : "globe"} size={16} /></span>
+                    <div className="lc-title">
+                      <b>{s.has_pin ? "PIN protected" : "Public link"}</b>
+                      <span className="muted small"><span>{ago(s.created_at)}</span><i aria-hidden="true">·</i><span>Opened {s.opened} {s.opened === 1 ? "time" : "times"}</span></span>
+                    </div>
+                    {s.expired && <span className="tag bad">Expired</span>}
+                  </div>
+                  <div className="lc-meta">
+                    <span><Icon name="clock" size={13} />{s.expires_at ? (s.expired ? "Expired" : left(s.expires_at)) : "Never expires"}</span>
+                    <span><Icon name={s.allow_download ? "download" : "play"} size={13} />{s.allow_download ? "Download allowed" : "Play only"}</span>
+                    <span><Icon name="sliders" size={13} />{s.with_effects ? "With effects" : "Original audio"}</span>
+                  </div>
+                  {!s.expired && (
+                    <div className="linkbox"><input readOnly value={shareUrl(s)} aria-label="Link" onFocus={(e) => e.target.select()} /><CopyButton text={shareUrl(s)} label="Copy link" /></div>
+                  )}
+                  <div className="lc-foot">
+                    {confirming === s.id ? (
+                      <>
+                        <span className="small muted">Anyone using this link loses access.</span>
+                        <span className="btnline">
+                          <button className="btn small" onClick={() => setConfirming(null)}>Cancel</button>
+                          <button className="btn small destructive" onClick={() => revoke(s.id)}>Confirm</button>
+                        </span>
+                      </>
+                    ) : <button className="textbtn danger" onClick={() => setConfirming(s.id)}>Revoke</button>}
+                  </div>
+                </div>
+              ))}
+            </div>
             {shares?.length === 0 && <p className="empty">No links yet.</p>}
             {error && <p className="error" role="alert">{error}</p>}
-            <div className="dialog-actions"><button className="btn" onClick={() => { setError(""); setStep({ kind: "create" }); }}><Icon name="plus" size={14} /> New link</button></div>
+            <button className="btn wide newlink" onClick={() => { setError(""); setStep({ kind: "create" }); }}><Icon name="plus" size={14} /> New link</button>
           </>
         )}
       </div>
