@@ -1,11 +1,6 @@
 """Per-user storage quota: sizes are recorded with each file, summed per user, and checked before new audio is kept."""
 from __future__ import annotations
 
-import sqlite3
-from contextlib import closing
-
-from app.db import Store
-
 from .conftest import with_settings
 from .test_flow import add_voice, make_job
 from .test_shares import done_job, share
@@ -66,19 +61,6 @@ def test_zero_means_no_limit(settings, world, tokens):
     free = TestClient(with_settings(settings, world, storage_quota_bytes=0))
     assert add_voice(free, tokens["alice"]).status_code == 201
     assert add_voice(free, tokens["alice"]).status_code == 201
-
-
-def test_backfill_fills_sizes_of_older_rows_once(tmp_path):
-    store = Store(tmp_path / "old.db")
-    audio = tmp_path / "a.wav"
-    audio.write_bytes(b"x" * 1234)
-    store.add_voice(voice_id="v1", owner_id="u", owner_name="u", name="n", ref_text="t", ref_path=str(audio), consent_text="c")
-    store.add_voice(voice_id="v2", owner_id="u", owner_name="u", name="n", ref_text="t", ref_path=str(tmp_path / "gone.wav"), consent_text="c")
-    assert store.storage_used("u") == 0
-    assert store.backfill_sizes() == 2 and store.storage_used("u") == 1234
-    assert store.backfill_sizes() == 0                                           # nothing left to do
-    with closing(sqlite3.connect(store.path)) as conn:
-        assert conn.execute("SELECT size_bytes FROM voices WHERE id='v2'").fetchone()[0] == 0   # a missing file counts as 0
 
 
 def test_each_job_and_voice_reports_its_size(client, tokens, drain):

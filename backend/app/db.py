@@ -2,7 +2,6 @@
 thread never share a connection."""
 from __future__ import annotations
 
-import os
 import sqlite3
 import uuid
 from contextlib import closing
@@ -290,21 +289,6 @@ class Store:
 
     def storage_used(self, owner_id: str) -> int:
         return sum(self.storage_breakdown(owner_id).values())
-
-    def backfill_sizes(self) -> int:
-        """TEMPORARY, one-time: fill size_bytes for rows made before the column existed, by looking at the files.
-        A file that is gone counts as 0. Safe to run on every start (it only touches rows still NULL); once every
-        database has been through it, delete this method and its call in create_app."""
-        done = 0
-        for table, column in (("jobs", "raw_path"), ("voices", "ref_path"), ("shares", "audio_path")):
-            for row in self._all(f"SELECT id, {column} AS path FROM {table} WHERE size_bytes IS NULL AND {column} IS NOT NULL"):
-                try:
-                    size = os.path.getsize(row["path"])
-                except OSError:
-                    size = 0
-                self._exec(f"UPDATE {table} SET size_bytes=? WHERE id=?", (size, row["id"]))
-                done += 1
-        return done
 
     # --- statistics -----------------------------------------------------------------------------------------
 
