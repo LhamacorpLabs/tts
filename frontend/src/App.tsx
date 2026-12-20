@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { AppConfig, QueueStatus, Session, getConfig, getQueue, setUnauthorizedHandler } from "./api";
+import { AppConfig, QueueStatus, Session, getConfig, getMe, getQueue, setUnauthorizedHandler } from "./api";
 import { useAvatar } from "./avatar";
 import { clearSession, consumeCallback, loadSession } from "./session";
 import { Icon, Mark } from "./ui";
@@ -7,6 +7,7 @@ import { usePoll } from "./usePoll";
 import Login from "./pages/Login";
 import Studio from "./pages/Studio";
 import Voices from "./pages/Voices";
+import VerifyEmail from "./pages/VerifyEmail";
 
 type Page = "studio" | "voices";
 
@@ -59,16 +60,27 @@ export default function App() {
   const [page, setPage] = useState<Page>("studio");
   const [useVoice, setUseVoice] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [verified, setVerified] = useState<boolean | null>(null);
 
-  const signOut = useCallback(() => { clearSession(); setSession(null); setConfig(null); }, []);
+  const signOut = useCallback(() => { clearSession(); setSession(null); setConfig(null); setVerified(null); }, []);
   useEffect(() => setUnauthorizedHandler(signOut), [signOut]);
 
+  // Only users with a verified email may use the app, so find out first.
+  const checkVerified = useCallback(async () => {
+    try { const ok = (await getMe()).email_verified; setVerified(ok); setError(""); return ok; }
+    catch (e) { setError((e as Error).message); return false; }
+  }, []);
+  useEffect(() => { if (session) void checkVerified(); }, [session, checkVerified]);
+
   useEffect(() => {
-    if (!session) return;
+    if (!session || !verified) return;
     getConfig().then(setConfig).catch((e) => setError(e.message));
-  }, [session]);
+  }, [session, verified]);
 
   if (!session) return <Login error={callback.failed ? "Sign-in did not complete. Try again." : undefined} />;
+
+  if (verified === false) return <VerifyEmail session={session} onCheck={checkVerified} onSignOut={signOut} />;
+  if (verified === null) return <p className="muted pad" role={error ? "alert" : "status"}>{error || "Loading…"}</p>;
 
   return (
     <div className="app">

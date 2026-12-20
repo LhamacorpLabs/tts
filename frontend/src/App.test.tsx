@@ -8,15 +8,18 @@ const config = {
 };
 const voices = { presets: [{ id: "aiden", name: "aiden" }], clones: [{ id: "v1", name: "Me", ref_text: "hi", created_at: "", audio_url: "/api/voices/v1/audio" }] };
 let jobs: unknown[] = [];
+let verified = true;
 
 function json(body: unknown, status = 200) {
   return Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }));
 }
 
 beforeEach(() => {
-  localStorage.clear(); jobs = [];
+  localStorage.clear(); jobs = []; verified = true;
   vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
     const url = String(input), method = init?.method ?? "GET";
+    if (url === "/api/me") return json({ id: "1", username: "alice", roles: ["USER"], admin: false, email_verified: verified });
+    if (url.endsWith("/api/resend-verification")) return Promise.resolve(new Response(null, { status: 204 }));
     if (url === "/api/config") return json(config);
     if (url === "/api/voices") return json(voices);
     if (url === "/api/queue") return json({ queue: { available: 0, inFlight: 0, delayed: 0 }, gpu: true, loaded: null });
@@ -76,4 +79,18 @@ test("a failed job shows why and can be retried", async () => {
   await user.click(screen.getByRole("button", { name: "Retry" }));
   expect(await screen.findByText("Waiting")).toBeInTheDocument();
   expect(retried).toEqual(["f1"]);
+});
+
+test("an unverified email sees the verify screen, can resend, and gets in once verified", async () => {
+  verified = false;
+  const user = await signIn();
+  expect(await screen.findByRole("heading", { name: /verify your email/i })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Generate" })).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Resend verification email" }));
+  expect(await screen.findByText(/new link is on its way/i)).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: /I have verified/ }));
+  expect(await screen.findByText(/not verified yet/i)).toBeInTheDocument();
+  verified = true;
+  await user.click(screen.getByRole("button", { name: /I have verified/ }));
+  expect(await screen.findByRole("button", { name: "Generate" })).toBeInTheDocument();
 });

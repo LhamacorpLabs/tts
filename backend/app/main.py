@@ -141,13 +141,19 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
 
     # --- helpers --------------------------------------------------------------------------------------------
 
-    def get_user(authorization: str | None = Header(default=None)) -> User:
+    def identify(authorization: str | None, fresh: bool = False) -> User:
         try:
-            return auth.current(authorization)
+            return auth.current(authorization, fresh=fresh)
         except Unauthorized as exc:
             raise HTTPException(401, str(exc), headers={"WWW-Authenticate": "Bearer"})
         except AuthUnavailable as exc:
             raise HTTPException(503, str(exc))
+
+    def get_user(authorization: str | None = Header(default=None)) -> User:
+        user = identify(authorization)
+        if not user.email_verified:
+            raise HTTPException(403, "email_not_verified")
+        return user
 
     def stored_peaks(table: str, row: dict, path: str | None) -> list[int] | None:
         """The row's peaks. Rows from before peaks existed are computed once from the audio and saved."""
@@ -207,8 +213,12 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         return {"status": "ok", "gpu": manager.available(), "loaded": manager.loaded_kind}
 
     @app.get("/api/me")
-    def me(user: User = Depends(get_user)):
-        return {"id": user.id, "username": user.username, "roles": list(user.roles), "admin": user.is_admin}
+    def me(authorization: str | None = Header(default=None)):
+        # The one call open to users who have not verified their email: it is how the UI finds out. It skips the
+        # token cache so "I have verified" takes effect at once.
+        user = identify(authorization, fresh=True)
+        return {"id": user.id, "username": user.username, "roles": list(user.roles), "admin": user.is_admin,
+                "email_verified": user.email_verified}
 
     @app.get("/api/config")
     def config(_user: User = Depends(get_user)):
