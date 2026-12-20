@@ -122,11 +122,11 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
               })}
               {voices?.library?.map((c) => {
                 const val = `clone:${c.id}`;
-                return <button key={val} type="button" className="vchip" aria-pressed={voice === val} onClick={() => setVoice(val)}><Avatar name={c.name} size={26} />{c.name}<small>by {c.owner}</small></button>;
+                return <button key={val} type="button" className="vchip" aria-pressed={voice === val} onClick={() => setVoice(val)}><Avatar name={c.name} size={26} src={c.image_url} />{c.name}<small>by {c.owner}</small></button>;
               })}
               {voices?.clones.map((c) => {
                 const val = `clone:${c.id}`;
-                return <button key={val} type="button" className="vchip" aria-pressed={voice === val} onClick={() => setVoice(val)}><Avatar name={c.name} size={26} />{c.name}<small>Clone</small></button>;
+                return <button key={val} type="button" className="vchip" aria-pressed={voice === val} onClick={() => setVoice(val)}><Avatar name={c.name} size={26} src={c.image_url} />{c.name}<small>Clone</small></button>;
               })}
             </div>
           </div>
