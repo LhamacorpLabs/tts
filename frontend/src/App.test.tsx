@@ -134,8 +134,11 @@ test("an admin registers a GPU worker and can test, disable and remove it", asyn
   expect(await screen.findByText("http://192.168.178.165:9000")).toBeInTheDocument();
   expect(screen.getByLabelText("Token")).toHaveValue("");     // the form is cleared, the token is not kept around
 
-  await user.click(screen.getAllByRole("button", { name: "Disable" })[0]);
+  const [first] = screen.getAllByRole("switch");
+  expect(first).toHaveAttribute("aria-checked", "true");
+  await user.click(first);
   expect(await screen.findByText("Disabled")).toBeInTheDocument();
+  expect(screen.getAllByRole("switch")[0]).toHaveAttribute("aria-checked", "false");
   await user.click(screen.getAllByRole("button", { name: "Remove" })[1]);
   await waitFor(() => expect(screen.queryByText("http://192.168.178.165:9000")).not.toBeInTheDocument());
   expect(calls).toEqual(["probe http://192.168.178.165:9000", "add http://192.168.178.165:9000 s3cret",

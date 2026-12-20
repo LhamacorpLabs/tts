@@ -37,7 +37,9 @@ function Sidebar({ page, setPage, session, onSignOut }: { page: Page; setPage: (
       <div className="status" role="status">
         {!queue ? <span className="muted">Checking the GPU…</span> : (
           <>
-            <div className="statusline"><span className={`dot ${online ? "good live" : "bad"}`} />{!online ? "GPU offline" : fleet ? `${fleet.online} of ${fleet.total} GPUs online` : "GPU online"}</div>
+            <div className="statusline"><span className={`dot ${online ? "good live" : "bad"}`} />{!online ? "GPU offline" : fleet
+              ? <><span className="lg">{fleet.online} of {fleet.total} GPUs online</span><span className="sm">{fleet.online}/{fleet.total} GPUs</span></>
+              : "GPU online"}</div>
             {online ? (
               <>
                 <div className="qrow"><span>Queue</span><span className="mono">{waiting} waiting</span></div>
