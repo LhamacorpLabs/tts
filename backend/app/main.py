@@ -589,16 +589,24 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         return public_view(share, job, signer.issue(token))
 
     @app.get("/api/public/{token}/audio")
-    def public_audio(token: str, access: str | None = None, download: bool = False):
+    def public_audio(token: str, access: str | None = None, download: bool = False,
+                     format: str = Query("wav", pattern="^(wav|mp3)$")):
         share, job = live_share(token)
         if share["pin_hash"] and not signer.valid(token, access):
             raise HTTPException(403, "Enter the PIN to listen.")
         if download and not share["allow_download"]:
             raise HTTPException(403, "The owner turned downloads off for this link.")
-        name = f"{re.sub(r'[^A-Za-z0-9._-]+', '_', job['voice_label'] or 'audio')}.wav"
-        return FileResponse(share["audio_path"] or job["raw_path"], media_type="audio/wav",
-                            **({"filename": name, "content_disposition_type": "attachment"} if download else {}),
-                            headers={"Cache-Control": "private, no-store"})
+        if format == "mp3" and not download:
+            raise HTTPException(403, "MP3 is only available as a download.")
+        path = share["audio_path"] or job["raw_path"]
+        stem = re.sub(r'[^A-Za-z0-9._-]+', '_', job['voice_label'] or 'audio')
+        headers = {"Cache-Control": "private, no-store"}
+        if format == "mp3":
+            headers["Content-Disposition"] = f'attachment; filename="{stem}.mp3"'
+            return Response(to_mp3(path), media_type="audio/mpeg", headers=headers)
+        return FileResponse(path, media_type="audio/wav",
+                            **({"filename": f"{stem}.wav", "content_disposition_type": "attachment"} if download else {}),
+                            headers=headers)
 
     # --- GPU workers (admin) --------------------------------------------------------------------------------
 

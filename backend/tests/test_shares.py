@@ -173,6 +173,10 @@ def test_download_only_when_the_owner_allows_it(client, tokens, drain):
     assert client.get(f"/api/public/{open_dl}").json()["allow_download"] is True
     saved = client.get(f"/api/public/{open_dl}/audio?download=true")
     assert saved.status_code == 200 and saved.headers["content-disposition"].startswith("attachment")
+    mp3 = client.get(f"/api/public/{open_dl}/audio?download=true&format=mp3")
+    assert mp3.status_code == 200 and mp3.headers["content-type"] == "audio/mpeg" and ".mp3" in mp3.headers["content-disposition"]
+    assert client.get(f"/api/public/{open_dl}/audio?format=mp3").status_code == 403
+    assert client.get(f"/api/public/{play_only}/audio?download=true&format=mp3").status_code == 403
 
 
 # --- expiry and revoking ------------------------------------------------------------------------------------
