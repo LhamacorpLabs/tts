@@ -1,6 +1,6 @@
 import { FormEvent, useCallback, useState } from "react";
 import { AppConfig, Voices as VoiceList, deleteVoice, getVoices, uploadVoice } from "../api";
-import { Avatar, Icon } from "../ui";
+import { Avatar, Icon, Wave } from "../ui";
 import { useAudioPlayer } from "../useAudioPlayer";
 import { usePoll } from "../usePoll";
 
@@ -38,19 +38,20 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
   return (
     <div className="studio">
       <section className="center">
-        <div className="titlerow"><h1>Voices</h1><span className="muted">Your cloned voices are private to your account.</span></div>
+        <header className="pagehead"><div><h1>Voices</h1><p className="muted">Your cloned voices are private to your account.</p></div></header>
 
         <div className="section-head"><h2>My voices</h2><span className="mono small">{voices?.clones.length ?? 0}</span></div>
         {voices && voices.clones.length === 0 && <p className="empty">You have no cloned voices yet. Create one on the right.</p>}
         <div className="vgrid">
           {voices?.clones.map((v) => (
             <article key={v.id} className="vcard">
-              <div className="vhead"><Avatar name={v.name} size={40} /><strong className="ellip">{v.name}</strong></div>
+              <div className="vhead"><Avatar name={v.name} size={44} square /><strong className="ellip">{v.name}</strong></div>
+              <Wave seed={v.id} count={30} amp={11} big />
               <p className="clamp">“{v.ref_text}”</p>
               <div className="vacts">
                 <button className="play ghost" aria-label={`${player.playing === v.id ? "Pause" : "Play"} sample of ${v.name}`}
                   onClick={() => player.toggle(v.id, v.audio_url)}><Icon name={player.playing === v.id ? "pause" : "play"} size={11} /></button>
-                <button className="btn grow" onClick={() => onUse(v.id)}>Use</button>
+                <button className="btn grow" onClick={() => onUse(v.id)}>Use in Studio</button>
                 <button className="icon-btn" aria-label={`Delete ${v.name}`} onClick={() => remove(v.id, v.name)}><Icon name="trash" /></button>
               </div>
             </article>
@@ -60,7 +61,7 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
 
         <div className="section-head"><h2>Preset voices</h2><span className="mono small">{voices?.presets.length ?? 0}</span></div>
         <div className="pgrid">
-          {voices?.presets.map((p) => <div key={p.id} className="ptile"><Avatar name={p.name} size={22} />{p.name}</div>)}
+          {voices?.presets.map((p) => <div key={p.id} className="ptile"><Avatar name={p.name} size={30} />{p.name}</div>)}
         </div>
       </section>
 

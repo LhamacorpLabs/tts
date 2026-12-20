@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Icon } from "../ui";
 import { EffectPreset, Effects, Job, NEUTRAL_EFFECTS, deleteEffectPreset, getEffectPresets, renderAudioUrl, saveEffectPreset } from "../api";
-import { Avatar, fmtDuration } from "../ui";
+import { Avatar, Wave, fmtDuration } from "../ui";
 
 type NumKey = { [K in keyof Effects]: Effects[K] extends number ? K : never }[keyof Effects];
 const SLIDERS: { key: NumKey; label: string; min: number; max: number; step: number; unit: string }[] = [
@@ -14,32 +14,15 @@ const SLIDERS: { key: NumKey; label: string; min: number; max: number; step: num
   { key: "volume", label: "Volume", min: -20, max: 10, step: 1, unit: " dB" },
 ];
 
-// On a narrow screen this panel sits under the list, so it starts collapsed there.
-function useNarrow(): boolean {
-  const query = "(max-width: 900px)";
-  const [narrow, setNarrow] = useState(() => window.matchMedia?.(query).matches ?? false);
-  useEffect(() => {
-    const m = window.matchMedia?.(query);
-    if (!m) return;
-    const on = () => setNarrow(m.matches);
-    m.addEventListener("change", on);
-    return () => m.removeEventListener("change", on);
-  }, []);
-  return narrow;
-}
-
 // Effects run on the server's CPU against the stored original, so the GPU is never involved and nothing is overwritten.
 // The parent gives this a new `key` per clip, so switching clips starts from a clean state.
-export default function EffectsPanel({ job }: { job: Job | null }) {
+export default function EffectsPanel({ job, onClose }: { job: Job | null; onClose: () => void }) {
   const [fx, setFx] = useState<Effects>(NEUTRAL_EFFECTS);
   const [url, setUrl] = useState<string | null>(null);
   const [presets, setPresets] = useState<EffectPreset[]>([]);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const narrow = useNarrow();
-  const [open, setOpen] = useState(!narrow);
-  const shown = open || !narrow;
 
   useEffect(() => { getEffectPresets().then(setPresets).catch((e) => setError(e.message)); }, []);
   useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
@@ -64,18 +47,20 @@ export default function EffectsPanel({ job }: { job: Job | null }) {
 
   return (
     <div className="fx">
-      <div>
-        {narrow ? (
-          <button className="fx-toggle" aria-expanded={shown} onClick={() => setOpen(!shown)}>
-            <h2>Effects</h2><span className="chev" data-open={shown}><Icon name="chevron" /></span>
-          </button>
-        ) : <h2>Effects</h2>}
-        {shown && <p className="muted small">Applied to a copy of the audio. The original is never changed.</p>}
+      <div className="fx-head">
+        <div>
+          <h2>Effects</h2>
+          <p className="muted small">Applied to a copy. The original is never changed.</p>
+        </div>
+        <button className="icon-btn fx-close" aria-label="Close effects" onClick={onClose}><Icon name="x" /></button>
       </div>
-      {!shown ? null : !job ? <p className="empty">Select a finished clip to adjust it.</p> : (
+      {!job ? <p className="empty">Select a finished clip to adjust it.</p> : (
         <>
-          <div className="fx-job"><Avatar name={job.voice_label} size={24} /><span className="grow">{job.voice_label}</span>
-            <span className="mono small">{fmtDuration(job.duration_seconds)}</span></div>
+          <div className="fx-job">
+            <div className="fx-jobhead"><Avatar name={job.voice_label} size={24} /><span className="grow">{job.voice_label}</span>
+              <span className="mono small">{job.language.slice(0, 2).toUpperCase()} · {fmtDuration(job.duration_seconds)}</span></div>
+            <Wave seed={job.id} count={44} amp={14} big />
+          </div>
           <div className="chips" role="group" aria-label="Effect presets">
             <button className={`pillbtn ${isOriginal ? "on" : ""}`} onClick={reset}>Original</button>
             {presets.map((p) => <button key={p.id} className={`pillbtn ${selectedPreset?.id === p.id ? "on" : ""}`} onClick={() => choose(p)}>{p.name}</button>)}

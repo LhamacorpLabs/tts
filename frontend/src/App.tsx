@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AppConfig, QueueStatus, Session, getConfig, getQueue, setUnauthorizedHandler } from "./api";
 import { clearSession, consumeCallback, loadSession } from "./session";
-import { Icon } from "./ui";
+import { Icon, Mark } from "./ui";
 import { usePoll } from "./usePoll";
 import Login from "./pages/Login";
 import Studio from "./pages/Studio";
@@ -14,20 +14,30 @@ function Sidebar({ page, setPage, session, onSignOut }: { page: Page; setPage: (
   usePoll(async () => setQueue(await getQueue()), 3000);
   const waiting = queue ? queue.queue.available + queue.queue.inFlight : 0;
 
+  const online = !!queue && queue.gpu !== false;
+  const busy = queue ? Math.round((queue.queue.inFlight / Math.max(waiting, 1)) * 100) : 0;
+
   return (
     <aside className="sidebar">
-      <div className="brand"><span className="mark"><i /><i /><i /><i /><i /></span>Voice Studio</div>
-      <nav>
-        <button className={`navlink ${page === "studio" ? "active" : ""}`} onClick={() => setPage("studio")}><Icon name="mic" size={18} />Studio</button>
+      <div className="brand"><Mark /><span><b>TTS Studio</b><small>Text to speech</small></span></div>
+      <div className="navlabel">Workspace</div>
+      <nav aria-label="Main">
+        <button className={`navlink ${page === "studio" ? "active" : ""}`} onClick={() => setPage("studio")}>
+          <Icon name="mic" size={18} />Studio{waiting > 0 && <span className="badge mono" aria-hidden="true">{waiting}</span>}</button>
         <button className={`navlink ${page === "voices" ? "active" : ""}`} onClick={() => setPage("voices")}><Icon name="users" size={18} />Voices</button>
       </nav>
       <span className="spacer" />
       <div className="status" role="status">
-        {!queue ? <span className="muted">Checking the GPU…</span> : queue.gpu === false ? (
-          <><div className="statusline"><span className="dot bad" />GPU offline</div><div className="mono small">jobs will wait</div></>
-        ) : (
-          <><div className="statusline"><span className="dot good" />GPU online</div>
-            <div className="mono small">{queue.loaded ?? "idle"} · {waiting} queued</div></>
+        {!queue ? <span className="muted">Checking the GPU…</span> : (
+          <>
+            <div className="statusline"><span className={`dot ${online ? "good live" : "bad"}`} />{online ? "GPU online" : "GPU offline"}</div>
+            {online ? (
+              <>
+                <div className="qrow"><span>Queue</span><span className="mono">{waiting} waiting</span></div>
+                <div className="qbar" aria-hidden="true"><i style={{ width: `${waiting ? Math.max(busy, 8) : 0}%` }} /></div>
+              </>
+            ) : <div className="qrow"><span>Jobs will wait</span></div>}
+          </>
         )}
       </div>
       <div className="user">
