@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { AppConfig, QueueStatus, Session, getConfig, getMe, getQueue, isBackendDown, setUnauthorizedHandler } from "./api";
-import { useAvatar } from "./avatar";
+import { useProfile } from "./avatar";
 import { clearSession, consumeCallback, loadSession } from "./session";
 import { Icon, Mark } from "./ui";
 import { usePoll } from "./usePoll";
@@ -36,7 +36,8 @@ function Sidebar({ page, setPage, session, onSignOut }: { page: Page; setPage: (
   usePoll(async () => setQueue(await getQueue()), 5000);
   const waiting = queue ? queue.queue.available + queue.queue.inFlight : 0;
 
-  const avatar = useAvatar(session.token);
+  const { avatar, displayName } = useProfile(session.token);
+  const shownName = displayName ?? session.username;
   const online = !!queue && queue.gpu !== false;
   const canManageGpus = session.roles.includes("ADMIN") || session.roles.includes("MODERATOR");
   const fleet = queue?.workers && queue.workers.total > 1 ? queue.workers : null;
@@ -72,8 +73,8 @@ function Sidebar({ page, setPage, session, onSignOut }: { page: Page; setPage: (
       </div>
       <div className="user">
         <span className="initial" aria-hidden="true">
-          {avatar ? <img src={avatar} alt="" /> : session.username.slice(0, 1).toUpperCase()}</span>
-        <div><div className="name">{session.username}{session.roles.includes("ADMIN") ? " (admin)" : ""}</div>
+          {avatar ? <img src={avatar} alt="" /> : shownName.slice(0, 1).toUpperCase()}</span>
+        <div><div className="name">{shownName}{session.roles.includes("ADMIN") ? " (admin)" : ""}</div>
           <button className="textbtn" onClick={onSignOut}>Sign out</button></div>
       </div>
     </aside>
