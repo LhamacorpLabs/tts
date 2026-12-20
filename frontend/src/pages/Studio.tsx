@@ -5,6 +5,7 @@ import CopyTextButton from "../components/CopyTextButton";
 import ShareDialog from "../components/ShareDialog";
 import StorageMeter, { fmtBytes, storageLevel } from "../components/StorageMeter";
 import EffectsPanel from "../components/EffectsPanel";
+import { GenRing, GenWave } from "../components/GenProgress";
 import { Avatar, Icon, Wave, fmtDuration } from "../ui";
 import { useAudioPlayer } from "../useAudioPlayer";
 import { usePoll } from "../usePoll";
@@ -156,13 +157,14 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
                   {j.state === "done" && j.audio_url ? (
                     <button className="play" aria-label={`${player.playing === j.id ? "Pause" : "Play"} ${j.voice_label}`}
                       onClick={() => player.toggle(j.id, j.audio_url!)}><Icon name={player.playing === j.id ? "pause" : "play"} size={12} /></button>
-                  ) : j.state === "running" ? <span className="spinner" aria-hidden="true" />
+                  ) : j.state === "running" ? <GenRing done={j.progress.done} total={j.progress.total} />
                     : <span className="lead-icon" aria-hidden="true"><Icon name={j.state === "queued" ? "clock" : "x"} size={15} /></span>}
                   <span className="who"><Avatar name={j.voice_label} /><span className="ellip">{j.voice_label}</span></span>
                   {j.state === "done"
                     ? <button className="excerpt" title={j.text} aria-pressed={selected?.id === j.id} onClick={() => setSelectedId(j.id)}>{j.text}</button>
                     : <span className="excerpt" title={j.text}>{j.state === "failed" ? j.error : j.text}</span>}
                   <CopyTextButton className="copy-text" text={j.text} label={`Copy text of ${j.voice_label}`} onFail={setError} />
+                  {j.state === "running" && <GenWave id={j.id} done={j.progress.done} total={j.progress.total} />}
                   {j.state === "done" && <Wave seed={j.id} peaks={j.peaks} play={j.audio_url ? { player, id: j.id, path: j.audio_url } : undefined} count={22} amp={9} />}
                   <span className={`meta mono ${j.state}`}>{meta(j)}{all ? ` · ${j.owner}` : ""}</span>
                   <span className="acts">
@@ -192,7 +194,6 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
                     <button className="icon-btn" aria-label={active ? "Cancel" : "Delete"}
                       onClick={() => (active ? act(() => cancelJob(j.id)) : setPendingDelete(j))}><Icon name={active ? "x" : "trash"} /></button>
                   </span>
-                  {j.state === "running" && j.progress.total > 0 && <i className="bar" style={{ width: `${(j.progress.done / j.progress.total) * 100}%` }} />}
                 </div>
               );
             })}

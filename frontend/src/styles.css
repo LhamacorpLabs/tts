@@ -138,13 +138,12 @@ label.inline { display: flex; align-items: center; gap: 8px; color: var(--soft);
 .play:hover { background: #fff; }
 .play.ghost { width: 36px; height: 36px; background: transparent; color: var(--text); border: 1px solid var(--line2); }
 .play.ghost:hover { background: rgba(255,255,255,.06); }
-.spinner, .lead-icon { flex: none; width: 38px; height: 38px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); }
-.spinner { border: 2px solid rgba(200,241,105,.25); border-top-color: var(--accent); animation: spin 1s linear infinite; }
+.lead-icon { flex: none; width: 38px; height: 38px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); }
 .lead-icon { background: rgba(255,255,255,.06); }
 .job.failed .lead-icon { background: rgba(255,154,145,.12); color: var(--bad); }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
-@media (prefers-reduced-motion: reduce) { .spinner, .dot.live, .bar { animation: none; } .qbar i { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .dot.live, .gen-ring .spin, .wave.gen.indet i { animation: none; } .qbar i, .gen-ring .arc, .wave.gen i { transition: none; } }
 .who { flex: none; width: 128px; display: flex; align-items: center; gap: 9px; font-weight: 500; }
 .excerpt { flex: 1; min-width: 0; text-align: left; border: 0; background: none; padding: 0; color: #E4E5EA; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .job.queued .excerpt, .job.cancelled .excerpt { color: var(--muted); }
@@ -153,12 +152,23 @@ label.inline { display: flex; align-items: center; gap: 8px; color: var(--soft);
 .wave i { width: 2.5px; border-radius: 2px; background: rgba(255,255,255,.28); }
 .wave i.played, .vwave .wave.big i.played { background: #fff; }
 .wave.seek { cursor: pointer; }
+.gen-ring { flex: none; position: relative; width: 38px; height: 38px; }
+.gen-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+.gen-ring circle { fill: none; stroke-width: 2.5; }
+.gen-ring .track { stroke: rgba(200,241,105,.2); }
+.gen-ring .arc { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset .3s linear; }
+.gen-ring .arc.spin { transform-origin: 19px 19px; animation: spin 1.2s linear infinite; }
+.gen-ring b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 500; }
+.wave.gen { gap: 3px; height: 36px; }
+.wave.gen i { width: 4px; background: rgba(255,255,255,.14); transition: height .5s cubic-bezier(.3,1.4,.5,1), background .4s; }
+.wave.gen i.on { background: var(--accent); }
+.wave.gen.indet i { transition: none; animation: gen-pulse 1.2s ease-in-out infinite; animation-delay: calc(var(--i) * -90ms); }
+@keyframes gen-pulse { 0%, 100% { transform: scaleY(.35); opacity: .45; } 50% { transform: scaleY(1); opacity: 1; } }
 .wave.big { display: flex; width: 100%; height: 44px; }
 .wave.big i { flex: 1; width: auto; }
 .meta { flex: none; min-width: 84px; text-align: right; font-size: 12px; color: var(--muted); }
 .meta.running { color: var(--accent); } .meta.failed { color: var(--bad); }
 .acts { flex: none; display: flex; gap: 2px; min-width: 66px; justify-content: flex-end; }
-.bar { position: absolute; left: 0; bottom: 0; height: 3px; background: linear-gradient(90deg, var(--accent), #E6FBB0, var(--accent)); background-size: 200% 100%; animation: shimmer 2.4s linear infinite; }
 .fx-open, .fx-close, .sheet-handle, .scrim { display: none; }
 
 /* inspector / forms */
@@ -262,7 +272,7 @@ label.inline { display: flex; align-items: center; gap: 8px; color: var(--soft);
 @media (pointer: coarse), (max-width: 700px) {
   input:not([type=checkbox]):not([type=range]):not([type=file]), select, textarea { font-size: 16px; }
   .btn { min-height: 44px; }
-  .icon-btn, .play, .play.ghost, .spinner, .lead-icon { width: 44px; height: 44px; }
+  .icon-btn, .play, .play.ghost, .lead-icon { width: 44px; height: 44px; }
   .pillbtn { min-height: 40px; padding: 6px 16px; }
   .seg button { min-height: 36px; }
   label.inline, .consent { min-height: 44px; }
