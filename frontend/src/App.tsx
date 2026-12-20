@@ -12,6 +12,13 @@ import VerifyEmail from "./pages/VerifyEmail";
 
 type Page = "studio" | "voices" | "gpus";
 
+// The current page lives in the URL path so a refresh (or a shared link) stays on it.
+const pageFromPath = (path = window.location.pathname): Page => {
+  const p = path.replace(/^\/+|\/+$/g, "");
+  return p === "voices" || p === "gpus" ? p : "studio";
+};
+const pathFor = (p: Page) => (p === "studio" ? "/" : `/${p}`);
+
 function Sidebar({ page, setPage, session, onSignOut }: { page: Page; setPage: (p: Page) => void; session: Session; onSignOut: () => void }) {
   const [queue, setQueue] = useState<QueueStatus | null>(null);
   usePoll(async () => setQueue(await getQueue()), 5000);
@@ -63,10 +70,20 @@ export default function App() {
   const [callback] = useState(() => consumeCallback());
   const [session, setSession] = useState<Session | null>(() => callback.session ?? loadSession());
   const [config, setConfig] = useState<AppConfig | null>(null);
-  const [page, setPage] = useState<Page>("studio");
+  const [page, setPageState] = useState<Page>(() => pageFromPath());
   const [useVoice, setUseVoice] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [verified, setVerified] = useState<boolean | null>(null);
+
+  const setPage = useCallback((p: Page) => {
+    if (window.location.pathname !== pathFor(p)) window.history.pushState(null, "", pathFor(p));
+    setPageState(p);
+  }, []);
+  useEffect(() => {
+    const onPop = () => setPageState(pageFromPath());
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
 
   const signOut = useCallback(() => { clearSession(); setSession(null); setConfig(null); setVerified(null); }, []);
   useEffect(() => setUnauthorizedHandler(signOut), [signOut]);

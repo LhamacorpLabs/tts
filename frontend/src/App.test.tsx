@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "./App";
 
@@ -50,6 +50,15 @@ test("sign in, type text and queue a job", async () => {
   await waitFor(() => expect(generate).toBeEnabled());
   await user.click(generate);
   expect(await screen.findByText("Waiting")).toBeInTheDocument();
+});
+
+test("the page is kept in the URL, so a refresh stays on it", async () => {
+  const user = await signIn();
+  await user.click(await screen.findByRole("button", { name: "Voices" }));
+  expect(window.location.pathname).toBe("/voices");
+  cleanup();
+  render(<App />);   // a reload on /voices
+  expect(await screen.findByLabelText(/Name$/)).toBeInTheDocument();
 });
 
 test("creating a voice needs the consent box ticked", async () => {
