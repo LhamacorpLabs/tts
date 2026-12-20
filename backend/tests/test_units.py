@@ -89,3 +89,13 @@ def test_the_database_defaults_to_the_nfs_safe_journal_and_converts_an_old_wal_f
     assert store.list_jobs(None, 10, 0) == []
     with pytest.raises(ValueError):
         Store(tmp_path / "x.db", "MEMORY")
+
+
+def test_peaks_are_the_loudest_sample_per_slice_scaled_to_100():
+    import numpy as np
+    from app.peaks import compute_peaks
+    audio = np.zeros(640, dtype=np.float32)
+    audio[5], audio[70], audio[200] = 0.25, -0.5, 0.1
+    peaks = compute_peaks(audio)
+    assert len(peaks) == 64 and peaks[0] == 50 and peaks[7] == 100 and peaks[20] == 20 and sum(peaks) == 170
+    assert compute_peaks(np.zeros(100)) == [0] * 64 and compute_peaks(np.zeros(0)) == [0] * 64

@@ -59,7 +59,7 @@ export default function EffectsPanel({ job, onClose }: { job: Job | null; onClos
           <div className="fx-job">
             <div className="fx-jobhead"><Avatar name={job.voice_label} size={24} /><span className="grow">{job.voice_label}</span>
               <span className="mono small">{job.language.slice(0, 2).toUpperCase()} · {fmtDuration(job.duration_seconds)}</span></div>
-            <Wave seed={job.id} count={44} amp={14} big />
+            <Wave seed={job.id} peaks={job.peaks} count={44} amp={14} big />
           </div>
           <div className="chips" role="group" aria-label="Effect presets">
             <button className={`pillbtn ${isOriginal ? "on" : ""}`} onClick={reset}>Original</button>

@@ -18,7 +18,8 @@ CREATE TABLE IF NOT EXISTS voices (
   ref_path TEXT NOT NULL,
   consent_text TEXT NOT NULL,
   consent_at TEXT NOT NULL,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  peaks TEXT
 );
 CREATE INDEX IF NOT EXISTS voices_owner ON voices(owner_id);
 
@@ -39,6 +40,7 @@ CREATE TABLE IF NOT EXISTS jobs (
   progress_total INTEGER NOT NULL DEFAULT 0,
   raw_path TEXT,
   duration_seconds REAL,
+  peaks TEXT,
   created_at TEXT NOT NULL,
   started_at TEXT,
   finished_at TEXT,
@@ -83,8 +85,9 @@ class Store:
             with closing(self._connect()) as conn, conn:
                 conn.execute(f"PRAGMA journal_mode={mode}")
                 conn.executescript(SCHEMA)
-                if "queued_at" not in {r["name"] for r in conn.execute("PRAGMA table_info(jobs)")}:  # older databases
-                    conn.execute("ALTER TABLE jobs ADD COLUMN queued_at TEXT")
+                for table, column in (("jobs", "queued_at"), ("jobs", "peaks"), ("voices", "peaks")):  # older databases
+                    if column not in {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}:
+                        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
         except sqlite3.OperationalError as exc:
             raise RuntimeError(
                 f"Cannot use the database at {self.path}: {exc}. Check that the folder is writable by the container's "
@@ -113,12 +116,12 @@ class Store:
     # --- voices ---------------------------------------------------------------------------------------------
 
     def add_voice(self, *, voice_id: str, owner_id: str, owner_name: str, name: str, ref_text: str, ref_path: str,
-                  consent_text: str) -> dict:
+                  consent_text: str, peaks: str | None = None) -> dict:
         now = now_iso()
         self._exec(
-            "INSERT INTO voices(id, owner_id, owner_name, name, ref_text, ref_path, consent_text, consent_at, created_at)"
-            " VALUES (?,?,?,?,?,?,?,?,?)",
-            (voice_id, owner_id, owner_name, name, ref_text, ref_path, consent_text, now, now))
+            "INSERT INTO voices(id, owner_id, owner_name, name, ref_text, ref_path, consent_text, consent_at, created_at, peaks)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (voice_id, owner_id, owner_name, name, ref_text, ref_path, consent_text, now, now, peaks))
         return self.get_voice(voice_id)  # type: ignore[return-value]
 
     def get_voice(self, voice_id: str) -> dict | None:
@@ -181,7 +184,7 @@ class Store:
         now = now_iso()
         return self._exec(
             "UPDATE jobs SET state='queued', error=NULL, claimed_by=NULL, progress_done=0, progress_total=0, raw_path=NULL,"
-            " duration_seconds=NULL, started_at=NULL, finished_at=NULL, created_at=?, queued_at=?"
+            " duration_seconds=NULL, peaks=NULL, started_at=NULL, finished_at=NULL, created_at=?, queued_at=?"
             " WHERE id=? AND state IN ('failed','cancelled')", (now, now, job_id)) > 0
 
     def claim(self, job_id: str, instance_id: str) -> dict | None:
@@ -195,11 +198,15 @@ class Store:
     def set_progress(self, job_id: str, done: int, total: int) -> None:
         self._exec("UPDATE jobs SET progress_done=?, progress_total=? WHERE id=?", (done, total, job_id))
 
-    def finish(self, job_id: str, raw_path: str, duration: float) -> bool:
+    def finish(self, job_id: str, raw_path: str, duration: float, peaks: str | None = None) -> bool:
         # Only a running job can finish, so a cancel that arrived meanwhile wins.
         return self._exec(
-            "UPDATE jobs SET state='done', raw_path=?, duration_seconds=?, finished_at=? WHERE id=? AND state='running'",
-            (raw_path, duration, now_iso(), job_id)) > 0
+            "UPDATE jobs SET state='done', raw_path=?, duration_seconds=?, peaks=?, finished_at=?"
+            " WHERE id=? AND state='running'", (raw_path, duration, peaks, now_iso(), job_id)) > 0
+
+    def set_peaks(self, table: str, row_id: str, peaks: str) -> None:
+        assert table in ("jobs", "voices")
+        self._exec(f"UPDATE {table} SET peaks=? WHERE id=?", (peaks, row_id))
 
     def fail(self, job_id: str, error: str) -> None:
         self._exec("UPDATE jobs SET state='failed', error=?, finished_at=? WHERE id=? AND state IN ('queued','running')",
