@@ -21,7 +21,7 @@ function Sidebar({ page, setPage, session, onSignOut }: { page: Page; setPage: (
 
   return (
     <aside className="sidebar">
-      <div className="brand"><Mark /><span><b>TTS Studio</b><small>Text to speech</small></span></div>
+      <div className="brand"><Mark /><span><b>TTS Studio<em className="alpha">Alpha</em></b><small>Text to speech</small></span></div>
       <div className="navlabel">Workspace</div>
       <nav aria-label="Main">
         <button className={`navlink ${page === "studio" ? "active" : ""}`} onClick={() => setPage("studio")}>
