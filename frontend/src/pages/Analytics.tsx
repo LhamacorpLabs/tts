@@ -206,7 +206,6 @@ export default function Analytics({ isAdmin }: { isAdmin: boolean }) {
                 );
               })}</tbody></table></div>
           )}
-          <p className="an-note">Speed is seconds of audio produced per second of GPU time: 2.0× means a 10 s clip renders in 5 s. Jobs that ran before workers were tracked are listed as "Before tracking".</p>
         </section>
         <section className="an-card an-s5">
           <div><h2>Queue wait</h2><p className="sub">From queued to started</p></div>
