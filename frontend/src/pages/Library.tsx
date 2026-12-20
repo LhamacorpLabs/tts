@@ -44,7 +44,7 @@ export default function Library({ onUse, onOpenVoices }: { onUse: (voiceId: stri
                 {v.mine ? <button className="btn grow" onClick={() => onUse(v.id)}>Use in Studio</button>
                   : v.added ? <>
                     <button className="btn grow" onClick={() => onUse(v.id)}>Use in Studio</button>
-                    <button className="btn" onClick={() => toggle(v)}>Remove</button></>
+                    <button className="btn quiet" onClick={() => toggle(v)}>Remove</button></>
                   : <button className="btn grow" onClick={() => toggle(v)}>Add to my voices</button>}
               </div>
             </article>
