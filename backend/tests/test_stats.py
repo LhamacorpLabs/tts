@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from app.stats import UNTRACKED, build_stats
+from app.stats import build_stats
 
 from .test_flow import make_job
 
@@ -49,7 +49,7 @@ def test_gpu_rows_use_the_worker_name_and_speed_inputs():
     g = {x["name"]: x for x in build_stats(rows, 7, NOW)["gpus"]}
     assert g["gpu-a"]["jobs"] == 2 and g["gpu-a"]["failed"] == 1 and g["gpu-a"]["audio_seconds"] == 10.0
     assert g["gpu-a"]["render_seconds"] == 5.0
-    assert g[UNTRACKED]["jobs"] == 1
+    assert list(g) == ["gpu-a"]                                 # the job with no worker is not listed
 
 
 def test_users_only_when_asked():

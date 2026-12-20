@@ -7,7 +7,6 @@ from datetime import datetime, timedelta, timezone
 WAIT_EDGES = (0, 5, 10, 30, 60, 120, 300)          # seconds; the last bucket is open-ended
 WAIT_LABELS = ("<5s", "5–10", "10–30", "30–60", "1–2m", "2–5m", "5m+")
 TOP_VOICES, TOP_LANGUAGES, TOP_USERS, TOP_ERRORS = 8, 5, 6, 5
-UNTRACKED = "Before tracking"                       # jobs that ran before the worker name was stored
 
 
 def window_start(now: datetime, days: int) -> datetime:
@@ -80,10 +79,10 @@ def build_stats(rows: list[dict], days: int, now: datetime, *, include_users: bo
 
     gpus: dict[str, dict] = {}
     for j in cur:
-        if not j["started_at"]:
-            continue
-        g = gpus.setdefault(j["worker_name"] or UNTRACKED,
-                            {"name": j["worker_name"] or UNTRACKED, "jobs": 0, "done": 0, "failed": 0,
+        if not j["started_at"] or not j["worker_name"]:
+            continue                                    # no worker recorded (older jobs): not listed
+        g = gpus.setdefault(j["worker_name"],
+                            {"name": j["worker_name"], "jobs": 0, "done": 0, "failed": 0,
                              "audio_seconds": 0.0, "render_seconds": 0.0})
         g["jobs"] += 1
         if j["state"] == "done":

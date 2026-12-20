@@ -229,6 +229,16 @@ def test_each_enabled_worker_runs_in_its_own_thread_and_a_disabled_one_stops(app
     assert not any(e.alive() for e in entries.values())
 
 
+def test_a_rename_applies_to_the_running_consumer(app, settings, tokens):
+    store = app.state.store
+    pool = WorkerPool(settings, store, app.state.smq, app.state.manager_factory, run_threads=False)
+    pool.reconcile()
+    entry = next(iter(pool._entries.values()))
+    store.update_worker(entry.row["id"], name="renamed")
+    pool.reconcile()
+    assert entry.consumer.worker_name == "renamed" and next(iter(pool._entries.values())) is entry
+
+
 def test_a_thread_per_worker_really_processes_the_queue(app, settings, tokens):
     from fastapi.testclient import TestClient
     client = TestClient(app)
