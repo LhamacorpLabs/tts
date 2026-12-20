@@ -4,8 +4,10 @@ from __future__ import annotations
 import io
 import json
 import logging
+import re
 import shutil
 import threading
+import zipfile
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -64,6 +66,30 @@ def job_view(job: dict) -> dict:
 def voice_view(voice: dict) -> dict:
     return {"id": voice["id"], "name": voice["name"], "ref_text": voice["ref_text"],
             "created_at": voice["created_at"], "audio_url": f"/api/voices/{voice['id']}/audio"}
+
+
+def export_filename(name: str, taken: set[str]) -> str:
+    """A safe, unique file stem for a voice name inside an export zip."""
+    stem = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', "_", name).strip(" .") or "voice"
+    candidate, n = stem, 2
+    while candidate.lower() in taken:
+        candidate, n = f"{stem}-{n}", n + 1
+    taken.add(candidate.lower())
+    return candidate
+
+
+def voices_zip(voices: list[dict]) -> bytes:
+    """NAME.wav + NAME.txt for each voice, the layout tools/import-voices.sh reads."""
+    buffer, taken = io.BytesIO(), set()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
+        for voice in voices:
+            path = Path(voice["ref_path"])
+            if not path.exists():
+                continue
+            stem = export_filename(voice["name"], taken)
+            archive.write(path, f"{stem}.wav")
+            archive.writestr(f"{stem}.txt", voice["ref_text"])
+    return buffer.getvalue()
 
 
 def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None, auth: AuthClient | None = None,
@@ -203,6 +229,21 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         if not Path(voice["ref_path"]).exists():
             raise HTTPException(404, "Audio not found")
         return FileResponse(voice["ref_path"], media_type="audio/wav")
+
+    @app.get("/api/voices/export")
+    def export_voices(user: User = Depends(get_user)):
+        """Every cloned voice you own, as one zip."""
+        data = voices_zip(store.list_voices(user.id))
+        return Response(data, media_type="application/zip",
+                        headers={"Content-Disposition": 'attachment; filename="voices.zip"'})
+
+    @app.get("/api/voices/{voice_id}/export")
+    def export_voice(voice_id: str, user: User = Depends(get_user)):
+        voice = voice_for_owner(user, voice_id)
+        if not Path(voice["ref_path"]).exists():
+            raise HTTPException(404, "Audio not found")
+        return Response(voices_zip([voice]), media_type="application/zip",
+                        headers={"Content-Disposition": f'attachment; filename="{export_filename(voice["name"], set())}.zip"'})
 
     @app.patch("/api/voices/{voice_id}")
     def rename_voice(voice_id: str, body: VoiceRename, user: User = Depends(get_user)):

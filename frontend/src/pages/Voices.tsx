@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useState } from "react";
-import { AppConfig, Voices as VoiceList, deleteVoice, getVoices, renameVoice, uploadVoice } from "../api";
+import { AppConfig, Voices as VoiceList, deleteVoice, exportAllVoices, exportVoice, getVoices, renameVoice, uploadVoice } from "../api";
 import { Avatar, Icon, Wave } from "../ui";
 import { useAudioPlayer } from "../useAudioPlayer";
 import { usePoll } from "../usePoll";
@@ -40,13 +40,18 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
     try { await renameVoice(id, next); await refresh(); } catch (err) { setError((err as Error).message); }
   }
 
+  async function exportAll() {
+    try { await exportAllVoices(); } catch (err) { setError((err as Error).message); }
+  }
+
   const { min, max } = config.reference_seconds;
   return (
     <div className="studio">
       <section className="center">
         <header className="pagehead"><div><h1>Voices</h1><p className="muted">Your cloned voices are private to your account.</p></div></header>
 
-        <div className="section-head"><h2>My voices</h2><span className="mono small">{voices?.clones.length ?? 0}</span></div>
+        <div className="section-head"><h2>My voices</h2><span className="mono small">{voices?.clones.length ?? 0}</span>
+          {!!voices?.clones.length && <button className="btn" onClick={() => exportAll()}>Export all</button>}</div>
         {voices && voices.clones.length === 0 && <p className="empty">You have no cloned voices yet. Create one on the right.</p>}
         <div className="vgrid">
           {voices?.clones.map((v) => (
@@ -61,6 +66,8 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
               <div className="vacts">
                 <button className="btn grow" onClick={() => onUse(v.id)}>Use in Studio</button>
                 <button className="icon-btn" aria-label={`Rename ${v.name}`} onClick={() => rename(v.id, v.name)}><Icon name="edit" /></button>
+                <button className="icon-btn" aria-label={`Export ${v.name}`}
+                  onClick={() => exportVoice(v.id, v.name).catch((err) => setError((err as Error).message))}><Icon name="download" /></button>
                 <button className="icon-btn" aria-label={`Delete ${v.name}`} onClick={() => remove(v.id, v.name)}><Icon name="trash" /></button>
               </div>
             </article>
