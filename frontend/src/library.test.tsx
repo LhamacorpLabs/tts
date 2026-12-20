@@ -67,10 +67,31 @@ test("searching asks the server and says when nothing matches", async () => {
   expect(calls.some((c) => c.url === "/api/library?q=zzz")).toBe(true);
 });
 
-test("a voice you added appears in the Studio voice picker with its creator", async () => {
+test("a voice you added is in the Studio's All voices list with its creator, and can be pinned to the bar", async () => {
   library = [{ ...marlowe, added: true }];
-  await signIn();
-  expect(await screen.findByRole("button", { name: /Marlowe.*by Carol Q\./ })).toBeInTheDocument();
+  const user = await signIn();
+  const bar = await screen.findByRole("group", { name: "Voice" });
+  expect(within(bar).queryByRole("button", { name: /Marlowe/ })).not.toBeInTheDocument();   // shared voices start out of the bar
+  await user.click(screen.getByRole("button", { name: /All voices/ }));
+  const dialog = within(await screen.findByRole("dialog", { name: "All voices" }));
+  expect(dialog.getByRole("button", { name: /Marlowe.*by Carol Q\./ })).toBeInTheDocument();
+  await user.click(dialog.getByRole("switch", { name: "Show Marlowe in bar" }));
+  await user.click(dialog.getByRole("button", { name: "Done" }));
+  expect(within(bar).getByRole("button", { name: /Marlowe/ })).toBeInTheDocument();
+  expect(JSON.parse(localStorage.getItem("tts.voicebar.pins")!)).toContain("clone:m1");
+});
+
+test("picking an unpinned voice shows it in the bar, and hiding a pinned voice removes it", async () => {
+  library = [{ ...marlowe, added: true }];
+  const user = await signIn();
+  const bar = await screen.findByRole("group", { name: "Voice" });
+  await user.click(screen.getByRole("button", { name: /All voices/ }));
+  const dialog = within(await screen.findByRole("dialog", { name: "All voices" }));
+  await user.click(dialog.getByRole("button", { name: /Marlowe/ }));
+  await user.click(dialog.getByRole("switch", { name: "Show aiden in bar" }));
+  await user.click(dialog.getByRole("button", { name: "Done" }));
+  expect(within(bar).getByRole("button", { name: /Marlowe/ })).toHaveAttribute("aria-pressed", "true");   // still shown while selected
+  expect(within(bar).queryByRole("button", { name: /aiden/ })).not.toBeInTheDocument();
 });
 
 test("sharing one of your voices needs the consent box", async () => {
