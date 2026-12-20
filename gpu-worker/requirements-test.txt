@@ -1,5 +1,5 @@
 # What the tests need, without qwen-tts and PyTorch (the tests use a fake engine). Used by CI.
-fastapi>=0.115
+fastapi>=0.168.1
 uvicorn[standard]>=0.30
 pyyaml>=6
 soundfile>=0.12
