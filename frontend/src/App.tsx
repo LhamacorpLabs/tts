@@ -13,30 +13,31 @@ import Analytics from "./pages/Analytics";
 import VerifyEmail from "./pages/VerifyEmail";
 import UpdateBanner from "./components/UpdateBanner";
 import { ConnectionBanner, UnavailablePage } from "./components/Unavailable";
+import Account from "./pages/Account";
 import SharePage, { shareTokenFromPath } from "./pages/SharePage";
 import NotFound from "./pages/NotFound";
 import { CALLBACK_PATH } from "./session";
 
-type Page = "studio" | "voices" | "library" | "gpus" | "analytics";
+type Page = "studio" | "voices" | "library" | "gpus" | "analytics" | "account";
 
 // The current page lives in the URL path so a refresh (or a shared link) stays on it.
 const pageFromPath = (path = window.location.pathname): Page => {
   const p = path.replace(/^\/+|\/+$/g, "");
-  return p === "voices" || p === "library" || p === "gpus" || p === "analytics" ? p : "studio";
+  return p === "voices" || p === "library" || p === "gpus" || p === "analytics" || p === "account" ? p : "studio";
 };
 // Every address the app answers; anything else gets the 404 page.
 const isKnownPath = (path: string) => {
   const p = path.replace(/^\/+|\/+$/g, "");
-  return p === "" || p === "voices" || p === "library" || p === "gpus" || p === "analytics" || path === CALLBACK_PATH || shareTokenFromPath(path) !== null;
+  return p === "" || p === "voices" || p === "library" || p === "gpus" || p === "analytics" || p === "account" || path === CALLBACK_PATH || shareTokenFromPath(path) !== null;
 };
 const pathFor = (p: Page) => (p === "studio" ? "/" : `/${p}`);
 
-function Sidebar({ page, setPage, session, onSignOut }: { page: Page; setPage: (p: Page) => void; session: Session; onSignOut: () => void }) {
+function Sidebar({ page, setPage, session, onSignOut, profileVersion }: { page: Page; setPage: (p: Page) => void; session: Session; onSignOut: () => void; profileVersion: number }) {
   const [queue, setQueue] = useState<QueueStatus | null>(null);
   usePoll(async () => setQueue(await getQueue()), 5000);
   const waiting = queue ? queue.queue.available + queue.queue.inFlight : 0;
 
-  const { avatar, displayName } = useProfile(session.token);
+  const { avatar, displayName } = useProfile(session.token, profileVersion);
   const shownName = displayName ?? session.username;
   const online = !!queue && queue.gpu !== false;
   const canManageGpus = session.roles.includes("ADMIN") || session.roles.includes("MODERATOR");
@@ -72,8 +73,9 @@ function Sidebar({ page, setPage, session, onSignOut }: { page: Page; setPage: (
         )}
       </div>
       <div className="user">
-        <span className="initial" aria-hidden="true">
-          {avatar ? <img src={avatar} alt="" /> : shownName.slice(0, 1).toUpperCase()}</span>
+        <button className="textbtn" onClick={() => setPage("account")} aria-label="Account settings" title="Account settings">
+          <span className="initial" aria-hidden="true">
+            {avatar ? <img src={avatar} alt="" /> : shownName.slice(0, 1).toUpperCase()}</span></button>
         <div><div className="name">{shownName}{session.roles.includes("ADMIN") ? " (admin)" : ""}</div>
           <button className="textbtn" onClick={onSignOut}>Sign out</button></div>
       </div>
@@ -102,6 +104,7 @@ function Signed() {
   const [useVoice, setUseVoice] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [verified, setVerified] = useState<boolean | null>(null);
+  const [profileVersion, setProfileVersion] = useState(0);
 
   const setPage = useCallback((p: Page) => {
     if (window.location.pathname !== pathFor(p)) window.history.pushState(null, "", pathFor(p));
@@ -136,13 +139,14 @@ function Signed() {
 
   return (
     <div className="app">
-      <Sidebar page={page} setPage={setPage} session={session} onSignOut={signOut} />
+      <Sidebar page={page} setPage={setPage} session={session} onSignOut={signOut} profileVersion={profileVersion} />
       <main className="content">
         <ConnectionBanner />
         <UpdateBanner />
         {error && !isBackendDown() && <p className="error pad" role="alert">{error}</p>}
         {!config ? <p className="muted pad">Loading…</p> : page === "studio"
           ? <Studio config={config} isAdmin={session.roles.includes("ADMIN")} initialVoice={useVoice} />
+          : page === "account" ? <Account session={session} onChanged={() => setProfileVersion((v) => v + 1)} />
           : page === "library" ? <Library onUse={(id) => { setUseVoice(`clone:${id}`); setPage("studio"); }} onOpenVoices={() => setPage("voices")} />
           : page === "gpus" && (session.roles.includes("ADMIN") || session.roles.includes("MODERATOR")) ? <Workers />
           : page === "analytics" && (session.roles.includes("ADMIN") || session.roles.includes("MODERATOR")) ? <Analytics isAdmin={session.roles.includes("ADMIN")} />

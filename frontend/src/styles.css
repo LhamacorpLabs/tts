@@ -567,3 +567,10 @@ table.an-t { width: 100%; border-collapse: collapse; font-size: 13px; }
 .vcard .vwho { flex: 1; min-width: 0; }
 .vstatus svg { flex: none; }
 .vcard { min-width: 0; }
+
+/* account page */
+.account { display: flex; flex-direction: column; gap: 20px; max-width: 640px; }
+.account-card { display: flex; flex-direction: column; gap: 14px; padding: 20px; border: 1px solid var(--line2); border-radius: 14px; }
+.account-card label { display: flex; flex-direction: column; gap: 6px; font-weight: 500; }
+.account-pic { display: flex; align-items: center; gap: 18px; }
+.initial.big { width: 72px; height: 72px; font-size: 26px; }
