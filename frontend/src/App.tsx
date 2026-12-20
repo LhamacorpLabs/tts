@@ -12,6 +12,8 @@ import Analytics from "./pages/Analytics";
 import VerifyEmail from "./pages/VerifyEmail";
 import UpdateBanner from "./components/UpdateBanner";
 import SharePage, { shareTokenFromPath } from "./pages/SharePage";
+import NotFound from "./pages/NotFound";
+import { CALLBACK_PATH } from "./session";
 
 type Page = "studio" | "voices" | "gpus" | "analytics";
 
@@ -19,6 +21,11 @@ type Page = "studio" | "voices" | "gpus" | "analytics";
 const pageFromPath = (path = window.location.pathname): Page => {
   const p = path.replace(/^\/+|\/+$/g, "");
   return p === "voices" || p === "gpus" || p === "analytics" ? p : "studio";
+};
+// Every address the app answers; anything else gets the 404 page.
+const isKnownPath = (path: string) => {
+  const p = path.replace(/^\/+|\/+$/g, "");
+  return p === "" || p === "voices" || p === "gpus" || p === "analytics" || path === CALLBACK_PATH || shareTokenFromPath(path) !== null;
 };
 const pathFor = (p: Page) => (p === "studio" ? "/" : `/${p}`);
 
@@ -72,7 +79,14 @@ function Sidebar({ page, setPage, session, onSignOut }: { page: Page; setPage: (
 
 // A share link (/s/<token>) is for people who have no account, so it never touches the sign-in flow.
 export default function App() {
-  const shareToken = shareTokenFromPath();
+  const [path, setPath] = useState(() => window.location.pathname);
+  useEffect(() => {
+    const onPop = () => setPath(window.location.pathname);
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  if (!isKnownPath(path)) return <NotFound />;
+  const shareToken = shareTokenFromPath(path);
   return shareToken ? <SharePage token={shareToken} /> : <Signed />;
 }
 
