@@ -48,6 +48,15 @@ CREATE TABLE IF NOT EXISTS jobs (
 );
 CREATE INDEX IF NOT EXISTS jobs_owner ON jobs(owner_id, created_at);
 
+CREATE TABLE IF NOT EXISTS gpu_workers (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  url TEXT NOT NULL,
+  token TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS effect_presets (
   id TEXT PRIMARY KEY,
   owner_id TEXT NOT NULL,
@@ -187,13 +196,27 @@ class Store:
             " duration_seconds=NULL, peaks=NULL, started_at=NULL, finished_at=NULL, created_at=?, queued_at=?"
             " WHERE id=? AND state IN ('failed','cancelled')", (now, now, job_id)) > 0
 
-    def claim(self, job_id: str, instance_id: str) -> dict | None:
-        """Take a queued job, or one left 'running' by a consumer that died. Returns None if it is not claimable."""
+    def claim(self, job_id: str, instance_id: str, process_id: str | None = None) -> dict | None:
+        """Take a queued job, or one left 'running' by a consumer that died. Returns None if it is not claimable.
+
+        Several consumers (one per GPU worker) live in the same process, and their instance ids all start with
+        process_id. A job running under one of them is never taken over by another: only a job left behind by an
+        earlier process is."""
+        own = f"{process_id}:%" if process_id else instance_id
         changed = self._exec(
             "UPDATE jobs SET state='running', claimed_by=?, started_at=?, error=NULL, progress_done=0"
-            " WHERE id=? AND (state='queued' OR (state='running' AND claimed_by IS NOT ?))",
-            (instance_id, now_iso(), job_id, instance_id))
+            " WHERE id=? AND (state='queued' OR (state='running' AND claimed_by IS NOT ? AND claimed_by NOT LIKE ?))",
+            (instance_id, now_iso(), job_id, instance_id, own))
         return self.get_job(job_id) if changed else None
+
+    def fail_claimed_by(self, instance_id: str, error: str) -> int:
+        """Fail the running job(s) a consumer holds, e.g. because its GPU worker was removed."""
+        return self._exec("UPDATE jobs SET state='failed', error=?, finished_at=? WHERE claimed_by=? AND state='running'",
+                          (error, now_iso(), instance_id))
+
+    def running_on(self, instance_id: str) -> dict | None:
+        return self._one("SELECT id, voice_label, started_at FROM jobs WHERE claimed_by=? AND state='running'",
+                         (instance_id,))
 
     def set_progress(self, job_id: str, done: int, total: int) -> None:
         self._exec("UPDATE jobs SET progress_done=?, progress_total=? WHERE id=?", (done, total, job_id))
@@ -218,6 +241,32 @@ class Store:
 
     def delete_job(self, job_id: str) -> None:
         self._exec("DELETE FROM jobs WHERE id=?", (job_id,))
+
+    # --- GPU workers ----------------------------------------------------------------------------------------
+
+    def add_worker(self, name: str, url: str, token: str, enabled: bool = True) -> dict:
+        worker_id = new_id()
+        self._exec("INSERT INTO gpu_workers(id, name, url, token, enabled, created_at) VALUES (?,?,?,?,?,?)",
+                   (worker_id, name, url, token, int(enabled), now_iso()))
+        return self.get_worker(worker_id)  # type: ignore[return-value]
+
+    def get_worker(self, worker_id: str) -> dict | None:
+        return self._one("SELECT * FROM gpu_workers WHERE id=?", (worker_id,))
+
+    def list_workers(self) -> list[dict]:
+        return self._all("SELECT * FROM gpu_workers ORDER BY created_at, id")
+
+    def update_worker(self, worker_id: str, **fields) -> dict | None:
+        allowed = {"name", "url", "token", "enabled"}
+        assert fields.keys() <= allowed
+        if fields:
+            columns = ", ".join(f"{key}=?" for key in fields)
+            self._exec(f"UPDATE gpu_workers SET {columns} WHERE id=?",
+                       (*(int(v) if key == "enabled" else v for key, v in fields.items()), worker_id))
+        return self.get_worker(worker_id)
+
+    def delete_worker(self, worker_id: str) -> None:
+        self._exec("DELETE FROM gpu_workers WHERE id=?", (worker_id,))
 
     # --- effect presets -------------------------------------------------------------------------------------
 

@@ -16,6 +16,7 @@ export interface AppConfig {
 }
 export interface QueueStatus {
   queue: { available: number; inFlight: number; delayed: number }; loaded: string | null; gpu?: boolean
+  workers?: { online: number; total: number }
 }
 
 export class ApiError extends Error {
@@ -109,3 +110,20 @@ export async function downloadAudio(path: string, filename: string) {
 
 export const exportVoice = (id: string, name: string) => downloadAudio(`/api/voices/${id}/export`, `${name}.zip`);
 export const exportAllVoices = () => downloadAudio("/api/voices/export", "voices.zip");
+
+// --- GPU workers (admin) ----------------------------------------------------------------------------------
+
+export interface GpuWorker {
+  id: string; name: string; url: string; enabled: boolean; token_set: boolean
+  state: "online" | "offline" | "disabled" | "starting"; loaded: string | null
+  job: { id: string; voice: string; started_at: string } | null
+}
+export interface ProbeResult { ok: boolean; message: string; loaded?: string | null; warnings?: string[] }
+export const getWorkers = () => json<GpuWorker[]>("/api/admin/workers");
+export const addWorker = (body: { name: string; url: string; token: string }) =>
+  json<GpuWorker>("/api/admin/workers", { method: "POST", body: JSON.stringify(body) });
+export const updateWorker = (id: string, body: { name?: string; url?: string; token?: string; enabled?: boolean }) =>
+  json<GpuWorker>(`/api/admin/workers/${id}`, { method: "PATCH", body: JSON.stringify(body) });
+export const removeWorker = async (id: string) => { await call(`/api/admin/workers/${id}`, { method: "DELETE" }); };
+export const probeWorker = (body: { url: string; token?: string; id?: string }) =>
+  json<ProbeResult>("/api/admin/workers/probe", { method: "POST", body: JSON.stringify(body) });

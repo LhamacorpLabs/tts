@@ -7,11 +7,27 @@ API, database and audio storage. Users sign in through your auth-service; every 
 1. In auth-service, register an account for the backend (not ADMIN, email verified).
 2. Give it an IAM policy on the queue resource, e.g. `smq:dev/tts-request` (the value of `QUEUE_NAME`): CreateQueue, GetQueueAttributes, SendMessage, ReceiveMessage, DeleteMessage, ChangeMessageVisibility.
 3. Start the GPU worker first (see its README) and note its URL and `WORKER_TOKEN`.
-4. `cp .env.example .env` and fill in `AUTH_API`, `SMQ_API`, `SMQ_USERNAME`, `SMQ_PASSWORD`, `WORKER_URL`, `WORKER_TOKEN`, `CORS_ORIGINS`.
+4. `cp .env.example .env` and fill in `AUTH_API`, `SMQ_API`, `SMQ_USERNAME`, `SMQ_PASSWORD`, `WORKER_URL`, `WORKER_TOKEN`, `CORS_ORIGINS`. (`WORKER_URL` and `WORKER_TOKEN` only register your first GPU worker; more are added in the app, see [GPU workers](#gpu-workers).)
 5. `docker compose up -d --build`.
 6. Check `curl localhost:8000/api/health`: `"gpu": true` means the worker answered.
 
 Models, their loading and the idle unload all live in the worker. `catalog.yaml` here lists the kinds, preset voices and languages users can choose; keep it in step with the worker's `models.yaml`.
+
+## GPU workers
+
+Any number of GPU workers can serve the one queue. Each is a `gpu-worker` container on a server with its own GPU. When jobs start to pile up, start another one and register it; no restart or redeploy of the backend is needed.
+
+Admins and moderators get a **GPUs** page in the app (and the `/api/admin/workers` endpoints behind it):
+
+- **Add** a worker with a name, its address and its `WORKER_TOKEN`. Plain `http://` on your LAN is fine, for example `http://192.168.178.165:9000`. **Test connection** checks that it answers, that it accepts the token, and that it offers the kinds, preset voices and languages in `catalog.yaml`.
+- **Disable** stops giving it jobs; the job it is running finishes first. **Enable** brings it back. Editing the address or token works the same way.
+- **Remove** deletes it. A job it was running is failed with a message, and the person can retry it.
+
+How it works: every enabled worker gets its own consumer thread and its own view of its GPU's loaded model, all reading the same SMQ queue. A job is claimed atomically, so it runs on exactly one worker. A worker that is down stops pulling messages and the others keep going. There is no model-aware routing: whichever worker is free takes the next message. The backend itself stays a single instance (SQLite on NFS), the workers are what scale.
+
+`WORKER_URL` and `WORKER_TOKEN` are only a seed: when no worker is registered yet, they become the first one (called `default`). After that the table is the source of truth, so remove them from the environment once you have registered your workers. Tokens are stored in plain text in the database under `DATA_DIR`, and are never returned by the API.
+
+The address must be `http(s)://host:port`. Link-local addresses (169.254.x.x, fe80::), which is where cloud metadata services live, are refused; the check resolves the host name, but it is done when you save, not on every request.
 
 ## Failures, retries and time limits
 

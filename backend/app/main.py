@@ -12,6 +12,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import soundfile as sf
+import yaml
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
@@ -19,11 +20,11 @@ from pydantic import BaseModel
 
 from .auth import AuthClient, AuthUnavailable, Unauthorized, User
 from .config import Settings
-from .consumer import Consumer
 from .db import Store, new_id
 from . import peaks as waveform
 from .effects import Effects, render_wav
 from .remote import RemoteManager
+from .workers import ManagerFactory, WorkerPool, check_worker_url
 from .smq import SmqClient, SmqError
 from .watchdog import reap
 
@@ -43,6 +44,26 @@ class JobCreate(BaseModel):
 
 class VoiceRename(BaseModel):
     name: str
+
+
+class WorkerCreate(BaseModel):
+    name: str
+    url: str
+    token: str
+    enabled: bool = True
+
+
+class WorkerUpdate(BaseModel):
+    name: str | None = None
+    url: str | None = None
+    token: str | None = None      # empty or missing: keep the saved one
+    enabled: bool | None = None
+
+
+class WorkerProbe(BaseModel):
+    url: str
+    token: str = ""               # empty: use the saved token of worker `id`
+    id: str | None = None
 
 
 class EffectPresetCreate(BaseModel):
@@ -94,18 +115,25 @@ def voices_zip(voices: list[dict]) -> bytes:
     return buffer.getvalue()
 
 
+MAX_WORKERS = 32
+
+
 def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None, auth: AuthClient | None = None,
-               manager: RemoteManager | None = None, start_consumer: bool | None = None) -> FastAPI:
+               manager_factory: ManagerFactory | None = None, start_consumer: bool | None = None) -> FastAPI:
     if not logging.getLogger().handlers:
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     settings = settings or Settings.from_env()
     store = Store(settings.data_dir / "tts.db", settings.sqlite_journal_mode)
-    manager = manager or RemoteManager.from_file(settings.catalog_path, settings.worker_url, settings.worker_token,
-                                                 timeout=settings.worker_timeout)
+    catalog = yaml.safe_load(Path(settings.catalog_path).read_text())
+    manager_factory = manager_factory or (
+        lambda row: RemoteManager(catalog, row["url"], row["token"], timeout=settings.worker_timeout))
     smq = smq or SmqClient(settings.auth_api, settings.smq_api, settings.smq_username, settings.smq_password)
     auth = auth or AuthClient(settings.auth_api, settings.token_cache_seconds)
-    consumer = Consumer(settings, store, smq, manager)
     run_consumer = settings.run_consumer if start_consumer is None else start_consumer
+    pool = WorkerPool(settings, store, smq, manager_factory, run_threads=run_consumer)
+    pool.seed()
+    if not run_consumer:
+        pool.reconcile()          # the consumers exist (tests drive them by hand) but no thread runs them
     stop = threading.Event()
 
     def watch() -> None:
@@ -121,23 +149,18 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
             smq.ensure_queue(settings.queue, settings.visibility_seconds)
         except Exception as exc:  # keep starting; the consumer retries with backoff
             log.warning("could not verify queue %s: %s", settings.queue, exc)
-        thread = None
         if run_consumer:
-            thread = threading.Thread(target=consumer.run_forever, args=(stop,), name="consumer", daemon=True)
-            thread.start()
+            pool.reconcile()
             threading.Thread(target=watch, name="watchdog", daemon=True).start()
         yield
         stop.set()
-        consumer.wake()
-        if thread:
-            thread.join(timeout=5)
+        pool.stop()
 
     app = FastAPI(title="TTS backend", lifespan=lifespan)
     if settings.cors_origins:
         app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_methods=["*"],
                            allow_headers=["*"])
-    app.state.settings, app.state.store, app.state.manager = settings, store, manager
-    app.state.smq, app.state.consumer = smq, consumer
+    app.state.settings, app.state.store, app.state.pool, app.state.smq = settings, store, pool, smq
 
     # --- helpers --------------------------------------------------------------------------------------------
 
@@ -153,6 +176,11 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         user = identify(authorization)
         if not user.email_verified:
             raise HTTPException(403, "email_not_verified")
+        return user
+
+    def require_admin(user: User = Depends(get_user)) -> User:
+        if not user.can_manage_workers:
+            raise HTTPException(403, "Only admins and moderators can manage GPU workers.")
         return user
 
     def stored_peaks(table: str, row: dict, path: str | None) -> list[int] | None:
@@ -208,9 +236,16 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
 
     # --- general --------------------------------------------------------------------------------------------
 
+    def gpu_state() -> dict:
+        """Is any GPU worker answering, and what does the first one that does have loaded."""
+        health = pool.health()
+        up = [consumer for _row, consumer, is_up in health if is_up]
+        return {"gpu": bool(up), "loaded": up[0].manager.loaded_kind if up else None,
+                "workers": {"online": len(up), "total": len(health)}}
+
     @app.get("/api/health")
     def health():
-        return {"status": "ok", "gpu": manager.available(), "loaded": manager.loaded_kind}
+        return {"status": "ok", **gpu_state()}
 
     @app.get("/api/me")
     def me(authorization: str | None = Header(default=None)):
@@ -222,7 +257,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
 
     @app.get("/api/config")
     def config(_user: User = Depends(get_user)):
-        return {"kinds": manager.kinds, "presets": manager.presets, "languages": manager.languages,
+        return {"kinds": catalog["kinds"], "presets": catalog["presets"], "languages": catalog["languages"],
                 "consent_text": settings.consent_text, "max_text_chars": settings.max_text_chars,
                 "max_queued_per_user": settings.max_queued_per_user,
                 "reference_seconds": {"min": settings.min_ref_seconds, "max": settings.max_ref_seconds}}
@@ -233,14 +268,13 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
             counts = smq.counts(settings.queue)
         except SmqError as exc:
             raise HTTPException(503, f"Queue unavailable: {exc}")
-        gpu = manager.available()
-        return {"queue": counts, "gpu": gpu, "loaded": manager.loaded_kind if gpu else None}
+        return {"queue": counts, **gpu_state()}
 
     # --- voices ---------------------------------------------------------------------------------------------
 
     @app.get("/api/voices")
     def list_voices(user: User = Depends(get_user)):
-        return {"presets": [{"id": name, "name": name} for name in manager.presets],
+        return {"presets": [{"id": name, "name": name} for name in catalog["presets"]],
                 "clones": [vview(v) for v in store.list_voices(user.id)]}
 
     @app.post("/api/voices", status_code=201)
@@ -311,17 +345,17 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
 
     @app.post("/api/jobs", status_code=201)
     def create_job(body: JobCreate, user: User = Depends(get_user)):
-        if body.kind not in ("preset", "clone") or body.kind not in manager.kinds:
+        if body.kind not in ("preset", "clone") or body.kind not in catalog["kinds"]:
             raise HTTPException(422, f"Unknown kind '{body.kind}'.")
         text = body.text.strip()
         if not text:
             raise HTTPException(422, "The text is empty.")
         if len(text) > settings.max_text_chars:
             raise HTTPException(422, f"The text is longer than {settings.max_text_chars} characters.")
-        if body.language not in manager.languages:
+        if body.language not in catalog["languages"]:
             raise HTTPException(422, f"Unsupported language '{body.language}'.")
         if body.kind == "preset":
-            if body.voice not in manager.presets:
+            if body.voice not in catalog["presets"]:
                 raise HTTPException(404, f"Unknown preset voice '{body.voice}'.")
             label = body.voice
         else:
@@ -336,7 +370,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
     def enqueue(job: dict) -> dict:
         try:
             smq.send(settings.queue, json.dumps({"jobId": job["id"]}))
-            consumer.wake()                      # start now, however long the idle poll delay has grown
+            pool.wake()                          # start now, however long the idle poll delay has grown
         except SmqError as exc:
             log.error("could not queue job %s: %s", job["id"], exc)
             store.fail(job["id"], "Could not put the job in the queue")
@@ -374,6 +408,81 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
     def render_job(job_id: str, fx: Effects, user: User = Depends(get_user)):
         """Apply effects to the stored raw audio on the CPU. Nothing is saved; the original stays untouched."""
         return Response(render_wav(audio_path(job_for(user, job_id)), fx), media_type="audio/wav")
+
+    # --- GPU workers (admin) --------------------------------------------------------------------------------
+
+    def worker_fields(name: str | None, url: str | None, token: str | None, *, others: list[dict]) -> dict:
+        fields: dict = {}
+        if name is not None:
+            name = name.strip()
+            if not 1 <= len(name) <= 60:
+                raise HTTPException(422, "The worker name must be 1 to 60 characters.")
+            fields["name"] = name
+        if url is not None:
+            try:
+                fields["url"] = check_worker_url(url)
+            except ValueError as exc:
+                raise HTTPException(422, str(exc))
+            if any(o["url"] == fields["url"] for o in others):
+                raise HTTPException(409, "A worker with this address is already registered.")
+        if token:
+            fields["token"] = token.strip()
+        return fields
+
+    def worker_view(worker_id: str) -> dict:
+        return next(v for v in pool.views() if v["id"] == worker_id)
+
+    @app.get("/api/admin/workers")
+    def list_workers(_admin: User = Depends(require_admin)):
+        return pool.views()
+
+    @app.post("/api/admin/workers", status_code=201)
+    def add_worker(body: WorkerCreate, _admin: User = Depends(require_admin)):
+        existing = store.list_workers()
+        if len(existing) >= MAX_WORKERS:
+            raise HTTPException(422, f"At most {MAX_WORKERS} workers can be registered.")
+        if not body.token.strip():
+            raise HTTPException(422, "The worker's token is required.")
+        fields = worker_fields(body.name, body.url, body.token, others=existing)
+        row = store.add_worker(fields["name"], fields["url"], fields["token"], body.enabled)
+        pool.reconcile()
+        return worker_view(row["id"])
+
+    @app.patch("/api/admin/workers/{worker_id}")
+    def edit_worker(worker_id: str, body: WorkerUpdate, _admin: User = Depends(require_admin)):
+        if store.get_worker(worker_id) is None:
+            raise HTTPException(404, "Worker not found")
+        others = [w for w in store.list_workers() if w["id"] != worker_id]
+        fields = worker_fields(body.name, body.url, body.token, others=others)
+        if body.enabled is not None:
+            fields["enabled"] = body.enabled
+        store.update_worker(worker_id, **fields)
+        pool.reconcile()
+        return worker_view(worker_id)
+
+    @app.delete("/api/admin/workers/{worker_id}", status_code=204)
+    def remove_worker(worker_id: str, _admin: User = Depends(require_admin)):
+        if store.get_worker(worker_id) is None:
+            raise HTTPException(404, "Worker not found")
+        store.delete_worker(worker_id)
+        pool.reconcile()          # fails the job it was running, if any
+        return Response(status_code=204)
+
+    @app.post("/api/admin/workers/probe")
+    def probe_worker(body: WorkerProbe, _admin: User = Depends(require_admin)):
+        """Try an address and token before (or after) saving them. Always answers 200; `ok` says how it went."""
+        try:
+            url = check_worker_url(body.url)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc))
+        token = body.token.strip()
+        if not token and body.id and (saved := store.get_worker(body.id)):
+            token = saved["token"]
+        probe_manager = manager_factory({"id": body.id, "name": "probe", "url": url, "token": token, "enabled": 1})
+        try:
+            return probe_manager.probe()
+        finally:
+            probe_manager.close()
 
     @app.get("/api/effect-presets")
     def list_effect_presets(user: User = Depends(get_user)):

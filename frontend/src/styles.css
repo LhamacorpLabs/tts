@@ -248,6 +248,20 @@ label.inline { display: flex; align-items: center; gap: 8px; color: var(--soft);
   .chip select, .chip input { min-height: 40px; }
 }
 
+/* GPU workers (admin) */
+.wlist { display: flex; flex-direction: column; gap: 12px; }
+.wcard { background: var(--panel); border: 1px solid var(--line2); border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.wcard.off { opacity: .7; }
+.whead { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; } .whead .grow { overflow-wrap: anywhere; }
+.wacts { display: flex; gap: 8px; flex-wrap: wrap; } .wacts .btn { padding: 7px 12px; font-size: 13px; }
+.btn.danger { color: var(--bad); border-color: rgba(255,154,145,.35); }
+.wedit, .wadd { display: flex; flex-direction: column; gap: 12px; }
+.wedit label, .wadd label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--soft); }
+.wedit input, .wadd input { width: 100%; background: var(--field); border: 1px solid var(--line2); border-radius: 10px; padding: 10px 12px; }
+.wadd { max-width: 560px; border-top: 1px solid var(--line); padding-top: 20px; }
+.probe { display: flex; flex-direction: column; gap: 4px; font-size: 13px; } .probe .ok { color: var(--good); } .probe .warn { color: #E8C468; }
+.wcard .dot:not(.good):not(.bad) { background: #5B5E6B; }
+
 /* email not verified */
 .navlink.locked { color: #8A8C98; cursor: default; } .navlink.locked small { margin-left: auto; font-size: 11px; }
 .user .name { display: flex; align-items: center; gap: 8px; }

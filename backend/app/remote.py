@@ -76,6 +76,7 @@ class RemoteManager:
         self.kinds: list[str] = list(catalog["kinds"])
         self.presets: list[str] = list(catalog["presets"])
         self.languages: list[str] = list(catalog["languages"])
+        self._owns_http = http is None
         self.http = http or httpx.Client(base_url=url.rstrip("/"))
         self.headers = {"Authorization": f"Bearer {token}"}
         self.timeout = timeout          # the first request after an idle spell includes loading a model
@@ -83,6 +84,10 @@ class RemoteManager:
         self.loaded_kind: str | None = None    # best effort: the worker may have unloaded since
         self._up: bool | None = None
         self._checked = float("-inf")
+
+    def close(self) -> None:
+        if self._owns_http:
+            self.http.close()
 
     @classmethod
     def from_file(cls, path: Path, url: str, token: str, **kwargs) -> "RemoteManager":
@@ -108,6 +113,38 @@ class RemoteManager:
     def available(self) -> bool:
         return self.refresh()
 
+    def probe(self) -> dict:
+        """One live check for the admin page: is the worker up, does it accept this token, and does it offer what the
+        backend's catalog promises users? Never raises."""
+        try:
+            health = self.http.get("/health", timeout=3.0)
+        except httpx.HTTPError as exc:
+            return {"ok": False, "message": f"Cannot reach the worker ({type(exc).__name__})."}
+        if health.status_code != 200:
+            return {"ok": False, "message": f"The worker answered {health.status_code} on /health (is it restarting?)."}
+        try:
+            info = self.http.get("/v1/info", headers=self.headers, timeout=3.0)
+        except httpx.HTTPError as exc:
+            return {"ok": False, "message": f"Cannot reach the worker ({type(exc).__name__})."}
+        if info.status_code in (401, 403):
+            return {"ok": False, "message": "The worker rejected the token."}
+        if info.status_code != 200:
+            return {"ok": False, "message": f"The worker answered {info.status_code} on /v1/info."}
+        try:
+            offered = info.json()
+        except ValueError:
+            return {"ok": False, "message": "That does not look like a TTS GPU worker."}
+        warnings = []
+        for field, wanted in (("kinds", self.kinds), ("presets", self.presets), ("languages", self.languages)):
+            missing = [item for item in wanted if item not in (offered.get(field) or [])]
+            if missing:
+                warnings.append(f"The worker does not offer these {field}: {', '.join(missing)}.")
+        try:
+            loaded = health.json().get("loaded")
+        except ValueError:
+            loaded = None
+        return {"ok": True, "message": "Reachable, and the token is accepted.", "loaded": loaded, "warnings": warnings}
+
     # --- synthesis ------------------------------------------------------------------------------------------
 
     def engine_for(self, kind: str) -> RemoteEngine:
@@ -128,7 +165,7 @@ class RemoteManager:
             self._up = False
             raise WorkerUnavailable(_detail(res) if "detail" in res.text else f"The GPU worker is unavailable ({res.status_code}).")
         if res.status_code in (401, 403):
-            raise WorkerError("The GPU worker rejected the backend's token (check WORKER_TOKEN).")
+            raise WorkerError("The GPU worker rejected the backend's token (check the worker's token in the admin page).")
         if res.status_code != 200:
             raise WorkerError(_detail(res))
         self._up = True
