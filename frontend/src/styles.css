@@ -493,3 +493,6 @@ table.an-t { width: 100%; border-collapse: collapse; font-size: 13px; }
 .nf-path b { color: var(--bad); font-weight: 500; }
 .nf-acts { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 4px; }
 @media (prefers-reduced-motion: reduce) { .nf-glyph i { animation: none; } }
+
+.search { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: 13px; color: var(--text); width: 140px; min-width: 0; }
+.icon-btn.mp3 { font-size: 10px; font-weight: 600; letter-spacing: .02em; }

@@ -24,7 +24,7 @@ from .auth import AuthClient, AuthUnavailable, Unauthorized, User
 from .config import Settings
 from .db import Store, new_id, now_iso
 from . import peaks as waveform
-from .effects import Effects, render_wav
+from .effects import Effects, render_wav, to_mp3
 from .remote import RemoteManager
 from . import shares as sharing
 from .workers import ManagerFactory, WorkerPool, check_worker_url
@@ -448,8 +448,11 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         return jview(job_for(user, job_id))
 
     @app.get("/api/jobs/{job_id}/audio")
-    def job_audio(job_id: str, user: User = Depends(get_user)):
-        return FileResponse(audio_path(job_for(user, job_id)), media_type="audio/wav")
+    def job_audio(job_id: str, format: str = Query("wav", pattern="^(wav|mp3)$"), user: User = Depends(get_user)):
+        path = audio_path(job_for(user, job_id))
+        if format == "mp3":
+            return Response(to_mp3(path), media_type="audio/mpeg")
+        return FileResponse(path, media_type="audio/wav")
 
     @app.put("/api/jobs/{job_id}/favorite")
     def favorite_job(job_id: str, user: User = Depends(get_user)):
