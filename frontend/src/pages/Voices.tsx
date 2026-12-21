@@ -1,10 +1,10 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { AppConfig, CloneVoice, Voices as VoiceList, deleteVoice, exportAllVoices, exportVoice, getStorage, getVoices, removeVoiceImage, renameVoice, getTranscription, transcribeVoice, uploadVoice, uploadVoiceImage, Storage } from "../api";
+import { AppConfig, CloneVoice, Voices as VoiceList, deleteVoice, exportAllVoices, exportVoice, getVoices, removeVoiceImage, renameVoice, getTranscription, transcribeVoice, uploadVoice, uploadVoiceImage } from "../api";
 import Library from "./Library";
 import ConfirmDialog from "../components/ConfirmDialog";
 import MoreMenu from "../components/MoreMenu";
 import ShareVoiceDialog from "../components/ShareVoiceDialog";
-import StorageMeter, { fmtBytes } from "../components/StorageMeter";
+import { fmtBytes } from "../components/StorageMeter";
 import { Avatar, Icon, Wave } from "../ui";
 import { useAudioPlayer } from "../useAudioPlayer";
 import { usePoll } from "../usePoll";
@@ -26,7 +26,6 @@ export default function Voices({ config, tab, onTab, onUse }: { config: AppConfi
   const shown: VoicesTab = tab === "library" ? "library" : presetsTab ? "presets" : "mine";
   const goTab = (t: VoicesTab) => { setPresetsTab(t === "presets"); onTab(t); };
   const [voices, setVoices] = useState<VoiceList | null>(null);
-  const [storage, setStorage] = useState<Storage | null>(null);
   const [name, setName] = useState("");
   const [transcript, setTranscript] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -45,7 +44,6 @@ export default function Voices({ config, tab, onTab, onUse }: { config: AppConfi
   const [step, setStep] = useState(0);   // the clone dialog: 0 closed, then 1 recording, 2 words, 3 details
 
   const refresh = useCallback(async () => {
-    getStorage().then(setStorage).catch(() => {});   // a meter that cannot load is simply not shown
     setVoices(await getVoices());
   }, []);
   usePoll(refresh, 60000);
@@ -146,7 +144,7 @@ export default function Voices({ config, tab, onTab, onUse }: { config: AppConfi
     <div className="studio">
       <section className="center">
         <header className="pagehead"><div><h1>Voices</h1><p className="muted">Clone your own voice, share it, or add one from the library. Cloned voices stay private until you share them.</p></div>
-          <div className="pageactions"><StorageMeter storage={storage} /><button className="btn primary" onClick={() => setStep(1)}><Icon name="plus" size={16} />Clone a voice</button></div></header>
+          <div className="pageactions"><button className="btn primary" onClick={() => setStep(1)}><Icon name="plus" size={16} />Clone a voice</button></div></header>
 
         <div className="tabs" role="group" aria-label="Voices">
           <button aria-pressed={shown === "mine"} onClick={() => goTab("mine")}>My voices<span className="count" aria-hidden="true">{voices?.clones.length ?? 0}</span></button>

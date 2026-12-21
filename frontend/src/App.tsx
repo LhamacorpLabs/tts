@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppConfig, QueueStatus, Session, getConfig, getMe, getQueue, isBackendDown, setUnauthorizedHandler } from "./api";
+import { AppConfig, QueueStatus, Session, Storage, getConfig, getMe, getQueue, getStorage, isBackendDown, setUnauthorizedHandler } from "./api";
+import StorageMeter from "./components/StorageMeter";
 import { useProfile } from "./avatar";
 import { clearSession, consumeCallback, loadSession } from "./session";
 import { Icon, Mark } from "./ui";
@@ -63,6 +64,8 @@ function UserMenu({ shownName, avatar, admin, onAccount, onSignOut }: { shownNam
 function Sidebar({ page, setPage, session, onSignOut, profileVersion }: { page: Page; setPage: (p: Page) => void; session: Session; onSignOut: () => void; profileVersion: number }) {
   const [queue, setQueue] = useState<QueueStatus | null>(null);
   usePoll(async () => setQueue(await getQueue()), 5000);
+  const [storage, setStorage] = useState<Storage | null>(null);
+  usePoll(async () => { try { setStorage(await getStorage()); } catch { /* a meter that cannot load is simply not shown */ } }, 15000);
   const waiting = queue ? queue.queue.available + queue.queue.inFlight : 0;
 
   const { avatar, displayName } = useProfile(session.token, profileVersion);
@@ -84,7 +87,8 @@ function Sidebar({ page, setPage, session, onSignOut, profileVersion }: { page: 
         {canManageGpus && <button className={`navlink ${page === "gpus" ? "active" : ""}`} onClick={() => setPage("gpus")}><Icon name="server" size={18} />GPUs</button>}
       </nav>
       <span className="spacer" />
-      <div className="status" role="status">
+      <div className="status">
+        <div role="status">
         {!queue ? <span className="muted">Checking the GPU…</span> : (
           <>
             <div className="statusline"><span className={`dot ${online ? "good live" : "bad"}`} />{!online ? "GPU offline" : fleet
@@ -98,6 +102,8 @@ function Sidebar({ page, setPage, session, onSignOut, profileVersion }: { page: 
             ) : <div className="qrow"><span>Jobs will wait</span></div>}
           </>
         )}
+      </div>
+        <StorageMeter storage={storage} variant="side" />
       </div>
       <UserMenu shownName={shownName} avatar={avatar} admin={session.roles.includes("ADMIN")} onAccount={() => setPage("account")} onSignOut={onSignOut} />
     </aside>
