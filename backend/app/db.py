@@ -245,8 +245,8 @@ class Store:
     def get_job(self, job_id: str) -> dict | None:
         return self._one("SELECT * FROM jobs WHERE id=?", (job_id,))
 
-    def list_jobs(self, owner_id: str | None, limit: int, offset: int, favorites_only: bool = False,
-                  state: str = "all", q: str = "") -> list[dict]:
+    @staticmethod
+    def _job_filter(owner_id: str | None, favorites_only: bool, state: str, q: str) -> tuple[str, list]:
         where, args = [], []
         if state == "active":
             where.append("state IN ('queued','running')")
@@ -259,8 +259,17 @@ class Store:
             where.append("owner_id=?"); args.append(owner_id)
         if favorites_only:
             where.append("favorite=1")
-        clause = f" WHERE {' AND '.join(where)}" if where else ""
+        return (f" WHERE {' AND '.join(where)}" if where else ""), args
+
+    def list_jobs(self, owner_id: str | None, limit: int, offset: int, favorites_only: bool = False,
+                  state: str = "all", q: str = "") -> list[dict]:
+        clause, args = self._job_filter(owner_id, favorites_only, state, q)
         return self._all(f"SELECT * FROM jobs{clause} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?", (*args, limit, offset))
+
+    def count_jobs(self, owner_id: str | None, favorites_only: bool = False, state: str = "all", q: str = "") -> int:
+        clause, args = self._job_filter(owner_id, favorites_only, state, q)
+        row = self._one(f"SELECT COUNT(*) AS n FROM jobs{clause}", tuple(args))
+        return row["n"] if row else 0
 
     def set_favorite(self, job_id: str, favorite: bool) -> None:
         self._exec("UPDATE jobs SET favorite=? WHERE id=?", (1 if favorite else 0, job_id))

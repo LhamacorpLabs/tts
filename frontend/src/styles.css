@@ -643,6 +643,8 @@ table.an-t { width: 100%; border-collapse: collapse; font-size: 13px; }
 .pickfoot { display: block !important; }
 .linkbtn { background: none; border: 0; padding: 0; color: var(--text); text-decoration: underline; font: inherit; }
 
-.pager { flex-direction: row; display: flex; align-items: center; justify-content: center; gap: 16px; padding: 4px 0; }
+.pager { flex-direction: row; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 4px 0; flex-wrap: wrap; }
 .pager .btn { padding: 6px 14px; font-size: 13px; }
+.pager .btn[aria-pressed=true] { background: rgba(255,255,255,.1); border-color: var(--line2); }
+.pager .btn { min-width: 36px; }
 .pager .btn:disabled { opacity: .4; cursor: default; }

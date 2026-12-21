@@ -86,8 +86,15 @@ export const getStorage = () => json<Storage>("/api/storage");
 export const getVoices = () => json<Voices>("/api/voices");
 export const getQueue = () => json<QueueStatus>("/api/queue");
 export interface JobQuery { limit?: number; offset?: number; all?: boolean; favorite?: boolean; state?: "all" | "active" | "done"; q?: string }
-export const getJobs = ({ limit = 50, offset = 0, all = false, favorite = false, state = "all", q = "" }: JobQuery = {}) =>
-  json<Job[]>(`/api/jobs?limit=${limit}&offset=${offset}${all ? "&all=true" : ""}${favorite ? "&favorite=true" : ""}${state !== "all" ? `&state=${state}` : ""}${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}`);
+const jobsPath = ({ limit = 50, offset = 0, all = false, favorite = false, state = "all", q = "" }: JobQuery = {}) =>
+  `/api/jobs?limit=${limit}&offset=${offset}${all ? "&all=true" : ""}${favorite ? "&favorite=true" : ""}${state !== "all" ? `&state=${state}` : ""}${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}`;
+export const getJobs = (query: JobQuery = {}) => json<Job[]>(jobsPath(query));
+// One page of jobs and how many match in all; the count comes in a header, so a server that omits it reads as "just these".
+export const getJobsPage = async (query: JobQuery): Promise<{ rows: Job[]; total: number }> => {
+  const res = await call(jobsPath(query));
+  const rows: Job[] = await res.json();
+  return { rows, total: Number(res.headers.get("X-Total-Count")) || (query.offset ?? 0) + rows.length };
+};
 export const setFavorite = (id: string, favorite: boolean) => json<Job>(`/api/jobs/${id}/favorite`, { method: favorite ? "PUT" : "DELETE" });
 export const createJob = (body: { kind: string; voice: string; text: string; language: string; instruct?: string }) =>
   json<Job>("/api/jobs", { method: "POST", body: JSON.stringify(body) });

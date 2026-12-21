@@ -552,10 +552,12 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
     @app.get("/api/jobs")
     def list_jobs(limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0), all: bool = False,
                   favorite: bool = False, state: str = Query("all", pattern="^(all|active|done)$"),
-                  q: str = Query("", max_length=200), user: User = Depends(get_user)):
+                  q: str = Query("", max_length=200), response: Response = None, user: User = Depends(get_user)):
         if all and not user.is_admin:
             raise HTTPException(403, "Only admins can list everyone's jobs.")
-        jobs = store.list_jobs(None if all else user.id, limit, offset, favorite, state, q)
+        owner = None if all else user.id
+        response.headers["X-Total-Count"] = str(store.count_jobs(owner, favorite, state, q))   # for the page numbers
+        jobs = store.list_jobs(owner, limit, offset, favorite, state, q)
         counts = store.share_counts([j["id"] for j in jobs if j["state"] == "done"])
         return [jview(j, counts.get(j["id"], 0)) for j in jobs]
 
