@@ -1,10 +1,10 @@
 """GPU worker: a thin HTTP service around the speech models. It keeps no state worth saving: no database, no
 audio storage, no users. The backend sends one chunk of text and gets a WAV back; it owns everything else.
 
-    GET  /health            no auth; {"status": "ok", "loaded": "preset" | "clone" | null}
+    GET  /health            no auth; {"status": "ok", "loaded": "preset" | "clone" | null, "models": [...]}
     GET  /v1/info           kinds, preset voices and languages this worker serves
     POST /v1/synthesize     multipart form -> audio/wav (one chunk of text)
-    POST /v1/transcribe     multipart form (ref_audio) -> {"text", "language"}; the model is freed right after
+    POST /v1/transcribe     multipart form (ref_audio) -> {"text", "language"}; the model is freed after its idle time
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 
-from .engines import ModelManager, SpeechRequest
+from .engines import TRANSCRIBE, GpuMemory, ModelManager, SpeechRequest, TorchGpu
 
 log = logging.getLogger("worker")
 
@@ -37,7 +37,8 @@ MAX_CACHED_REFS = 50
 
 def create_app(config: dict | None = None, *, token: str | None = None, idle_unload_seconds: float | None = None,
                max_chunk_chars: int | None = None, clock=time.monotonic, start_unloader: bool = True,
-               synthesis_timeout_seconds: float | None = None, transcribe_timeout_seconds: float | None = None, exit_fn=None, restart_delay: float = 1.0) -> FastAPI:
+               synthesis_timeout_seconds: float | None = None, transcribe_timeout_seconds: float | None = None, exit_fn=None, restart_delay: float = 1.0,
+               gpu_memory: GpuMemory | None = None, gpu_reserve_gb: float | None = None, gpu_hard_cap: bool | None = None) -> FastAPI:
     if not logging.getLogger().handlers:
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     token = token if token is not None else os.environ.get("WORKER_TOKEN", "")
@@ -60,16 +61,21 @@ def create_app(config: dict | None = None, *, token: str | None = None, idle_unl
     exit_fn = exit_fn or os._exit
     stuck = threading.Event()                    # set once a synthesis was abandoned: the process is about to restart
 
-    manager = ModelManager(config)
+    if gpu_reserve_gb is None and os.environ.get("GPU_RESERVE_GB"):
+        gpu_reserve_gb = float(os.environ["GPU_RESERVE_GB"])
+    if gpu_hard_cap is None and os.environ.get("GPU_HARD_CAP"):
+        gpu_hard_cap = os.environ["GPU_HARD_CAP"].strip().lower() not in ("0", "false", "no", "off")
+    manager = ModelManager(config, default_idle=idle, clock=clock, gpu=gpu_memory or TorchGpu(), reserve_gb=gpu_reserve_gb,
+                           hard_cap=gpu_hard_cap)
     gpu = threading.Lock()                       # one synthesis at a time; others wait their turn
     refs_dir = Path(tempfile.mkdtemp(prefix="tts-refs-"))
     stop = threading.Event()
 
     def unloader() -> None:
-        while not stop.wait(min(10.0, max(idle / 4, 0.05))):
+        while not stop.wait(min(10.0, max(manager.idle_check_seconds / 4, 0.05))):
             if gpu.acquire(blocking=False):
                 try:
-                    if manager.unload_if_idle(clock(), idle):
+                    if manager.unload_idle(clock()):
                         shutil.rmtree(refs_dir, ignore_errors=True)
                         refs_dir.mkdir(parents=True, exist_ok=True)
                 finally:
@@ -78,7 +84,7 @@ def create_app(config: dict | None = None, *, token: str | None = None, idle_unl
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         thread = None
-        if start_unloader and idle > 0:
+        if start_unloader and manager.idle_check_seconds > 0:
             thread = threading.Thread(target=unloader, name="unloader", daemon=True)
             thread.start()
         yield
@@ -153,12 +159,13 @@ def create_app(config: dict | None = None, *, token: str | None = None, idle_unl
     def health():
         if stuck.is_set():
             return JSONResponse({"status": "restarting", "loaded": None}, status_code=503)
-        return {"status": "ok", "loaded": manager.loaded_kind}
+        return {"status": "ok", "loaded": manager.loaded_kind, "models": manager.loaded_models}
 
     @app.get("/v1/info", dependencies=[Depends(require_token)])
     def info():
         return {"kinds": manager.kinds, "transcribe": manager.transcriber is not None, "presets": manager.presets, "languages": manager.languages,
-                "loaded": manager.loaded_kind, "max_chunk_chars": max_chars}
+                "loaded": manager.loaded_kind, "models": manager.loaded_models, "vram": manager.vram(),
+                "max_chunk_chars": max_chars}
 
     @app.post("/v1/synthesize", dependencies=[Depends(require_token)])
     def synthesize(kind: str = Form(...), text: str = Form(...), language: str = Form("English"),
@@ -193,7 +200,7 @@ def create_app(config: dict | None = None, *, token: str | None = None, idle_unl
             if stuck.is_set():
                 raise HTTPException(503, "The worker is restarting after a stuck job. Try again shortly.")
             try:
-                state, value = limited(lambda: manager.engine_for(kind), load_limit)   # may load or swap a model
+                state, value = limited(lambda: manager.engine_for(kind), load_limit)   # may load, or swap a model
                 if state == "timeout":
                     return abandon(f"Loading the model took longer than {load_limit:g} s")
                 if state == "error":
@@ -209,7 +216,7 @@ def create_app(config: dict | None = None, *, token: str | None = None, idle_unl
                 log.exception("synthesis failed")
                 return JSONResponse({"detail": describe(exc)}, status_code=500)
             finally:
-                manager.touch(clock())
+                manager.touch(kind, clock())
             loaded = manager.loaded_kind
         buffer = io.BytesIO()
         sf.write(buffer, audio, rate, format="WAV", subtype="PCM_16")
@@ -233,7 +240,13 @@ def create_app(config: dict | None = None, *, token: str | None = None, idle_unl
             if stuck.is_set():
                 raise HTTPException(503, "The worker is restarting after a stuck job. Try again shortly.")
             try:
-                state, value = limited(lambda: manager.transcriber.transcribe(path), transcribe_limit)
+                state, value = limited(manager.transcriber_for, load_limit)      # loads Whisper if it is not there
+                if state == "timeout":
+                    return abandon(f"Loading the transcription model took longer than {load_limit:g} s")
+                if state == "error":
+                    raise value
+                transcriber = value
+                state, value = limited(lambda: transcriber.transcribe(path), transcribe_limit)
                 if state == "timeout":
                     return abandon(f"The transcription took longer than {transcribe_limit:g} s")
                 if state == "error":
@@ -243,7 +256,7 @@ def create_app(config: dict | None = None, *, token: str | None = None, idle_unl
                 log.exception("transcription failed")
                 return JSONResponse({"detail": describe(exc)}, status_code=500)
             finally:
-                manager.touch(clock())
+                manager.touch(TRANSCRIBE, clock())
         return {"text": text, "language": language}
 
     return app

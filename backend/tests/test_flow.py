@@ -443,4 +443,4 @@ def test_a_transcription_that_times_out_fails_with_the_reason(client, app, token
     row = ask_transcript(client, tokens["alice"]).json()
     drain()
     failed = client.get(f"/api/voices/transcribe/{row['id']}", headers=tokens["alice"]).json()
-    assert failed["state"] == "failed" and "longer than 60 seconds" in failed["error"]
+    assert failed["state"] == "failed" and "did not answer the transcription in time" in failed["error"]
