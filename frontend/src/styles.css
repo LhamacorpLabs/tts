@@ -196,7 +196,9 @@ label.inline { display: flex; align-items: center; gap: 8px; color: var(--soft);
 .meta { flex: none; min-width: 84px; text-align: right; font-size: 12px; color: var(--muted); }
 .meta.running { color: var(--accent); } .meta.failed { color: var(--bad); }
 .acts { flex: none; display: flex; gap: 2px; min-width: 66px; justify-content: flex-end; }
-.fx-open, .fx-close, .sheet-handle, .scrim { display: none; }
+.sheet-handle, .scrim { display: none; }
+.fx-close { background: rgba(255,255,255,.06); }
+@media (min-width: 901px) { .inspector[data-hidden=true] { display: none; } }
 
 /* inspector / forms */
 .fx { display: flex; flex-direction: column; gap: 18px; }
@@ -254,8 +256,6 @@ audio.clip { width: 100%; height: 36px; }
   .inspector[data-open=true] { transform: none; visibility: visible; transition: transform .25s ease; }
   .scrim { display: block; position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,.6); }
   .sheet-handle { display: block; width: 40px; height: 4px; border-radius: 4px; background: rgba(255,255,255,.25); margin: 0 auto 14px; }
-  .fx-close, .fx-open { display: inline-flex; }
-  .fx-close { background: rgba(255,255,255,.06); }
 }
 @media (prefers-reduced-motion: reduce) { .inspector, .inspector[data-open=true] { transition: none; } }
 
