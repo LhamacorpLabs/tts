@@ -19,3 +19,11 @@ engines:
     # fp16 produced inf/nan during sampling on the GTX 1070, so this stays in fp32.
     dtype: float32
     attn: sdpa
+
+# Speech to text, used to pre-fill the transcript when someone clones a voice. It is loaded for each request and
+# freed from the GPU as soon as the clip is done, so it never stays in memory next to the speech model.
+transcriber:
+  engine: whisper
+  model: small
+  device: cuda
+  compute_type: int8

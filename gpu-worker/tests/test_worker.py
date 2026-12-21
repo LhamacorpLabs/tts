@@ -101,3 +101,51 @@ def test_running_out_of_memory_is_reported_in_plain_words(client, monkeypatch):
                         lambda self, request, chunk: (_ for _ in ()).throw(RuntimeError("CUDA out of memory. Tried to allocate 2 GiB")))
     res = preset(client, "anything")
     assert res.status_code == 500 and "ran out of memory" in res.json()["detail"] and "shorter text" in res.json()["detail"]
+
+
+def transcribe(client, data=None, **kwargs):
+    return client.post("/v1/transcribe", files={"ref_audio": ("a.wav", data or wav_bytes(), "audio/wav")},
+                       headers=AUTH, **kwargs)
+
+
+def test_a_clip_is_transcribed_and_the_model_is_freed_afterwards(client, app):
+    transcriber = app.state.manager.transcriber
+    res = transcribe(client)
+    assert res.status_code == 200 and res.json() == {"text": "This is a fake transcript.", "language": "en"}
+    assert transcriber.loads == 1 and not transcriber.loaded          # loaded for the clip, offloaded after it
+    assert client.get("/health").json()["loaded"] is None             # and the speech model was never touched
+
+
+def test_transcription_needs_the_token_and_a_readable_clip(client):
+    assert client.post("/v1/transcribe", files={"ref_audio": ("a.wav", wav_bytes(), "audio/wav")}).status_code == 401
+    assert transcribe(client, b"not audio").status_code == 422
+
+
+def test_a_failed_transcription_is_a_500_and_the_worker_stays_healthy(client, app):
+    app.state.manager.transcriber.cfg["fail"] = True
+    res = transcribe(client)
+    assert res.status_code == 500 and "fake transcriber failure" in res.json()["detail"]
+    assert not app.state.manager.transcriber.loaded
+    app.state.manager.transcriber.cfg["fail"] = False
+    assert transcribe(client).status_code == 200
+
+
+def test_the_whisper_weights_are_released_even_when_transcription_raises(monkeypatch):
+    import sys, types
+    from app.engines import WhisperTranscriber
+    freed = []
+
+    class Model:
+        def __init__(self, name, device, compute_type):
+            assert (name, device, compute_type) == ("small", "cuda", "int8")
+
+        def transcribe(self, path, **kwargs):
+            raise RuntimeError("decode failed")
+
+        def __del__(self):
+            freed.append(True)
+
+    monkeypatch.setitem(sys.modules, "faster_whisper", types.SimpleNamespace(WhisperModel=Model))
+    with pytest.raises(RuntimeError):
+        WhisperTranscriber({"model": "small", "device": "cuda", "compute_type": "int8"}).transcribe("x.wav")
+    assert freed == [True]

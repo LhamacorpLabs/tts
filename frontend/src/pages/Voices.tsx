@@ -1,5 +1,5 @@
-import { FormEvent, useCallback, useRef, useState } from "react";
-import { AppConfig, CloneVoice, Voices as VoiceList, deleteVoice, exportAllVoices, exportVoice, getStorage, getVoices, removeVoiceImage, renameVoice, uploadVoice, uploadVoiceImage, Storage } from "../api";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { AppConfig, CloneVoice, Voices as VoiceList, deleteVoice, exportAllVoices, exportVoice, getStorage, getVoices, removeVoiceImage, renameVoice, transcribeVoice, uploadVoice, uploadVoiceImage, Storage } from "../api";
 import ConfirmDialog from "../components/ConfirmDialog";
 import MoreMenu from "../components/MoreMenu";
 import ShareVoiceDialog from "../components/ShareVoiceDialog";
@@ -25,6 +25,12 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
   const [transcript, setTranscript] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [consent, setConsent] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
+  const [suggested, setSuggested] = useState(false);     // the text came from the speech model, not from the person
+  const [checked, setChecked] = useState(false);         // ...and the person confirmed it matches the recording
+  const [clipUrl, setClipUrl] = useState("");
+  const [note, setNote] = useState("");
+  const attempt = useRef(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [sharing, setSharing] = useState<CloneVoice | null>(null);
@@ -37,13 +43,40 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
   }, []);
   usePoll(refresh, 60000);
 
+  // A preview of the chosen clip, so the person can listen while checking the suggested words.
+  useEffect(() => {
+    if (!file || typeof URL.createObjectURL !== "function") { setClipUrl(""); return; }
+    const url = URL.createObjectURL(file);
+    setClipUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  async function suggest(chosen: File) {
+    const mine = ++attempt.current;                      // a newer pick makes an older answer stale
+    setTranscribing(true); setNote(""); setSuggested(false); setChecked(false);
+    try {
+      const { text } = await transcribeVoice(chosen);
+      if (mine !== attempt.current) return;
+      if (text) { setTranscript(text); setSuggested(true); }
+      else setNote("No speech was found in this clip. Type the words yourself.");
+    } catch (err) {
+      if (mine === attempt.current) setNote(`${(err as Error).message}`);
+    } finally { if (mine === attempt.current) setTranscribing(false); }
+  }
+
+  function pick(chosen: File | null) {
+    setFile(chosen); setTranscript(""); setSuggested(false); setChecked(false); setNote("");
+    if (chosen) void suggest(chosen); else { attempt.current++; setTranscribing(false); }
+  }
+
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!file) return;
     setBusy(true); setError("");
     try {
       await uploadVoice({ name: name.trim(), transcript: transcript.trim(), consent, file });
-      setName(""); setTranscript(""); setFile(null); setConsent(false);
+      attempt.current++;
+      setName(""); setTranscript(""); setFile(null); setConsent(false); setSuggested(false); setChecked(false); setNote("");
       (e.target as HTMLFormElement).reset();
       await refresh();
     } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
@@ -141,18 +174,28 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
               <span className="dz-icon"><Icon name="upload" size={17} /></span>
               <span className="ellip">{file ? <><strong>{file.name}</strong><br /><span className="muted small">click to replace</span></>
                 : <><strong>Choose an audio file</strong><br /><span className="muted small">{min} to {max} seconds · one speaker</span></>}</span>
-              <input type="file" accept="audio/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} required />
+              <input type="file" accept="audio/*" onChange={(e) => pick(e.target.files?.[0] ?? null)} required />
             </span>
           </label>
+          {clipUrl && <audio className="clip" controls src={clipUrl} aria-label="Preview of the recording" />}
           <label className="step"><span className="stephead"><b className="mono">03</b>Exact words spoken</span>
-            <textarea value={transcript} onChange={(e) => setTranscript(e.target.value)} rows={4} required />
+            <textarea value={transcript} onChange={(e) => { setTranscript(e.target.value); setChecked(false); }} rows={4} required
+              disabled={transcribing} placeholder={transcribing ? "Transcribing…" : ""} />
           </label>
+          {note && <p className="muted small" role="status">{note}</p>}
+          {suggested && (
+            <label className="consent">
+              <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
+              <span>Suggested automatically. I listened to the recording and these are the exact words spoken.</span>
+            </label>
+          )}
+          {file && !transcribing && <button type="button" className="btn quiet" onClick={() => void suggest(file)}>Transcribe again</button>}
           <label className="consent">
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
             <span>{config.consent_text}</span>
           </label>
           {error && <p className="error" role="alert">{error}</p>}
-          <button className="btn primary wide" disabled={busy || !consent || !file || !name.trim() || !transcript.trim()}>
+          <button className="btn primary wide" disabled={busy || transcribing || !consent || !file || !name.trim() || !transcript.trim() || (suggested && !checked)}>
             {busy ? "Uploading…" : "Create voice"}
           </button>
         </form>

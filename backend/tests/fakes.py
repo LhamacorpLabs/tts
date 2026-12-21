@@ -173,6 +173,8 @@ class FakeWorker:
         self.loaded: str | None = None
         self.load_log: list[str] = []
         self.requests: list[dict] = []
+        self.transcriptions = 0
+        self.transcribe_fails = False
         self.info = {"kinds": ["preset", "clone"],
                      "presets": ["aiden", "dylan", "eric", "ono_anna", "ryan", "serena", "sohee", "uncle_fu", "vivian"],
                      "languages": ["English", "Chinese", "Japanese", "Korean", "German", "French", "Russian",
@@ -184,7 +186,7 @@ class FakeWorker:
             raise httpx.ConnectError("connection refused", request=request)
         if request.url.path == "/health":
             return httpx.Response(200, json={"status": "ok", "loaded": self.loaded})
-        if request.url.path not in ("/v1/synthesize", "/v1/info"):
+        if request.url.path not in ("/v1/synthesize", "/v1/info", "/v1/transcribe"):
             return httpx.Response(404)
         if request.headers.get("authorization") != f"Bearer {self.TOKEN}":
             return httpx.Response(401, json={"detail": "Bad or missing worker token"})
@@ -192,6 +194,11 @@ class FakeWorker:
             return httpx.Response(200, json=self.info)
         if request.method != "POST":
             return httpx.Response(404)
+        if request.url.path == "/v1/transcribe":
+            self.transcriptions += 1
+            if self.transcribe_fails:
+                return httpx.Response(500, json={"detail": "RuntimeError: whisper broke"})
+            return httpx.Response(200, json={"text": " hello there ", "language": "en"})
         if self.fail_with:
             status, self.fail_with = self.fail_with, None
             return httpx.Response(status, json={"detail": "worker trouble"})

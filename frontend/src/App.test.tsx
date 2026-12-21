@@ -9,19 +9,22 @@ const config = {
 const voices = { presets: [{ id: "aiden", name: "aiden" }], clones: [{ id: "v1", name: "Me", ref_text: "hi", created_at: "", audio_url: "/api/voices/v1/audio" }] };
 let jobs: unknown[] = [];
 let verified = true;
+let transcript: string | null = "hello there";
 
 function json(body: unknown, status = 200) {
   return Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }));
 }
 
 beforeEach(() => {
-  localStorage.clear(); jobs = []; verified = true;
+  URL.createObjectURL = () => "blob:clip"; URL.revokeObjectURL = () => {};   // jsdom cannot make object URLs
+  localStorage.clear(); jobs = []; verified = true; transcript = "hello there";
   vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
     const url = String(input), method = init?.method ?? "GET";
     if (url === "/api/me") return json({ id: "1", username: "alice", roles: ["USER"], admin: false, email_verified: verified });
     if (url.endsWith("/api/resend-verification")) return Promise.resolve(new Response(null, { status: 204 }));
     if (url === "/api/config") return json(config);
     if (url === "/api/voices") return json(voices);
+    if (url === "/api/voices/transcribe") return transcript === null ? json({ detail: "No GPU worker is online." }, 409) : json({ text: transcript });
     if (url === "/api/queue") return json({ queue: { available: 0, inFlight: 0, delayed: 0 }, gpu: true, loaded: null });
     if (url.startsWith("/api/jobs") && method === "POST") {
       const body = JSON.parse(String(init!.body));
@@ -73,6 +76,7 @@ test("the page is kept in the URL, so a refresh stays on it", async () => {
 });
 
 test("creating a voice needs the consent box ticked", async () => {
+  transcript = null;                                   // no worker: the person types the words
   const user = await signIn();
   await user.click(await screen.findByRole("button", { name: "Voices" }));
   await user.type(await screen.findByLabelText(/Name$/), "Mine");
@@ -82,6 +86,34 @@ test("creating a voice needs the consent box ticked", async () => {
   expect(create).toBeDisabled();
   await user.click(screen.getByRole("checkbox"));
   expect(create).toBeEnabled();
+});
+
+test("a transcript is suggested for the clip and must be confirmed before the voice is created", async () => {
+  const user = await signIn();
+  await user.click(await screen.findByRole("button", { name: "Voices" }));
+  await user.type(await screen.findByLabelText(/Name$/), "Mine");
+  await user.upload(screen.getByLabelText(/Recording/), new File(["x"], "a.wav", { type: "audio/wav" }));
+  const words = screen.getByLabelText(/Exact words/);
+  await waitFor(() => expect(words).toHaveValue("hello there"));        // filled in, but still editable
+  const create = screen.getByRole("button", { name: "Create voice" });
+  await user.click(screen.getByLabelText(/I have permission/));
+  expect(create).toBeDisabled();                                         // not confirmed yet
+  await user.click(screen.getByLabelText(/I listened to the recording/));
+  expect(create).toBeEnabled();
+  await user.type(words, "!");                                           // editing asks for a new confirmation
+  expect(create).toBeDisabled();
+  await user.click(screen.getByLabelText(/I listened to the recording/));
+  expect(create).toBeEnabled();
+});
+
+test("when transcription is unavailable the reason is shown and the person types the words", async () => {
+  transcript = null;
+  const user = await signIn();
+  await user.click(await screen.findByRole("button", { name: "Voices" }));
+  await user.upload(await screen.findByLabelText(/Recording/), new File(["x"], "a.wav", { type: "audio/wav" }));
+  expect(await screen.findByText("No GPU worker is online.")).toBeInTheDocument();
+  expect(screen.queryByLabelText(/I listened to the recording/)).not.toBeInTheDocument();
+  expect(screen.getByLabelText(/Exact words/)).toBeEnabled();
 });
 
 

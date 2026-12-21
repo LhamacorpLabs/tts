@@ -361,3 +361,32 @@ def test_job_list_pages_and_filters_by_state_and_search(client, tokens, drain):
     assert client.get("/api/jobs?q=number&limit=1", headers=tokens["alice"]).headers["X-Total-Count"] == "3"
     assert client.get("/api/jobs?q=%25", headers=tokens["alice"]).json() == []   # a literal percent sign, not a wildcard
     assert client.get("/api/jobs?state=bogus", headers=tokens["alice"]).status_code == 422
+
+
+# --- suggested transcript -------------------------------------------------------------------------------------
+
+def transcribe_clip(client, headers, data=None, seconds=3.0):
+    return client.post("/api/voices/transcribe", headers=headers,
+                       files={"file": ("ref.wav", data or wav_bytes(seconds), "audio/wav")})
+
+
+def test_a_transcript_is_suggested_for_a_clip_but_nothing_is_saved(client, app, tokens):
+    res = transcribe_clip(client, tokens["alice"])
+    assert res.status_code == 200 and res.json() == {"text": "hello there"}
+    assert app.state.gpu.transcriptions == 1
+    assert client.get("/api/voices", headers=tokens["alice"]).json()["clones"] == []   # only a suggestion
+
+
+def test_suggesting_a_transcript_needs_login_and_a_sensible_clip(client, tokens):
+    assert client.post("/api/voices/transcribe", files={"file": ("a.wav", wav_bytes(), "audio/wav")}).status_code == 401
+    assert transcribe_clip(client, tokens["alice"], data=b"not audio").status_code == 422
+    assert transcribe_clip(client, tokens["alice"], seconds=60).status_code == 422
+
+
+def test_a_transcription_failure_tells_the_person_to_type_the_words(client, app, tokens):
+    app.state.gpu.transcribe_fails = True
+    res = transcribe_clip(client, tokens["alice"])
+    assert res.status_code == 424 and "Type the words" in res.json()["detail"]
+    app.state.gpu.transcribe_fails, app.state.gpu.down = False, True
+    res = transcribe_clip(client, tokens["alice"])
+    assert res.status_code == 409 and "Type the words" in res.json()["detail"]

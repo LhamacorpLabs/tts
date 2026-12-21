@@ -61,6 +61,9 @@ The worker must run under a restart policy, or it stays down after a stuck synth
       -F kind=preset -F speaker=aiden -F language=English -F text="Hello from the GPU server." \
       -o hello.wav
 
+    # the words spoken in a clip (to fill in ref_text below)
+    curl -H "Authorization: Bearer $TOKEN" localhost:9000/v1/transcribe -F ref_audio=@clip.wav
+
     # a cloned voice: a 3 to 30 s clip and its exact transcript
     curl -H "Authorization: Bearer $TOKEN" localhost:9000/v1/synthesize \
       -F kind=clone -F language=English -F text="Hello in a cloned voice." \
@@ -74,6 +77,7 @@ An interactive page with every field is at `http://localhost:9000/docs`.
 | --- | --- | --- |
 | `GET /health` | none | `{"status": "ok", "loaded": "preset" \| "clone" \| null}` |
 | `GET /v1/info` | token | kinds, preset voices, languages, `max_chunk_chars` |
+| `POST /v1/transcribe` | token | form field `ref_audio`. Returns `{"text", "language"}`: the words spoken in the clip (faster-whisper, `small`, int8, set under `transcriber:` in `models.yaml`). The model is loaded for the request and freed from the GPU as soon as it finishes, even on errors |
 | `POST /v1/synthesize` | token | form fields `kind`, `text`, `language`, plus `speaker` and optional `instruct` (preset) or `ref_audio` and `ref_text` (clone). Returns `audio/wav`; header `X-Loaded-Kind` says which model is loaded |
 
 Errors carry `{"detail": "..."}`: 401 bad token, 413 reference clip too large, 422 invalid request (unknown voice or language, text over `MAX_CHUNK_CHARS`, unreadable clip), 500 the model failed, 503 the worker is restarting after a stuck job, 504 a synthesis or model load ran past its time limit (below). Requests are served one at a time; others wait their turn.

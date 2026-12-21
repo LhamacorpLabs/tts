@@ -26,7 +26,7 @@ from .db import Store, new_id, now_iso
 from . import peaks as waveform
 from .images import ALLOWED_TYPES, MAX_BYTES as MAX_IMAGE_BYTES, ImageClient, ImageError
 from .effects import Effects, render_wav, to_mp3
-from .remote import RemoteManager
+from .remote import RemoteManager, WorkerError, WorkerUnavailable
 from . import shares as sharing
 from .workers import ManagerFactory, WorkerPool, check_worker_url
 from .smq import SmqClient, SmqError
@@ -392,6 +392,33 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
                                 consent_text=f"{settings.consent_text} [accepted by {user.username}]",
                                 peaks=waveform.dumps(waveform.compute_peaks(audio)), size_bytes=path.stat().st_size)
         return vview(voice)
+
+    @app.post("/api/voices/transcribe")
+    def transcribe_voice(file: UploadFile = File(...), _user: User = Depends(get_user)):
+        """Suggest the words spoken in a clip so the person does not have to type them. (409 and 424, not 502/503,
+        because the UI reads those as "the backend is down".) It is only a suggestion: the
+        form shows it for review, and the voice is created from whatever text the person confirms."""
+        data = file.file.read(settings.max_ref_bytes + 1)
+        if len(data) > settings.max_ref_bytes:
+            raise HTTPException(413, "The audio file is too large.")
+        try:
+            audio, rate = sf.read(io.BytesIO(data), dtype="float32", always_2d=True)
+        except Exception:
+            raise HTTPException(422, "Could not read the audio. Send a WAV, FLAC or OGG file.")
+        if len(audio) / rate > settings.max_ref_seconds:
+            raise HTTPException(422, f"The clip is longer than {settings.max_ref_seconds:g} seconds.")
+        buffer = io.BytesIO()
+        sf.write(buffer, audio.mean(axis=1), rate, format="WAV", subtype="PCM_16")
+        up = [consumer for _row, consumer, is_up in pool.health() if is_up]
+        if not up:
+            raise HTTPException(409, "No GPU worker is online to transcribe the clip. Type the words instead.")
+        try:
+            text = up[0].manager.transcribe(buffer.getvalue())
+        except WorkerUnavailable as exc:
+            raise HTTPException(409, f"{exc}. Type the words instead.")
+        except WorkerError as exc:
+            raise HTTPException(424, f"Transcription failed: {exc}. Type the words instead.")
+        return {"text": text}
 
     @app.get("/api/voices/{voice_id}/audio")
     def voice_audio(voice_id: str, user: User = Depends(get_user)):

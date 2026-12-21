@@ -172,3 +172,21 @@ class RemoteManager:
         self.loaded_kind = res.headers.get("x-loaded-kind") or None
         audio, rate = sf.read(io.BytesIO(res.content), dtype="float32", always_2d=True)
         return audio.mean(axis=1), rate
+
+    def transcribe(self, audio: bytes) -> str:
+        """The words spoken in a clip, from the worker's speech-to-text model (loaded for the call, freed after)."""
+        try:
+            res = self.http.post("/v1/transcribe", files={"ref_audio": ("ref.wav", audio, "audio/wav")},
+                                 headers=self.headers, timeout=self.timeout)
+        except httpx.HTTPError as exc:
+            self._up = False
+            raise WorkerUnavailable(f"The GPU worker is unreachable ({type(exc).__name__})") from exc
+        if res.status_code in (502, 503, 504):
+            self._up = False
+            raise WorkerUnavailable(_detail(res) if "detail" in res.text else f"The GPU worker is unavailable ({res.status_code}).")
+        if res.status_code in (401, 403):
+            raise WorkerError("The GPU worker rejected the backend's token (check the worker's token in the admin page).")
+        if res.status_code != 200:
+            raise WorkerError(_detail(res))
+        self._up = True
+        return str(res.json().get("text", "")).strip()

@@ -4,6 +4,7 @@ audio storage, no users. The backend sends one chunk of text and gets a WAV back
     GET  /health            no auth; {"status": "ok", "loaded": "preset" | "clone" | null}
     GET  /v1/info           kinds, preset voices and languages this worker serves
     POST /v1/synthesize     multipart form -> audio/wav (one chunk of text)
+    POST /v1/transcribe     multipart form (ref_audio) -> {"text", "language"}; the model is freed right after
 """
 from __future__ import annotations
 
@@ -151,7 +152,7 @@ def create_app(config: dict | None = None, *, token: str | None = None, idle_unl
 
     @app.get("/v1/info", dependencies=[Depends(require_token)])
     def info():
-        return {"kinds": manager.kinds, "presets": manager.presets, "languages": manager.languages,
+        return {"kinds": manager.kinds, "transcribe": manager.transcriber is not None, "presets": manager.presets, "languages": manager.languages,
                 "loaded": manager.loaded_kind, "max_chunk_chars": max_chars}
 
     @app.post("/v1/synthesize", dependencies=[Depends(require_token)])
@@ -208,5 +209,36 @@ def create_app(config: dict | None = None, *, token: str | None = None, idle_unl
         buffer = io.BytesIO()
         sf.write(buffer, audio, rate, format="WAV", subtype="PCM_16")
         return Response(buffer.getvalue(), media_type="audio/wav", headers={"X-Loaded-Kind": loaded or ""})
+
+    @app.post("/v1/transcribe", dependencies=[Depends(require_token)])
+    def transcribe(ref_audio: UploadFile = File(...)):
+        """The words spoken in a clip. Whisper is loaded for this request only and freed again afterwards (even when
+        it fails), so it never sits in GPU memory next to the speech model."""
+        if manager.transcriber is None:
+            raise HTTPException(501, "This worker has no transcriber configured.")
+        data = ref_audio.file.read(MAX_REF_BYTES + 1)
+        if len(data) > MAX_REF_BYTES:
+            raise HTTPException(413, "The audio is too large.")
+        try:
+            sf.info(io.BytesIO(data))
+        except Exception:
+            raise HTTPException(422, "Could not read the audio.")
+        path = ref_path(data)
+        with gpu:
+            if stuck.is_set():
+                raise HTTPException(503, "The worker is restarting after a stuck job. Try again shortly.")
+            try:
+                state, value = limited(lambda: manager.transcriber.transcribe(path), load_limit)
+                if state == "timeout":
+                    return abandon(f"The transcription took longer than {load_limit:g} s")
+                if state == "error":
+                    raise value
+                text, language = value
+            except Exception as exc:
+                log.exception("transcription failed")
+                return JSONResponse({"detail": describe(exc)}, status_code=500)
+            finally:
+                manager.touch(clock())
+        return {"text": text, "language": language}
 
     return app
