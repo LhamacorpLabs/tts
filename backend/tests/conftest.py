@@ -55,6 +55,7 @@ def world() -> FakeWorld:
         w.add_user(name)
     w.add_user("root", roles=("ADMIN",))
     w.add_user("mod", roles=("MODERATOR",))
+    w.add_user("tester", roles=("TESTER",))
     return w
 
 
@@ -78,7 +79,7 @@ def client(app) -> TestClient:
 @pytest.fixture
 def tokens(world) -> dict[str, dict[str, str]]:
     """Authorization headers per user."""
-    return {name: {"Authorization": f"Bearer {world.issue_token(name)}"} for name in ("alice", "bob", "root", "mod")}
+    return {name: {"Authorization": f"Bearer {world.issue_token(name)}"} for name in ("alice", "bob", "root", "mod", "tester")}
 
 
 @pytest.fixture

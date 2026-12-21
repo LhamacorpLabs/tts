@@ -333,9 +333,9 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
                 "email_verified": user.email_verified}
 
     @app.get("/api/config")
-    def config(_user: User = Depends(get_user)):
+    def config(user: User = Depends(get_user)):
         return {"kinds": catalog["kinds"], "presets": catalog["presets"], "languages": catalog["languages"],
-                "consent_text": settings.consent_text, "max_text_chars": settings.max_text_chars,
+                "consent_text": settings.consent_text, "max_text_chars": user.max_text_chars(settings),
                 "max_queued_per_user": settings.max_queued_per_user,
                 "reference_seconds": {"min": settings.min_ref_seconds, "max": settings.max_ref_seconds}}
 
@@ -553,8 +553,9 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         text = body.text.strip()
         if not text:
             raise HTTPException(422, "The text is empty.")
-        if len(text) > settings.max_text_chars:
-            raise HTTPException(422, f"The text is longer than {settings.max_text_chars} characters.")
+        limit = user.max_text_chars(settings)
+        if len(text) > limit:
+            raise HTTPException(422, f"The text is longer than {limit} characters.")
         if body.language not in catalog["languages"]:
             raise HTTPException(422, f"Unsupported language '{body.language}'.")
         if body.kind == "preset":
