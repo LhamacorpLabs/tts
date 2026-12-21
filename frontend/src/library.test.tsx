@@ -111,31 +111,15 @@ test("Share one of yours picks a voice, shares it, and refreshes the Library", a
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 });
 
-test("a voice you added is in the Studio's All voices list with its creator, and can be pinned to the bar", async () => {
+test("a voice you added is in the Studio's voice list with its creator, and can be chosen", async () => {
   library = [{ ...marlowe, added: true }];
   const user = await signIn();
-  const bar = await screen.findByRole("group", { name: "Voice" });
-  expect(within(bar).queryByRole("button", { name: /Marlowe/ })).not.toBeInTheDocument();   // shared voices start out of the bar
-  await user.click(screen.getByRole("button", { name: /All voices/ }));
-  const dialog = within(await screen.findByRole("dialog", { name: "All voices" }));
+  await user.click(await screen.findByRole("button", { name: /^Voice\b(?!s)/ }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Choose a voice" }));
   expect(dialog.getByRole("button", { name: /Marlowe.*by Carol Q\./ })).toBeInTheDocument();
-  await user.click(dialog.getByRole("switch", { name: "Show Marlowe in bar" }));
-  await user.click(dialog.getByRole("button", { name: "Done" }));
-  expect(within(bar).getByRole("button", { name: /Marlowe/ })).toBeInTheDocument();
-  expect(JSON.parse(localStorage.getItem("tts.voicebar.pins")!)).toContain("clone:m1");
-});
-
-test("picking an unpinned voice shows it in the bar, and hiding a pinned voice removes it", async () => {
-  library = [{ ...marlowe, added: true }];
-  const user = await signIn();
-  const bar = await screen.findByRole("group", { name: "Voice" });
-  await user.click(screen.getByRole("button", { name: /All voices/ }));
-  const dialog = within(await screen.findByRole("dialog", { name: "All voices" }));
   await user.click(dialog.getByRole("button", { name: /Marlowe/ }));
-  await user.click(dialog.getByRole("switch", { name: "Show aiden in bar" }));
-  await user.click(dialog.getByRole("button", { name: "Done" }));
-  expect(within(bar).getByRole("button", { name: /Marlowe/ })).toHaveAttribute("aria-pressed", "true");   // still shown while selected
-  expect(within(bar).queryByRole("button", { name: /aiden/ })).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Choose a voice" })).not.toBeInTheDocument());
+  expect(screen.getByRole("button", { name: /^Voice .*Marlowe/ })).toBeInTheDocument();
 });
 
 test("sharing one of your voices needs the consent box", async () => {

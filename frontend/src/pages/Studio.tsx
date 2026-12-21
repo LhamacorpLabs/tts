@@ -121,9 +121,9 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const isPreset = kind === "preset";
   const voiceName = isPreset ? voiceId : (voices?.clones.find((c) => c.id === voiceId) ?? voices?.library?.find((c) => c.id === voiceId))?.name ?? "";
   const voiceOptions: VoiceOption[] = [
-    ...(voices?.clones.map((c) => ({ value: `clone:${c.id}`, name: c.name, group: "My voices", note: "Clone", image: c.image_url, pinByDefault: true })) ?? []),
+    ...(voices?.clones.map((c) => ({ value: `clone:${c.id}`, name: c.name, group: "My voices", note: "Clone", image: c.image_url })) ?? []),
     ...(voices?.library?.map((c) => ({ value: `clone:${c.id}`, name: c.name, group: "Shared with you", note: `by ${c.owner}`, image: c.image_url })) ?? []),
-    ...(voices?.presets.map((p, i) => ({ value: `preset:${p.id}`, name: p.name, group: "Presets", pinByDefault: i < 4 })) ?? []),
+    ...(voices?.presets.map((p) => ({ value: `preset:${p.id}`, name: p.name, group: "Presets" })) ?? []),
   ];
   const pageCount = Math.ceil(total / PAGE_SIZE);
   // The pager sits under the list, so a short last page would pull it up. Reserve room for the rows it lacks, as tall as

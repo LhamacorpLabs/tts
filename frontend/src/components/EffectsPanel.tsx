@@ -25,6 +25,8 @@ const GROUPS: { title: string; keys: string[] }[] = [
 export default function EffectsPanel({ job, onClose, onChange }: { job: Job | null; onClose: () => void; onChange?: (fx: Effects) => void }) {
   const [fx, setFx] = useState<Effects>(NEUTRAL_EFFECTS);
   const [url, setUrl] = useState<string | null>(null);
+  const [original, setOriginal] = useState<string | null>(null);   // the untouched clip, fetched the first time it is compared
+  const [hear, setHear] = useState<"fx" | "orig">("fx");
   const [presets, setPresets] = useState<EffectPreset[]>([]);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -32,6 +34,7 @@ export default function EffectsPanel({ job, onClose, onChange }: { job: Job | nu
 
   useEffect(() => { getEffectPresets().then(setPresets).catch((e) => setError(e.message)); }, []);
   useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+  useEffect(() => () => { if (original) URL.revokeObjectURL(original); }, [original]);
   useEffect(() => { onChange?.(fx); }, [fx, onChange]);   // the share dialog offers to share what you hear now
 
   const set = <K extends keyof Effects>(key: K, value: Effects[K]) => setFx((cur) => ({ ...cur, [key]: value }));
@@ -39,7 +42,11 @@ export default function EffectsPanel({ job, onClose, onChange }: { job: Job | nu
     setBusy(true); setError("");
     try { await fn(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
-  const preview = () => job && guard(async () => setUrl(await renderAudioUrl(job.id, fx)));
+  const preview = () => job && guard(async () => { setUrl(await renderAudioUrl(job.id, fx)); setHear("fx"); });
+  const listen = (which: "fx" | "orig") => {
+    setHear(which);
+    if (which === "orig" && !original && job) void guard(async () => setOriginal(await renderAudioUrl(job.id, NEUTRAL_EFFECTS)));
+  };
   const savePreset = () => guard(async () => {
     const saved = await saveEffectPreset(name.trim(), fx);
     setPresets((cur) => [...cur.filter((p) => p.id !== saved.id), saved].sort((a, b) => a.name.localeCompare(b.name)));
@@ -97,7 +104,11 @@ export default function EffectsPanel({ job, onClose, onChange }: { job: Job | nu
           </div>
           {url && (
             <div className="fx-result">
-              <audio controls src={url} aria-label="Processed audio" />
+              <div className="seg" role="group" aria-label="Compare">
+                <button type="button" aria-pressed={hear === "orig"} onClick={() => listen("orig")}>Original</button>
+                <button type="button" aria-pressed={hear === "fx"} onClick={() => listen("fx")}>With effects</button>
+              </div>
+              <audio controls src={hear === "orig" && original ? original : url} aria-label={hear === "orig" ? "Original audio" : "Processed audio"} />
               <a className="btn light" href={url} download={`${job.voice_label}-${job.id.slice(0, 6)}-fx.wav`}>Download</a>
             </div>
           )}

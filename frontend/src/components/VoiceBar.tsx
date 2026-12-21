@@ -1,37 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar, Icon } from "../ui";
 
-export interface VoiceOption { value: string; name: string; group: string; note?: string; image?: string | null; pinByDefault?: boolean }
+export interface VoiceOption { value: string; name: string; group: string; note?: string; image?: string | null }
 
-const KEY = "tts.voicebar.pins";
 const GROUPS = ["My voices", "Shared with you", "Presets"];
-const TABS = ["All", "In bar", "Hidden"] as const;
 
-function loadPins(): string[] | null {
-  try { const v = JSON.parse(localStorage.getItem(KEY) ?? "null"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : null; } catch { return null; }
-}
-
-// The voice row of the editor: only the voices you pinned, plus "All voices" for the full searchable list.
-// Pins live in this browser; until you change them, your own voices and the first few presets are pinned.
+// The voice of the editor: one button showing the current voice, opening a searchable list grouped by where the voice comes from.
 export default function VoiceBar({ options, value, onChange }: { options: VoiceOption[]; value: string; onChange: (v: string) => void }) {
-  const [stored, setStored] = useState<string[] | null>(loadPins);
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
-  const [tab, setTab] = useState<(typeof TABS)[number]>("All");
-  const opener = useRef<HTMLElement | null>(null);
+  const opener = useRef<HTMLButtonElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
+  const current = options.find((o) => o.value === value);
 
-  const pins = useMemo(() => new Set(stored ?? options.filter((o) => o.pinByDefault).map((o) => o.value)), [stored, options]);
-  const bar = options.filter((o) => pins.has(o.value) || o.value === value);
-  const pinnedCount = options.filter((o) => pins.has(o.value)).length;
-
-  function savePins(next: string[] | null) {
-    setStored(next);
-    try { next ? localStorage.setItem(KEY, JSON.stringify(next)) : localStorage.removeItem(KEY); } catch { /* storage unavailable */ }
-  }
-  const toggle = (v: string) => savePins(pins.has(v) ? [...pins].filter((x) => x !== v) : [...pins, v]);
-  const show = (e: { currentTarget: HTMLElement }) => { opener.current = e.currentTarget; setOpen(true); };
-  const close = () => { setOpen(false); setQ(""); setTab("All"); opener.current?.focus(); };
+  const close = () => { setOpen(false); setQ(""); opener.current?.focus(); };
+  const choose = (v: string) => { onChange(v); close(); };
 
   useEffect(() => {
     if (!open) return;
@@ -42,31 +25,21 @@ export default function VoiceBar({ options, value, onChange }: { options: VoiceO
   }, [open]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const needle = q.trim().toLowerCase();
-  const rows = options.filter((o) => (!needle || o.name.toLowerCase().includes(needle)) && (tab === "All" || (tab === "In bar") === pins.has(o.value)));
+  const rows = useMemo(() => options.filter((o) => !needle || o.name.toLowerCase().includes(needle)), [options, needle]);
 
   return (
     <>
-      <div className="vbhead">
-        <div className="eyebrow" id="voice-label">Voice</div>
-        <button type="button" className="linkbtn" onClick={show}>Customize bar</button>
-      </div>
-      <div className="vpicker" role="group" aria-labelledby="voice-label">
-        {bar.map((o) => (
-          <button key={o.value} type="button" className={`vchip${pins.has(o.value) ? "" : " temp"}`} aria-pressed={value === o.value} onClick={() => onChange(o.value)}>
-            <Avatar name={o.name} size={26} src={o.image} />{o.name}{o.note && <small>{o.note}</small>}
-          </button>
-        ))}
-        <button type="button" className="vchip more" onClick={show}>All voices · {options.length}<Icon name="chevron" size={14} /></button>
-      </div>
+      <div className="eyebrow" id="voice-label">Voice</div>
+      <button ref={opener} type="button" className="vselect" aria-haspopup="dialog" aria-expanded={open} aria-labelledby="voice-label voice-current" onClick={() => setOpen(true)}>
+        <Avatar name={current?.name ?? "?"} size={34} src={current?.image} />
+        <span className="vselect-name" id="voice-current">{current?.name ?? "Choose a voice"}{current?.note && <small>{current.note}</small>}</span>
+        <Icon name="chevron" size={16} />
+      </button>
       {open && <div className="vscrim" aria-hidden="true" onClick={close} />}
       {open && (
-        <div className="vsheet" role="dialog" aria-label="All voices" ref={sheet}>
-          <div className="vsheet-top"><h3>All voices</h3><button type="button" className="linkbtn" onClick={() => savePins(null)}>Reset</button></div>
-          <p className="vhint">Tap a voice to use it. Switch <b>In bar</b> on for the ones you want one tap away.</p>
+        <div className="vsheet" role="dialog" aria-label="Choose a voice" ref={sheet}>
+          <div className="vsheet-top"><h3>Choose a voice</h3><button type="button" className="icon-btn" aria-label="Close" onClick={close}><Icon name="x" /></button></div>
           <input className="vsearch" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${options.length} voices…`} aria-label="Search voices" />
-          <div className="vtabs" role="group" aria-label="Show">
-            {TABS.map((t) => <button key={t} type="button" aria-pressed={tab === t} onClick={() => setTab(t)}>{t}</button>)}
-          </div>
           <div className="vrows">
             {GROUPS.map((g) => {
               const r = rows.filter((o) => o.group === g);
@@ -76,11 +49,9 @@ export default function VoiceBar({ options, value, onChange }: { options: VoiceO
                   <div className="vgroup">{g}</div>
                   {r.map((o) => (
                     <div key={o.value} className={`vrow${o.value === value ? " sel" : ""}`}>
-                      <button type="button" className="vpick" aria-pressed={o.value === value} onClick={() => onChange(o.value)}>
+                      <button type="button" className="vpick" aria-pressed={o.value === value} onClick={() => choose(o.value)}>
                         <Avatar name={o.name} size={30} src={o.image} /><span className="vlabel">{o.name}{o.note && <small>{o.note}</small>}</span>
-                      </button>
-                      <button type="button" role="switch" className="vsw" aria-checked={pins.has(o.value)} aria-label={`Show ${o.name} in bar`} onClick={() => toggle(o.value)}>
-                        In bar<i className="vtog" />
+                        {o.value === value && <Icon name="check" size={16} />}
                       </button>
                     </div>
                   ))}
@@ -89,7 +60,6 @@ export default function VoiceBar({ options, value, onChange }: { options: VoiceO
             })}
             {rows.length === 0 && <p className="vhint">No voices match.</p>}
           </div>
-          <div className="vfoot"><span>{pinnedCount} of {options.length} voices in bar</span><button type="button" className="btn primary" onClick={close}>Done</button></div>
         </div>
       )}
     </>
