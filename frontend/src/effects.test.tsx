@@ -39,3 +39,23 @@ test("a saved preset with the same name replaces the built-in one", async () => 
   await user.click(screen.getByRole("button", { name: "warm" }));
   expect(screen.getByLabelText(/Speed/)).toHaveValue("1.2");
 });
+
+test("Save as new clip keeps the current effects as a clip of their own", async () => {
+  const user = userEvent.setup();
+  const calls: { url: string; body: unknown }[] = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+    const url = String(input);
+    if (init?.method === "POST") calls.push({ url, body: JSON.parse(String(init.body)) });
+    const body = url === "/api/effect-presets" ? [] : url.endsWith("/effects-clip") ? { ...job, id: "j2" } : {};
+    return Promise.resolve(new Response(JSON.stringify(body), { status: url.endsWith("/effects-clip") ? 201 : 200, headers: { "Content-Type": "application/json" } }));
+  });
+  const onSaved = vi.fn();
+  render(<EffectsPanel job={job} onClose={() => {}} onSaved={onSaved} />);
+  const save = await screen.findByRole("button", { name: "Save as new clip" });
+  expect(save).toBeDisabled();                                    // nothing to keep while the clip is unchanged
+  await user.click(screen.getByRole("button", { name: "Warm" }));
+  await user.click(save);
+  await waitFor(() => expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ id: "j2" })));
+  expect(calls).toContainEqual({ url: "/api/jobs/j1/effects-clip", body: expect.objectContaining({ speed: 0.95, bass: 4 }) });
+  expect(await screen.findByText(/Saved to your history/)).toBeInTheDocument();
+});

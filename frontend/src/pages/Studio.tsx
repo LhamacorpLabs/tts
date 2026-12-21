@@ -292,7 +292,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
       </section>
 
       <Drawer drawer={drawer} label="Effects">
-        <EffectsPanel key={selected?.id ?? "none"} job={selected} onClose={drawer.hide} onChange={onFxChange} />
+        <EffectsPanel key={selected?.id ?? "none"} job={selected} onClose={drawer.hide} onChange={onFxChange} onSaved={(clip) => { setSelectedId(clip.id); void refresh(); }} />
       </Drawer>
       {pendingDelete && (
         <ConfirmDialog title="Delete this generation?" onCancel={() => setPendingDelete(null)}

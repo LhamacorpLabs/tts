@@ -157,6 +157,9 @@ export async function renderAudioUrl(jobId: string, fx: Effects): Promise<string
   return URL.createObjectURL(await res.blob());
 }
 
+/** Keep a rendering with effects as a clip of its own in the history. */
+export const saveEffectsClip = (jobId: string, fx: Effects) => json<Job>(`/api/jobs/${jobId}/effects-clip`, { method: "POST", body: JSON.stringify(fx) });
+
 // <audio src> cannot send an Authorization header, so audio is fetched with the token and played from a blob.
 export async function fetchAudioUrl(path: string): Promise<string> {
   const blob = await (await call(path)).blob();
