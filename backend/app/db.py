@@ -245,8 +245,16 @@ class Store:
     def get_job(self, job_id: str) -> dict | None:
         return self._one("SELECT * FROM jobs WHERE id=?", (job_id,))
 
-    def list_jobs(self, owner_id: str | None, limit: int, offset: int, favorites_only: bool = False) -> list[dict]:
+    def list_jobs(self, owner_id: str | None, limit: int, offset: int, favorites_only: bool = False,
+                  state: str = "all", q: str = "") -> list[dict]:
         where, args = [], []
+        if state == "active":
+            where.append("state IN ('queued','running')")
+        elif state == "done":
+            where.append("state='done'")
+        if q.strip():
+            like = "%" + q.strip().lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            where.append("(LOWER(text) LIKE ? ESCAPE '\\' OR LOWER(voice_label) LIKE ? ESCAPE '\\')"); args += [like, like]
         if owner_id is not None:
             where.append("owner_id=?"); args.append(owner_id)
         if favorites_only:

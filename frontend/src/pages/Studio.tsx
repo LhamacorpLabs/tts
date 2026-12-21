@@ -44,9 +44,15 @@ function useIsPhone(): boolean {
   return m;
 }
 
+const PAGE_SIZE = 25;
+
 export default function Studio({ config, isAdmin, initialVoice }: { config: AppConfig; isAdmin: boolean; initialVoice: string | null }) {
   const [voices, setVoices] = useState<Voices | null>(null);
-  const [jobs, setJobs] = useState<Job[]>([]);
+  const [jobs, setJobs] = useState<Job[]>([]);        // the current page of the list
+  const [activeJobs, setActiveJobs] = useState<Job[]>([]);   // every queued or running job, whatever page is shown
+  const [page, setPage] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [storage, setStorage] = useState<Storage | null>(null);
   const [all, setAll] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -66,6 +72,9 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const [text, setText] = useState(draft.text ?? "");
   const textRef = useRef<HTMLTextAreaElement>(null);
   const [query, setQuery] = useState("");
+  const [needle, setNeedle] = useState("");   // the search as the server is asked for it, after a short pause in typing
+  useEffect(() => { const t = setTimeout(() => setNeedle(query.trim()), 250); return () => clearTimeout(t); }, [query]);
+  useEffect(() => { setPage(0); }, [filter, needle, all]);
   useEffect(() => {
     try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ voice, language, instruct, text })); } catch { /* storage unavailable */ }
   }, [voice, language, instruct, text]);
@@ -75,8 +84,14 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
 
   const refresh = useCallback(async () => {
     getStorage().then(setStorage).catch(() => {});   // a meter that cannot load is simply not shown
-    setJobs(await getJobs(all ? 200 : 50, all, filter === "favorites"));
-  }, [all, filter]);
+    const state = filter === "active" || filter === "done" ? filter : "all";
+    const [rows, active] = await Promise.all([
+      getJobs({ limit: PAGE_SIZE + 1, offset: page * PAGE_SIZE, all, favorite: filter === "favorites", state, q: needle }),   // one extra row says whether a next page exists
+      all ? Promise.resolve([]) : getJobs({ limit: 50, state: "active" }),
+    ]);
+    if (rows.length === 0 && page > 0) { setPage(page - 1); return; }   // the last row of this page was deleted
+    setHasMore(rows.length > PAGE_SIZE); setJobs(rows.slice(0, PAGE_SIZE)); setActiveJobs(active); setLoaded(true);
+  }, [all, filter, needle, page]);
   usePoll(refresh, 5000);
   usePoll(async () => { const v = await getVoices(); setVoices(v); setVoice((cur) => cur || `preset:${v.presets[0]?.id ?? ""}`); }, 30000);
 
@@ -88,10 +103,8 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
     ...(voices?.library?.map((c) => ({ value: `clone:${c.id}`, name: c.name, group: "Shared with you", note: `by ${c.owner}`, image: c.image_url })) ?? []),
     ...(voices?.presets.map((p, i) => ({ value: `preset:${p.id}`, name: p.name, group: "Presets", pinByDefault: i < 4 })) ?? []),
   ];
-  const activeCount = jobs.filter((j) => !all && (j.state === "queued" || j.state === "running")).length;
-  const atLimit = activeCount >= config.max_queued_per_user;
-  const needle = query.trim().toLowerCase();
-  const shownJobs = jobs.filter((j) => (!needle || j.text.toLowerCase().includes(needle) || j.voice_label.toLowerCase().includes(needle)) && (filter === "all" || (filter === "done" ? j.state === "done" : filter === "favorites" ? !!j.favorite : j.state === "queued" || j.state === "running")));
+  const atLimit = activeJobs.length >= config.max_queued_per_user;
+  const shownJobs = jobs;
   const storageFull = !all && storageLevel(storage) === "full";
   const canGenerate = !busy && !!text.trim() && !!voiceId && !atLimit && !storageFull;
   const selected = jobs.find((j) => j.id === selectedId && j.state === "done") ?? jobs.find((j) => j.state === "done") ?? null;
@@ -120,7 +133,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
       <section className="center">
         <header className="pagehead">
           <div><h1>Studio</h1><p className="muted">Turn text into natural speech with a preset or your own cloned voice.</p></div>
-          {!all && <div className="pills"><span className="pill mono small">{activeCount} of {config.max_queued_per_user} job slots used</span><StorageMeter storage={storage} /></div>}
+          {!all && <div className="pills"><span className="pill mono small">{activeJobs.length} of {config.max_queued_per_user} job slots used</span><StorageMeter storage={storage} /></div>}
         </header>
         <div className="editor">
           <div className="voicebar">
@@ -165,9 +178,10 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
           <input className="search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search…" aria-label="Search jobs" />
           <span className="spacer" />
           {isAdmin && <label className="inline"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Everyone's jobs</label>}
-          <span className="mono small">{shownJobs.length} {shownJobs.length === 1 ? "job" : "jobs"}</span>
+          <span className="mono small">{page > 0 || hasMore ? `${page * PAGE_SIZE + 1}–${page * PAGE_SIZE + shownJobs.length}` : `${shownJobs.length} ${shownJobs.length === 1 ? "job" : "jobs"}`}</span>
         </div>
-        {jobs.length === 0 ? <p className="empty">Nothing yet. Your generated audio will show up here.</p>
+        {!loaded ? null
+          : jobs.length === 0 && filter === "all" && !needle ? <p className="empty">Nothing yet. Your generated audio will show up here.</p>
           : shownJobs.length === 0 ? <p className="empty">No jobs match{needle ? " your search" : " this filter"}.</p> : (
           <div className="list">
             {shownJobs.map((j) => {
@@ -226,6 +240,13 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
               );
             })}
           </div>
+        )}
+        {(page > 0 || hasMore) && (
+          <nav className="pager" aria-label="Pages">
+            <button className="btn" disabled={page === 0} onClick={() => setPage(page - 1)}>← Newer</button>
+            <span className="mono small">Page {page + 1}</span>
+            <button className="btn" disabled={!hasMore} onClick={() => setPage(page + 1)}>Older →</button>
+          </nav>
         )}
       </section>
 
