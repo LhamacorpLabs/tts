@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import EffectsPanel from "./components/EffectsPanel";
 import { Job } from "./api";
@@ -23,11 +23,11 @@ test("built-in presets set the sliders, and the chip lights up while they match"
   await user.click(warm);
   expect(screen.getByLabelText(/Speed/)).toHaveValue("0.95");
   expect(screen.getByLabelText(/Bass/)).toHaveValue("4");
-  expect(warm).toHaveClass("on");
+  expect(warm).toHaveAttribute("aria-pressed", "true");
   await user.click(screen.getByRole("button", { name: "Telephone" }));
-  expect(screen.getByLabelText("Telephone filter")).toBeChecked();
-  expect(warm).not.toHaveClass("on");
-  await user.click(screen.getByRole("button", { name: "Original" }));
+  expect(screen.getByRole("button", { name: "Telephone filter" })).toHaveAttribute("aria-pressed", "true");
+  expect(warm).toHaveAttribute("aria-pressed", "false");
+  await user.click(within(screen.getByRole("group", { name: "Effect presets" })).getByRole("button", { name: "Original" }));
   expect(screen.getByLabelText(/Speed/)).toHaveValue("1");
 });
 
@@ -58,4 +58,30 @@ test("Save as new clip keeps the current effects as a clip of their own", async 
   await waitFor(() => expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ id: "j2" })));
   expect(calls).toContainEqual({ url: "/api/jobs/j1/effects-clip", body: expect.objectContaining({ speed: 0.95, bass: 4 }) });
   expect(await screen.findByText(/Saved to your history/)).toBeInTheDocument();
+});
+
+test("the preview renders by itself once the effects have settled, and only when something changed", async () => {
+  const user = userEvent.setup();
+  const rendered: unknown[] = [];
+  URL.createObjectURL = () => "blob:fx"; URL.revokeObjectURL = () => {};
+  vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+    if (String(input).endsWith("/render")) rendered.push(JSON.parse(String(init?.body)));
+    return Promise.resolve(new Response(JSON.stringify([]), { status: 200, headers: { "Content-Type": "application/json" } }));
+  });
+  render(<EffectsPanel job={job} onClose={() => {}} />);
+  expect(screen.getByRole("button", { name: "With effects" })).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Warm" }));
+  await user.click(screen.getByRole("button", { name: "Cathedral" }));
+  expect(screen.getByRole("button", { name: "Updating…" })).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("button", { name: "With effects" })).toBeEnabled(), { timeout: 2000 });
+  expect(rendered).toEqual([expect.objectContaining({ reverb: 0.8 })]);   // one rendering, for where it ended up
+});
+
+test("a preset of your own is named and saved from the styles grid", async () => {
+  const user = userEvent.setup();
+  render(<EffectsPanel job={job} onClose={() => {}} />);
+  expect(screen.queryByLabelText("Preset name")).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "+ Save" }));
+  await user.type(screen.getByLabelText("Preset name"), "Radio");
+  expect(screen.getByRole("button", { name: "Save preset" })).toBeEnabled();
 });

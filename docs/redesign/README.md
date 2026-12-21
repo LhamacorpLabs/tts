@@ -17,10 +17,12 @@ Single voice button with a searchable list in Studio, the Original / With effect
 
 Set from the account menu and remembered per browser (`tts.theme`). The stylesheet takes all its colours from variables set on `<html data-theme>`.
 
-## Verify email, effects footer
+## Verify email
 
-Verify email is a centred card that re-checks every five seconds. In the effects panel the Apply & preview button stays in view while the sliders scroll.
+Verify email is a centred card that re-checks every five seconds.
 
-## Not implemented
+## Effects panel (second pass)
 
-Nothing from the mockup is left out. The prototype's sample numbers and names are not real data.
+`Effects.dc.html` is the compact panel that replaced the first effects design: a player with an Original / With effects switch, a preview that renders by itself half a second after the last change, a grid of styles, one line per slider and a single footer. The app follows it.
+
+The numbers and names in the prototypes are sample data.
