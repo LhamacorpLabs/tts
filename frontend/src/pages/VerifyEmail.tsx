@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Session } from "../api";
 import { resendVerification } from "../authApi";
 import { Icon, Mark } from "../ui";
+import { usePoll } from "../usePoll";
 
 // Shown instead of the app while auth-service says the user's email is not verified. The real pages are
 // locked server-side too (403 email_not_verified), so this is only the way out.
@@ -22,41 +23,29 @@ export default function VerifyEmail({ session, onCheck, onSignOut }: { session: 
     setBusy(false);
   }
 
+  usePoll(async () => { await onCheck(); }, 5000);   // the person clicks the link in another tab; let them in as soon as it counts
+
   return (
-    <div className="app">
-      <aside className="sidebar">
-        <div className="brand"><Mark /><span><b>TTS Studio</b><small>Text to speech</small></span></div>
-        <div className="navlabel">Workspace</div>
-        <nav aria-label="Main">
-          <span className="navlink locked"><Icon name="lock" size={18} />Studio<small>Locked</small></span>
-          <span className="navlink locked"><Icon name="lock" size={18} />Voices<small>Locked</small></span>
-        </nav>
-        <span className="spacer" />
-        <div className="user">
-          <span className="initial" aria-hidden="true">{session.username.slice(0, 1).toUpperCase()}</span>
-          <div><div className="name">{session.username}<span className="unverified">Unverified</span></div>
-            <button className="textbtn" onClick={onSignOut}>Sign out</button></div>
+    <div className="verify-page">
+      <div className="verify-brand"><Mark /><span>TTS Studio</span></div>
+      <main className="verify" aria-labelledby="verify-title">
+        <span className="verify-icon"><Icon name="mail" size={26} /></span>
+        <div>
+          <h1 id="verify-title">Verify your email to get started</h1>
+          <p className="soft">TTS Studio is available once your email address is confirmed. We sent a confirmation link to the email address on your account.</p>
         </div>
-      </aside>
-      <main className="content verify-wrap">
-        <section className="verify" aria-labelledby="verify-title">
-          <span className="verify-icon"><Icon name="mail" size={26} /></span>
-          <div>
-            <h1 id="verify-title">Verify your email to get started</h1>
-            <p className="soft">TTS Studio is available once your email address is confirmed. We sent a confirmation link to the email address on your account.</p>
-          </div>
-          <ol className="steps">
-            <li><span>1</span>Open the email from the sign-in service. Check spam if you do not see it.</li>
-            <li><span>2</span>Click the confirmation link.</li>
-            <li><span>3</span>Come back here and continue.</li>
-          </ol>
-          {note && <p className={`note ${note.kind}`} role={note.kind === "error" ? "alert" : "status"}>{note.text}</p>}
-          <div className="verify-actions">
-            <button className="btn primary wide" onClick={check} disabled={busy}>I have verified, continue</button>
-            <button className="btn wide" onClick={resend} disabled={busy}>Resend verification email</button>
-          </div>
-          <p className="muted small center-text">Wrong address? <button className="textbtn underline" onClick={onSignOut}>Sign out</button> and use a different account.</p>
-        </section>
+        <ol className="steps">
+          <li><span>1</span>Open the email from the sign-in service. Check spam if you do not see it.</li>
+          <li><span>2</span>Click the confirmation link.</li>
+          <li><span>3</span>Come back here. This page notices by itself.</li>
+        </ol>
+        <p className="verify-wait" role="status"><Icon name="clock" size={15} />Waiting for the confirmation…</p>
+        {note && <p className={`note ${note.kind}`} role={note.kind === "error" ? "alert" : "status"}>{note.text}</p>}
+        <div className="verify-actions">
+          <button className="btn primary wide" onClick={check} disabled={busy}>I have verified, continue</button>
+          <button className="btn wide" onClick={resend} disabled={busy}>Resend verification email</button>
+        </div>
+        <p className="muted small center-text">Signed in as {session.username}. Wrong account? <button className="textbtn underline" onClick={onSignOut}>Sign out</button> and use a different one.</p>
       </main>
     </div>
   );

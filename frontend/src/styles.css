@@ -797,3 +797,24 @@ h1 { font-size: 28px; font-weight: 650; letter-spacing: -.025em; line-height: 1.
 :root[data-theme=light] .modal-scrim, :root[data-theme=light] .vscrim, :root[data-theme=light] .scrim { background-color: rgba(20,26,12,.45); }
 :root[data-theme=light] .login { background: rgba(255,255,255,.94); }
 :root[data-theme=light] .btn.destructive { color: #fff; } :root[data-theme=light] .btn.destructive:hover:not(:disabled) { background: #8F1D17; }
+
+/* effects: the apply and save controls stay in view while the sliders scroll */
+@media (min-width: 901px) {
+  .inspector-clip { overflow: clip; }
+  .inspector-body { position: sticky; top: var(--sat); max-height: calc(100vh - var(--sat)); max-height: calc(100dvh - var(--sat)); overflow-y: auto; overscroll-behavior: contain; padding-bottom: 0; }
+  .inspector-body .fx { min-height: calc(100vh - 32px - var(--sat)); }
+}
+.fx-footer { position: sticky; bottom: 0; margin-top: auto; z-index: 2; display: flex; flex-direction: column; gap: 12px; padding: 14px 0 20px; background: linear-gradient(to bottom, transparent, var(--side) 14px); }
+.fx-footer .btnrow .btn { flex: 1; }
+
+@media (max-width: 900px) { .inspector .fx-footer { background: linear-gradient(to bottom, transparent, var(--panel) 14px); } }
+
+/* verify email: a centred card, nothing else to click */
+.verify-page { min-height: calc(100vh - var(--sat)); min-height: calc(100dvh - var(--sat)); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 40px 20px;
+  background: radial-gradient(900px 480px at 50% -10%, rgba(var(--acc-rgb),.12), transparent 70%), var(--bg); }
+.verify-brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 16px; }
+.verify-page .verify { max-width: 520px; align-items: stretch; text-align: center; }
+.verify-page .verify-icon { align-self: center; border-radius: 50%; width: 56px; height: 56px; }
+.verify-page .steps { text-align: left; }
+.verify-page .steps span { background: rgba(var(--acc-rgb),.12); border-color: transparent; color: var(--accent); font-weight: 600; width: 26px; height: 26px; }
+.verify-wait { display: flex; gap: 10px; align-items: center; justify-content: center; font-size: 13px; color: var(--soft); background: rgba(var(--acc-rgb),.1); border-radius: 12px; padding: 10px 12px; }
