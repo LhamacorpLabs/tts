@@ -9,6 +9,10 @@ on:
       - 'gpu-worker/**'
       - '.github/workflows/gpu-worker-build.yml'
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: self-hosted
