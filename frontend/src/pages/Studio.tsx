@@ -5,7 +5,7 @@ import CopyTextButton from "../components/CopyTextButton";
 import DownloadDialog from "../components/DownloadDialog";
 import ShareDialog from "../components/ShareDialog";
 import MoreMenu, { MenuItem } from "../components/MoreMenu";
-import StorageMeter, { fmtBytes, storageLevel } from "../components/StorageMeter";
+import { fmtBytes, storageLevel } from "../components/StorageMeter";
 import VoiceBar, { VoiceOption } from "../components/VoiceBar";
 import Drawer, { useDrawer } from "../components/Drawer";
 import EffectsPanel from "../components/EffectsPanel";
@@ -175,7 +175,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
       <section className="center">
         <header className="pagehead">
           <div><h1>Studio</h1><p className="muted">Turn text into natural speech with a preset or your own cloned voice.</p></div>
-          {!all && <div className="pills"><span className="pill mono small">{activeJobs.length} of {config.max_queued_per_user} job slots used</span><StorageMeter storage={storage} /></div>}
+          {!all && <div className="pills"><span className="pill mono small">{activeJobs.length} of {config.max_queued_per_user} job slots used</span></div>}
         </header>
         <div className="editor">
           <div className="voicebar">

@@ -56,7 +56,7 @@ test("nothing is shown while unknown or when there is no limit", () => {
   expect(container).toBeEmptyDOMElement();
 });
 
-test("Studio shows the usage beside the job slots", async () => {
+test("the sidebar shows the usage", async () => {
   await signIn();
   expect(await screen.findByRole("button", { name: "Storage: 120 MB of 500 MB used" })).toBeInTheDocument();
 });
@@ -71,10 +71,10 @@ test("a full storage disables Generate and says why", async () => {
   storage = { used_bytes: 120_000_000, quota_bytes: 500_000_000 };
 });
 
-test("Voices shows the same meter", async () => {
+test("the meter stays in the sidebar on other pages", async () => {
   const user = await signIn();
   await user.click(await screen.findByRole("button", { name: "Voices" }));
-  await waitFor(() => expect(screen.getByText(/120 MB of 500 MB/)).toBeInTheDocument());
+  expect(await screen.findByRole("button", { name: "Storage: 120 MB of 500 MB used" })).toBeInTheDocument();
 });
 
 test("a finished job shows its size next to the duration", async () => {

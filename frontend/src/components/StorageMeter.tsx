@@ -48,13 +48,26 @@ function BreakdownCard({ id, storage }: { id: string; storage: Storage }) {
 
 // How much of their storage the person has used, with what it is made of in a card on hover, focus or tap.
 // Nothing is shown while the usage is unknown or when there is no limit.
-export default function StorageMeter({ storage }: { storage: Storage | null }) {
+export default function StorageMeter({ storage, variant = "pill" }: { storage: Storage | null; variant?: "pill" | "side" }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   if (!storage || !storage.quota_bytes) return null;
   const level = storageLevel(storage);
   const percent = Math.min(100, Math.round((storage.used_bytes / storage.quota_bytes) * 100));
   const used = `${fmtBytes(storage.used_bytes)} of ${fmtBytes(storage.quota_bytes)}`;
+  if (variant === "side") {
+    return (
+      <div className={`storage-side ${level}`} onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
+        <button type="button" aria-label={`Storage: ${used} used`} aria-describedby={storage.breakdown && open ? id : undefined} aria-expanded={storage.breakdown ? open : undefined}
+          onFocus={() => setOpen(true)} onBlur={() => setOpen(false)} onClick={() => setOpen((o) => !o)}
+          onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>
+          <span className="qrow"><span>{level === "full" ? "Storage full" : "Storage"}</span><span className="mono">{level === "full" ? fmtBytes(storage.quota_bytes) : `${fmtBytes(storage.used_bytes)} / ${fmtBytes(storage.quota_bytes)}`}</span></span>
+          <span className="qbar" aria-hidden="true"><i style={{ width: `${percent}%` }} /></span>
+        </button>
+        {open && storage.breakdown && <BreakdownCard id={id} storage={storage} />}
+      </div>
+    );
+  }
   return (
     <span className="storage-wrap" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
       <button type="button" className={`pill mono small storage ${level}`} aria-label={`Storage: ${used} used`}
