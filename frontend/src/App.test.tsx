@@ -91,11 +91,40 @@ test("creating a voice needs the consent box ticked", async () => {
   expect(create).toBeEnabled();
 });
 
-test("a transcript is suggested for the clip and must be confirmed before the voice is created", async () => {
+test("choosing a recording does not transcribe it; a button appears to ask for it", async () => {
+  const user = await signIn();
+  await user.click(await screen.findByRole("button", { name: "Voices" }));
+  expect(screen.queryByRole("button", { name: "Transcribe automatically" })).not.toBeInTheDocument();   // no recording yet
+  await user.upload(await screen.findByLabelText(/Recording/), new File(["x"], "a.wav", { type: "audio/wav" }));
+  expect(await screen.findByRole("button", { name: "Transcribe automatically" })).toBeInTheDocument();
+  const asked = (globalThis.fetch as unknown as { mock: { calls: [unknown, RequestInit?][] } }).mock.calls
+    .filter(([url, init]) => String(url) === "/api/voices/transcribe" && init?.method === "POST");
+  expect(asked).toHaveLength(0);
+  expect(screen.getByLabelText(/Exact words/)).toHaveValue("");
+  expect(screen.getByLabelText(/Exact words/)).toBeEnabled();                                             // type it yourself
+});
+
+test("words the person typed are only replaced after they agree", async () => {
+  const user = await signIn();
+  await user.click(await screen.findByRole("button", { name: "Voices" }));
+  await user.upload(await screen.findByLabelText(/Recording/), new File(["x"], "a.wav", { type: "audio/wav" }));
+  const words = screen.getByLabelText(/Exact words/);
+  await user.type(words, "my own words");
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  await user.click(screen.getByRole("button", { name: "Transcribe automatically" }));
+  expect(confirm).toHaveBeenCalled();
+  expect(words).toHaveValue("my own words");
+  confirm.mockReturnValue(true);
+  await user.click(screen.getByRole("button", { name: "Transcribe automatically" }));
+  await waitFor(() => expect(words).toHaveValue("hello there"));
+});
+
+test("a transcript is suggested on request and must be confirmed before the voice is created", async () => {
   const user = await signIn();
   await user.click(await screen.findByRole("button", { name: "Voices" }));
   await user.type(await screen.findByLabelText(/Name$/), "Mine");
   await user.upload(screen.getByLabelText(/Recording/), new File(["x"], "a.wav", { type: "audio/wav" }));
+  await user.click(await screen.findByRole("button", { name: "Transcribe automatically" }));
   const words = screen.getByLabelText(/Exact words/);
   await waitFor(() => expect(words).toHaveValue("hello there"));        // filled in, but still editable
   const create = screen.getByRole("button", { name: "Create voice" });
@@ -114,6 +143,7 @@ test("when transcription is unavailable the reason is shown and the person types
   const user = await signIn();
   await user.click(await screen.findByRole("button", { name: "Voices" }));
   await user.upload(await screen.findByLabelText(/Recording/), new File(["x"], "a.wav", { type: "audio/wav" }));
+  await user.click(await screen.findByRole("button", { name: "Transcribe automatically" }));
   expect(await screen.findByText("The transcription took longer than 60 seconds.")).toBeInTheDocument();
   expect(screen.queryByLabelText(/I listened to the recording/)).not.toBeInTheDocument();
   expect(screen.getByLabelText(/Exact words/)).toBeEnabled();

@@ -72,9 +72,18 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
     } finally { if (mine === attempt.current) setTranscribing(false); }
   }
 
+  // Choosing a recording never starts a transcription: some people type the words themselves. The "Transcribe" button
+  // appears once there is a recording. A new file only discards a suggestion, never words the person typed.
   function pick(chosen: File | null) {
-    setFile(chosen); setTranscript(""); setSuggested(false); setChecked(false); setNote("");
-    if (chosen) void suggest(chosen); else { attempt.current++; setTranscribing(false); }
+    attempt.current++; setTranscribing(false);            // an answer still on its way belongs to the old file
+    if (suggested) setTranscript("");
+    setFile(chosen); setSuggested(false); setChecked(false); setNote("");
+  }
+
+  function transcribe() {
+    if (!file) return;
+    if (transcript.trim() && !suggested && !window.confirm("Replace the words you typed with an automatic transcription?")) return;
+    void suggest(file);
   }
 
   async function submit(e: FormEvent) {
@@ -188,8 +197,13 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
           {clipUrl && <audio className="clip" controls src={clipUrl} aria-label="Preview of the recording" />}
           <label className="step"><span className="stephead"><b className="mono">03</b>Exact words spoken</span>
             <textarea value={transcript} onChange={(e) => { setTranscript(e.target.value); setChecked(false); }} rows={4} required
-              disabled={transcribing} placeholder={transcribing ? "Waiting for the GPU, then transcribing…" : ""} />
+              disabled={transcribing} placeholder={transcribing ? "Waiting for the GPU, then transcribing…" : file ? "Type the words, or use Transcribe automatically" : ""} />
           </label>
+          {file && (
+            <button type="button" className="btn quiet" disabled={transcribing} onClick={transcribe}>
+              {transcribing ? "Transcribing…" : suggested ? "Transcribe again" : "Transcribe automatically"}
+            </button>
+          )}
           {note && <p className="muted small" role="status">{note}</p>}
           {suggested && (
             <label className="consent">
@@ -197,7 +211,6 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
               <span>Suggested automatically. I listened to the recording and these are the exact words spoken.</span>
             </label>
           )}
-          {file && !transcribing && <button type="button" className="btn quiet" onClick={() => void suggest(file)}>Transcribe again</button>}
           <label className="consent">
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
             <span>{config.consent_text}</span>
