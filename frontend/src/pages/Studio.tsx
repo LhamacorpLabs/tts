@@ -1,4 +1,4 @@
-import { KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
+import { KeyboardEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AppConfig, Effects, Job, NEUTRAL_EFFECTS, Voices, cancelJob, createJob, deleteJob, downloadAudio, getJobs, getJobsPage, getStorage, getVoices, retryJob, setFavorite, Storage } from "../api";
 import ConfirmDialog from "../components/ConfirmDialog";
 import CopyTextButton from "../components/CopyTextButton";
@@ -124,6 +124,22 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
     ...(voices?.presets.map((p, i) => ({ value: `preset:${p.id}`, name: p.name, group: "Presets", pinByDefault: i < 4 })) ?? []),
   ];
   const pageCount = Math.ceil(total / PAGE_SIZE);
+  // The pager sits under the list, so a short last page would pull it up. Keep the list as tall as a full page has been
+  // (for this filter and search), which also keeps the loading rows the same height, and the pager where the thumb expects it.
+  const listRef = useRef<HTMLDivElement>(null);
+  const listBase = `${all}|${filter}|${needle}`;
+  const [fullH, setFullH] = useState<{ base: string; h: number }>({ base: "", h: 0 });
+  useLayoutEffect(() => {
+    if (loading || !listRef.current) return;
+    const h = listRef.current.offsetHeight;
+    setFullH((cur) => jobs.length >= PAGE_SIZE ? { base: listBase, h: cur.base === listBase ? Math.max(cur.h, h) : h } : cur.base === listBase ? cur : { base: listBase, h: 0 });
+  }, [loading, jobs, listBase, phone]);
+  const minH = pageCount > 1 && fullH.h > 0 ? fullH.h : undefined;
+  const listHead = useRef<HTMLDivElement>(null);
+  function goToPage(n: number) {
+    setPage(n);
+    if (phone) listHead.current?.scrollIntoView({ block: "start", behavior: "smooth" });   // the list is long on a phone; start the new page at its top
+  }
   const atLimit = activeJobs.length >= config.max_queued_per_user;
   const shownJobs = jobs;
   const storageFull = !all && storageLevel(storage) === "full";
@@ -189,7 +205,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
         {storageFull && <p className="muted">Your storage is full. Delete some audio to make room.</p>}
         {(error || player.error) && <p className="error" role="alert">{error || player.error}</p>}
 
-        <div className="section-head">
+        <div className="section-head" ref={listHead}>
           <div className="seg" role="group" aria-label="Filter jobs">
             {(["all", "active", "done", "favorites"] as const).map((f) => (
               <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>{f === "all" ? "All" : f === "active" ? "Active" : f === "done" ? "Done" : "★ Favorites"}</button>
@@ -200,10 +216,10 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
           {isAdmin && <label className="inline"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Everyone's jobs</label>}
           <span className="mono small">{total} {total === 1 ? "job" : "jobs"}</span>
         </div>
-        {loading ? <div className="list" role="status" aria-label="Loading jobs">{[0, 1, 2, 3].map((i) => <div key={i} className="job skel" aria-hidden="true"><i className="sk-dot" /><i className="sk-bar" style={{ width: 90 }} /><i className="sk-bar grow" /><i className="sk-bar" style={{ width: 60 }} /></div>)}</div>
+        {loading ? <div className="list" role="status" aria-label="Loading jobs" style={{ minHeight: minH }}>{[0, 1, 2, 3].map((i) => <div key={i} className="job skel" aria-hidden="true"><i className="sk-dot" /><i className="sk-bar" style={{ width: 90 }} /><i className="sk-bar grow" /><i className="sk-bar" style={{ width: 60 }} /></div>)}</div>
           : jobs.length === 0 && filter === "all" && !needle ? <p className="empty">Nothing yet. Your generated audio will show up here.</p>
           : shownJobs.length === 0 ? <p className="empty">No jobs match{needle ? " your search" : " this filter"}.</p> : (
-          <div className="list">
+          <div className="list" ref={listRef} style={{ minHeight: minH }}>
             {shownJobs.map((j) => {
               const active = j.state === "queued" || j.state === "running";
               const rowItems = (j: Job): MenuItem[] => [
@@ -263,10 +279,16 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
         )}
         {pageCount > 1 && (
           <nav className="pager" aria-label="Pages">
-            <button className="btn" disabled={page === 0} aria-label="Previous page" onClick={() => setPage(page - 1)}>←</button>
-            {pageList(page, pageCount).map((n, i) => n === null ? <span key={`gap${i}`} className="mono small" aria-hidden="true">…</span>
-              : <button key={n} className="btn" aria-pressed={n === page} aria-label={`Page ${n + 1}`} aria-current={n === page ? "page" : undefined} onClick={() => setPage(n)}>{n + 1}</button>)}
-            <button className="btn" disabled={page >= pageCount - 1} aria-label="Next page" onClick={() => setPage(page + 1)}>→</button>
+            <button className="btn" disabled={page === 0} aria-label="Previous page" onClick={() => goToPage(page - 1)}>←</button>
+            {phone ? (   // too many numbers for a narrow screen: one control that also jumps to any page
+              <label className="pager-jump mono small">
+                <select value={page} aria-label="Page" onChange={(e) => goToPage(Number(e.target.value))}>
+                  {Array.from({ length: pageCount }, (_, n) => <option key={n} value={n}>Page {n + 1} of {pageCount}</option>)}
+                </select>
+              </label>
+            ) : pageList(page, pageCount).map((n, i) => n === null ? <span key={`gap${i}`} className="mono small" aria-hidden="true">…</span>
+              : <button key={n} className="btn" aria-pressed={n === page} aria-label={`Page ${n + 1}`} aria-current={n === page ? "page" : undefined} onClick={() => goToPage(n)}>{n + 1}</button>)}
+            <button className="btn" disabled={page >= pageCount - 1} aria-label="Next page" onClick={() => goToPage(page + 1)}>→</button>
           </nav>
         )}
       </section>
