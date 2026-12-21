@@ -178,7 +178,6 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
         {(error || player.error) && <p className="error" role="alert">{error || player.error}</p>}
 
         <div className="section-head">
-          <h2>Recent</h2>
           <div className="seg" role="group" aria-label="Filter jobs">
             {(["all", "active", "done", "favorites"] as const).map((f) => (
               <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>{f === "all" ? "All" : f === "active" ? "Active" : f === "done" ? "Done" : "★ Favorites"}</button>
