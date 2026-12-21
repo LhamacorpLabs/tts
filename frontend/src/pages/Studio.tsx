@@ -68,6 +68,9 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const [pendingDelete, setPendingDelete] = useState<Job | null>(null);
   const phone = useIsPhone();   // on a phone the row actions collapse into a "more" menu
   const [fxOpen, setFxOpen] = useState(false);   // the effects sheet, on a narrow screen
+  const [fxHidden, setFxHidden] = useState(false);   // the effects column, on a wide screen
+  const openFx = (id: string) => { setSelectedId(id); setFxOpen(true); setFxHidden(false); };
+  const closeFx = () => { setFxOpen(false); setFxHidden(true); };
   const [sharing, setSharing] = useState<Job | null>(null);
   const [downloading, setDownloading] = useState<Job | null>(null);   // the job whose download format is being chosen
   const [liveFx, setLiveFx] = useState<{ id: string | null; fx: Effects }>({ id: null, fx: NEUTRAL_EFFECTS });   // the sliders, for the clip they are set on
@@ -228,7 +231,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
               const rowItems = (j: Job): MenuItem[] => [
                 ...(j.state === "done" ? [
                   { label: j.favorite ? "Unfavorite" : "Favorite", icon: <Icon name="star" />, onSelect: () => act(() => setFavorite(j.id, !j.favorite)) },
-                  { label: "Effects", icon: <Icon name="sliders" />, onSelect: () => { setSelectedId(j.id); setFxOpen(true); } },
+                  { label: "Effects", icon: <Icon name="sliders" />, onSelect: () => openFx(j.id) },
                   { label: "Share", icon: <Icon name="link" />, onSelect: () => setSharing(j) },
                 ] : []),
                 ...(j.state === "done" && j.audio_url ? [{ label: "Download", icon: <Icon name="download" />, onSelect: () => setDownloading(j) }] : []),
@@ -257,7 +260,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
                         title={j.favorite ? "Remove from favorites" : "Add to favorites"} onClick={() => act(() => setFavorite(j.id, !j.favorite))}><Icon name="star" /></button>
                     )}
                     {j.state === "done" && (
-                      <button className="icon-btn fx-open" aria-label={`Effects for ${j.voice_label}`} title="Effects" onClick={() => { setSelectedId(j.id); setFxOpen(true); }}><Icon name="sliders" /></button>
+                      <button className="icon-btn fx-open" aria-label={`Effects for ${j.voice_label}`} title="Effects" onClick={() => openFx(j.id)}><Icon name="sliders" /></button>
                     )}
                     {j.state === "done" && (
                       <button className={`icon-btn ${j.shares ? "shared" : ""}`} aria-label={`Share ${j.voice_label}`} title={j.shares ? `${j.shares} active ${j.shares === 1 ? "link" : "links"}` : "Share"}
@@ -296,9 +299,12 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
         )}
       </section>
 
-      <aside className="inspector" data-open={fxOpen} aria-label="Effects">
-        <div className="sheet-handle" aria-hidden="true" />
-        <EffectsPanel key={selected?.id ?? "none"} job={selected} onClose={() => setFxOpen(false)} onChange={onFxChange} />
+      <aside className="inspector" data-open={fxOpen} data-hidden={fxHidden} aria-label="Effects">
+        <button className="fx-edge" aria-expanded={!fxHidden} aria-label={fxHidden ? "Show effects" : "Hide effects"} onClick={() => (fxHidden ? setFxHidden(false) : closeFx())}><Icon name="chevron" /></button>
+        <div className="inspector-clip"><div className="inspector-body">
+          <div className="sheet-handle" aria-hidden="true" />
+          <EffectsPanel key={selected?.id ?? "none"} job={selected} onClose={closeFx} onChange={onFxChange} />
+        </div></div>
       </aside>
       {pendingDelete && (
         <ConfirmDialog title="Delete this generation?" onCancel={() => setPendingDelete(null)}
@@ -318,7 +324,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
         <ShareDialog job={sharing} fx={liveFx.id === sharing.id ? liveFx.fx : NEUTRAL_EFFECTS}
           onClose={() => setSharing(null)} onChanged={() => void refresh()} />
       )}
-      {fxOpen && <div className="scrim" aria-hidden="true" onClick={() => setFxOpen(false)} />}
+      {fxOpen && <div className="scrim" aria-hidden="true" onClick={closeFx} />}
     </div>
   );
 }
