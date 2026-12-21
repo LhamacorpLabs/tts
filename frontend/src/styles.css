@@ -285,6 +285,7 @@ label.inline { display: flex; align-items: center; gap: 8px; color: var(--soft);
   .toolbar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px 14px 14px; }
   .toolbar .chip { min-width: 0; min-height: 44px; } .toolbar .chip select { width: 100%; }
   .toolbar .chip.grow { grid-column: 2; min-width: 0; flex: none; }
+  .toolbar .chip:not(.grow):not(:has(~ .chip.grow)) { grid-column: 1 / -1; }   /* alone in its row when the style field is hidden */
   .toolbar .spacer { display: none; }
   .toolbar .counter { grid-column: 2; text-align: right; order: 5; }
   .toolbar .clear { grid-column: 1; justify-self: start; order: 5; min-height: 44px; padding: 0 14px; }
