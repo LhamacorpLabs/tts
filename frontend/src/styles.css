@@ -751,3 +751,11 @@ h1 { font-size: 28px; font-weight: 650; letter-spacing: -.025em; line-height: 1.
 .storage-side .storage-card { top: auto; bottom: calc(100% + 10px); left: 0; right: 0; width: auto; max-width: none; }
 .storage-side .storage-card::before { top: auto; bottom: -6px; right: auto; left: 24px; transform: rotate(225deg); }
 @media (max-width: 700px) { .storage-side { display: none; } }
+
+/* Studio: composer footer, row actions, grouped effects */
+.toolbar .slots { color: var(--muted); padding: 4px 10px; border-radius: 8px; background: rgba(255,255,255,.05); white-space: nowrap; }
+.acts { min-width: 0; align-items: center; } .acts .moremenu .icon-btn { width: 34px; height: 34px; }
+.acts .btn.small { margin-right: 4px; }
+.fx-group { display: flex; flex-direction: column; gap: 12px; }
+.fx-grouphead { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+@media (max-width: 700px) { .toolbar .slots { grid-column: 1 / -1; order: 4; text-align: center; } }

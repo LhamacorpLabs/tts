@@ -14,6 +14,12 @@ const SLIDERS: { key: NumKey; label: string; min: number; max: number; step: num
   { key: "volume", label: "Volume", min: -20, max: 10, step: 1, unit: " dB" },
 ];
 
+const GROUPS: { title: string; keys: string[] }[] = [
+  { title: "Tone", keys: ["speed", "pitch"] },
+  { title: "Equaliser", keys: ["bass", "treble"] },
+  { title: "Space & level", keys: ["reverb", "room_size", "volume"] },
+];
+
 // Effects run on the server's CPU against the stored original, so the GPU is never involved and nothing is overwritten.
 // The parent gives this a new `key` per clip, so switching clips starts from a clean state.
 export default function EffectsPanel({ job, onClose, onChange }: { job: Job | null; onClose: () => void; onChange?: (fx: Effects) => void }) {
@@ -70,14 +76,21 @@ export default function EffectsPanel({ job, onClose, onChange }: { job: Job | nu
             <button className={`pillbtn ${isOriginal ? "on" : ""}`} onClick={reset}>Original</button>
             {presets.map((p) => <button key={p.id} className={`pillbtn ${selectedPreset?.id === p.id ? "on" : ""}`} onClick={() => choose(p)}>{p.name}</button>)}
           </div>
-          {SLIDERS.map((s) => (
-            <label key={s.key} className="slider">
-              <span className="slider-head">{s.label}<span className="val mono">{fx[s.key]}{s.unit}</span></span>
-              <input type="range" min={s.min} max={s.max} step={s.step} value={fx[s.key]} onChange={(e) => set(s.key, Number(e.target.value))} />
-            </label>
+          {GROUPS.map((g) => (
+            <div key={g.title} className="fx-group">
+              <div className="fx-grouphead">{g.title}</div>
+              {SLIDERS.filter((s) => g.keys.includes(s.key)).map((s) => (
+                <label key={s.key} className="slider">
+                  <span className="slider-head">{s.label}<span className="val mono">{fx[s.key]}{s.unit}</span></span>
+                  <input type="range" min={s.min} max={s.max} step={s.step} value={fx[s.key]} onChange={(e) => set(s.key, Number(e.target.value))} />
+                </label>
+              ))}
+              {g.title === "Space & level" && <>
+                <label className="inline"><input type="checkbox" checked={fx.telephone} onChange={(e) => set("telephone", e.target.checked)} /> Telephone filter</label>
+                <label className="inline"><input type="checkbox" checked={fx.compress} onChange={(e) => set("compress", e.target.checked)} /> Compressor</label>
+              </>}
+            </div>
           ))}
-          <label className="inline"><input type="checkbox" checked={fx.telephone} onChange={(e) => set("telephone", e.target.checked)} /> Telephone filter</label>
-          <label className="inline"><input type="checkbox" checked={fx.compress} onChange={(e) => set("compress", e.target.checked)} /> Compressor</label>
           {error && <p className="error" role="alert">{error}</p>}
           <div className="btnrow">
             <button className="btn" disabled={busy} onClick={preview}>{busy ? "Rendering…" : "Apply & preview"}</button>
