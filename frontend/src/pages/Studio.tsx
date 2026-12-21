@@ -300,8 +300,11 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
       </section>
 
       <aside className="inspector" data-open={fxOpen} data-hidden={fxHidden} aria-label="Effects">
-        <div className="sheet-handle" aria-hidden="true" />
-        <EffectsPanel key={selected?.id ?? "none"} job={selected} onClose={closeFx} onChange={onFxChange} />
+        <button className="fx-edge" aria-expanded={!fxHidden} aria-label={fxHidden ? "Show effects" : "Hide effects"} onClick={() => (fxHidden ? setFxHidden(false) : closeFx())}><Icon name="chevron" /></button>
+        <div className="inspector-clip"><div className="inspector-body">
+          <div className="sheet-handle" aria-hidden="true" />
+          <EffectsPanel key={selected?.id ?? "none"} job={selected} onClose={closeFx} onChange={onFxChange} />
+        </div></div>
       </aside>
       {pendingDelete && (
         <ConfirmDialog title="Delete this generation?" onCancel={() => setPendingDelete(null)}
