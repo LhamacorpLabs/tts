@@ -140,11 +140,9 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
                 <input value={instruct} onChange={(e) => setInstruct(e.target.value)} placeholder="Style, e.g. calm and warm (optional)" aria-label="Style" />
               </label>
             )}
-            {text && (
-              <button className="btn small clear" onClick={clearText} aria-label="Clear text">
-                <Icon name="x" size={14} />Clear
-              </button>
-            )}
+            <button className={`btn small clear${text ? " show" : ""}`} onClick={clearText} disabled={!text} aria-hidden={!text} aria-label="Clear text">
+              <Icon name="x" size={14} />Clear
+            </button>
             <span className="spacer" />
             <span className="counter mono">{text.length.toLocaleString()} / {config.max_text_chars.toLocaleString()}</span>
             <button className="btn primary" disabled={!canGenerate} onClick={generate}>
