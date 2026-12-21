@@ -162,6 +162,29 @@ class FakeTranscriber(Transcriber):
             self.loaded = False                    # offloaded again as soon as the clip is done
 
 
+WHISPER_RATE = 16000
+
+
+def load_audio_16k(path: str) -> np.ndarray:
+    """The clip as the mono 16 kHz float32 array Whisper wants. faster-whisper would decode a file path with PyAV, and
+    PyAV 19 removed an argument faster-whisper still passes (`TypeError: open() got an unexpected keyword argument
+    'metadata_errors'`), so the worker decodes the clip itself (soundfile, which it already uses) and hands over the
+    samples. This also keeps transcription independent of whichever PyAV version pip picks."""
+    import soundfile as sf
+
+    audio, rate = sf.read(path, dtype="float32", always_2d=True)
+    audio = audio.mean(axis=1)
+    if rate != WHISPER_RATE:
+        try:
+            import torch
+            import torchaudio.functional as F
+            audio = F.resample(torch.from_numpy(audio), rate, WHISPER_RATE).numpy()
+        except Exception:                          # no torchaudio (tests, CPU-only dev): plain interpolation
+            n = max(1, round(len(audio) * WHISPER_RATE / rate))
+            audio = np.interp(np.linspace(0, len(audio) - 1, n), np.arange(len(audio)), audio)
+    return np.ascontiguousarray(audio, dtype=np.float32)
+
+
 class WhisperTranscriber(Transcriber):
     def transcribe(self, path):
         from faster_whisper import WhisperModel
@@ -169,7 +192,7 @@ class WhisperTranscriber(Transcriber):
         model = WhisperModel(self.cfg.get("model", "small"), device=self.cfg.get("device", "cuda"),
                              compute_type=self.cfg.get("compute_type", "int8"))
         try:
-            segments, info = model.transcribe(path, vad_filter=True, beam_size=int(self.cfg.get("beam_size", 5)))
+            segments, info = model.transcribe(load_audio_16k(path), vad_filter=True, beam_size=int(self.cfg.get("beam_size", 5)))
             text = " ".join(segment.text.strip() for segment in segments).strip()
             return text, info.language
         finally:
