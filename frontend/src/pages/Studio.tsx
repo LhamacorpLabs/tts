@@ -23,6 +23,7 @@ function meta(j: Job): string {
   }
 }
 
+const SHOW_STYLE = false;   // the style input is hidden for now: it makes no difference to the generated speech
 const DRAFT_KEY = "tts.draft";
 interface Draft { voice: string; language: string; instruct: string; text: string }
 function loadDraft(): Partial<Draft> {
@@ -100,7 +101,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
     if (!canGenerate) return;
     setBusy(true); setError("");
     try {
-      await createJob({ kind, voice: voiceId, text, language, ...(isPreset && instruct.trim() ? { instruct: instruct.trim() } : {}) });
+      await createJob({ kind, voice: voiceId, text, language, ...(SHOW_STYLE && isPreset && instruct.trim() ? { instruct: instruct.trim() } : {}) });
       await refresh();
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
@@ -134,7 +135,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
                 {config.languages.map((l) => <option key={l}>{l}</option>)}
               </select>
             </label>
-            {isPreset && (
+            {SHOW_STYLE && isPreset && (
               <label className="chip grow">
                 <Icon name="spark" size={15} />
                 <input value={instruct} onChange={(e) => setInstruct(e.target.value)} placeholder="Style, e.g. calm and warm (optional)" aria-label="Style" />
