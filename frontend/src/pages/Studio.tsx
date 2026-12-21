@@ -1,4 +1,4 @@
-import { KeyboardEvent, useCallback, useEffect, useState } from "react";
+import { KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import { AppConfig, Effects, Job, NEUTRAL_EFFECTS, Voices, cancelJob, createJob, deleteJob, downloadAudio, getJobs, getStorage, getVoices, retryJob, setFavorite, Storage } from "../api";
 import ConfirmDialog from "../components/ConfirmDialog";
 import CopyTextButton from "../components/CopyTextButton";
@@ -63,6 +63,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const [language, setLanguage] = useState(draft.language ?? "English");
   const [instruct, setInstruct] = useState(draft.instruct ?? "");
   const [text, setText] = useState(draft.text ?? "");
+  const textRef = useRef<HTMLTextAreaElement>(null);
   const [query, setQuery] = useState("");
   useEffect(() => {
     try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ voice, language, instruct, text })); } catch { /* storage unavailable */ }
@@ -103,6 +104,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
       await refresh();
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
+  function clearText() { setText(""); textRef.current?.focus(); }
   const onKey = (e: KeyboardEvent) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); generate(); } };
   function editJob(j: Job) {   // load a past job back into the editor to tweak and run again
     setVoice(`${j.kind}:${j.voice}`); setLanguage(j.language); setInstruct(j.instruct ?? ""); setText(j.text);
@@ -123,7 +125,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
           <div className="voicebar">
             <VoiceBar value={voice} onChange={setVoice} options={voiceOptions} />
           </div>
-          <textarea className="main" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey}
+          <textarea ref={textRef} className="main" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey}
             placeholder="Type or paste what you want to hear…" maxLength={config.max_text_chars} rows={5} aria-label="Text" />
           <div className="toolbar">
             <label className="chip">
@@ -137,6 +139,11 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
                 <Icon name="spark" size={15} />
                 <input value={instruct} onChange={(e) => setInstruct(e.target.value)} placeholder="Style, e.g. calm and warm (optional)" aria-label="Style" />
               </label>
+            )}
+            {text && (
+              <button className="btn small clear" onClick={clearText} aria-label="Clear text">
+                <Icon name="x" size={14} />Clear
+              </button>
             )}
             <span className="spacer" />
             <span className="counter mono">{text.length.toLocaleString()} / {config.max_text_chars.toLocaleString()}</span>

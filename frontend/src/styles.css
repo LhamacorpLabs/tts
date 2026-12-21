@@ -283,7 +283,8 @@ label.inline { display: flex; align-items: center; gap: 8px; color: var(--soft);
   .toolbar .chip { min-width: 0; min-height: 44px; } .toolbar .chip select { width: 100%; }
   .toolbar .chip.grow { grid-column: 2; min-width: 0; flex: none; }
   .toolbar .spacer { display: none; }
-  .toolbar .counter { grid-column: 1 / -1; text-align: right; order: 5; }
+  .toolbar .counter { grid-column: 2; text-align: right; order: 5; }
+  .toolbar .clear { grid-column: 1; justify-self: start; order: 5; min-height: 44px; padding: 0 14px; }
   .toolbar .btn.primary { grid-column: 1 / -1; order: 6; min-height: 50px; font-size: 16px; border-radius: 12px; }
   .toolbar .btn kbd { display: none; }
   .section-head { margin-bottom: 0; }
