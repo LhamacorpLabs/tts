@@ -159,7 +159,8 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
       await refresh();
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
-  function clearText() { setText(""); textRef.current?.focus(); }
+  function clearText() { setText(""); setInstruct(""); textRef.current?.focus(); }
+  const canClear = !!text || (isPreset && !!instruct);
   const onKey = (e: KeyboardEvent) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); generate(); } };
   function editJob(j: Job) {   // load a past job back into the editor to tweak and run again
     setVoice(`${j.kind}:${j.voice}`); setLanguage(j.language); setInstruct(j.instruct ?? ""); setText(j.text);
@@ -194,7 +195,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
                 <input value={instruct} onChange={(e) => setInstruct(e.target.value)} placeholder="Tone, e.g. angry, or calm and warm (optional)" aria-label="Tone" />
               </label>
             )}
-            <button className={`btn small clear${text ? " show" : ""}`} onClick={clearText} disabled={!text} aria-hidden={!text} aria-label="Clear text">
+            <button className={`btn small clear${canClear ? " show" : ""}`} onClick={clearText} disabled={!canClear} aria-hidden={!canClear} aria-label="Clear text">
               <Icon name="x" size={14} />Clear
             </button>
             <span className="spacer" />
