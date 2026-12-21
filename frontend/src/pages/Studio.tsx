@@ -44,7 +44,7 @@ function useIsPhone(): boolean {
   return m;
 }
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 10;
 
 export default function Studio({ config, isAdmin, initialVoice }: { config: AppConfig; isAdmin: boolean; initialVoice: string | null }) {
   const [voices, setVoices] = useState<Voices | null>(null);
