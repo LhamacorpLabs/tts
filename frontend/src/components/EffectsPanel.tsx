@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { EffectPreset, Effects, Job, NEUTRAL_EFFECTS, deleteEffectPreset, getEffectPresets, renderAudioUrl, saveEffectPreset } from "../api";
+import { EffectPreset, Effects, Job, NEUTRAL_EFFECTS, deleteEffectPreset, getEffectPresets, renderAudioUrl, saveEffectPreset, saveEffectsClip } from "../api";
 import { Avatar, Icon, Wave, fmtDuration } from "../ui";
 import { BUILT_IN_PRESETS } from "../effectPresets";
 import CopyTextButton from "./CopyTextButton";
@@ -23,7 +23,7 @@ const GROUPS: { title: string; keys: string[] }[] = [
 
 // Effects run on the server's CPU against the stored original, so the GPU is never involved and nothing is overwritten.
 // The parent gives this a new `key` per clip, so switching clips starts from a clean state.
-export default function EffectsPanel({ job, onClose, onChange }: { job: Job | null; onClose: () => void; onChange?: (fx: Effects) => void }) {
+export default function EffectsPanel({ job, onClose, onChange, onSaved }: { job: Job | null; onClose: () => void; onChange?: (fx: Effects) => void; onSaved?: (clip: Job) => void }) {
   const [fx, setFx] = useState<Effects>(NEUTRAL_EFFECTS);
   const [url, setUrl] = useState<string | null>(null);
   const [original, setOriginal] = useState<string | null>(null);   // the untouched clip, fetched the first time it is compared
@@ -43,6 +43,8 @@ export default function EffectsPanel({ job, onClose, onChange }: { job: Job | nu
     setBusy(true); setError("");
     try { await fn(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
+  const [savedClip, setSavedClip] = useState(false);
+  const keepClip = () => job && guard(async () => { onSaved?.(await saveEffectsClip(job.id, fx)); setSavedClip(true); });
   const preview = () => job && guard(async () => { setUrl(await renderAudioUrl(job.id, fx)); setHear("fx"); });
   const listen = (which: "fx" | "orig") => {
     setHear(which);
@@ -103,6 +105,7 @@ export default function EffectsPanel({ job, onClose, onChange }: { job: Job | nu
             </div>
           ))}
           {error && <p className="error" role="alert">{error}</p>}
+          {savedClip && <p className="muted small" role="status">Saved to your history as a new clip.</p>}
           {url && (
             <div className="fx-result">
               <div className="seg" role="group" aria-label="Compare">
@@ -116,6 +119,7 @@ export default function EffectsPanel({ job, onClose, onChange }: { job: Job | nu
           <div className="fx-footer">
           <div className="btnrow">
             <button className="btn primary" disabled={busy} onClick={preview}>{busy ? "Rendering…" : "Apply & preview"}</button>
+            <button className="btn" disabled={busy || isOriginal} onClick={keepClip}>Save as new clip</button>
           </div>
           </div>
           <div className="save">

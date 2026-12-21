@@ -256,6 +256,17 @@ class Store:
             (job_id, owner_id, owner_name, kind, voice, voice_label, text, language, instruct, now, now))
         return self.get_job(job_id)  # type: ignore[return-value]
 
+    def create_finished_job(self, *, owner_id: str, owner_name: str, kind: str, voice: str, voice_label: str, text: str, language: str,
+                            instruct: str | None, raw_path: str, duration: float, peaks: str | None, size_bytes: int, job_id: str) -> dict:
+        """A job that is done from the start: a copy of another clip's audio with effects baked in. It never waits for a GPU."""
+        now = now_iso()
+        self._exec(
+            "INSERT INTO jobs(id, owner_id, owner_name, kind, voice, voice_label, text, language, instruct, state, created_at, queued_at,"
+            " started_at, finished_at, raw_path, duration_seconds, peaks, size_bytes)"
+            " VALUES (?,?,?,?,?,?,?,?,?,'done',?,?,?,?,?,?,?,?)",
+            (job_id, owner_id, owner_name, kind, voice, voice_label, text, language, instruct, now, now, now, now, raw_path, duration, peaks, size_bytes))
+        return self.get_job(job_id)  # type: ignore[return-value]
+
     def get_job(self, job_id: str) -> dict | None:
         return self._one("SELECT * FROM jobs WHERE id=?", (job_id,))
 

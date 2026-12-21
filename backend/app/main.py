@@ -636,6 +636,26 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         """Apply effects to the stored raw audio on the CPU. Nothing is saved; the original stays untouched."""
         return Response(render_wav(audio_path(job_for(user, job_id)), fx), media_type="audio/wav")
 
+    @app.post("/api/jobs/{job_id}/effects-clip", status_code=201)
+    def save_effects_clip(job_id: str, fx: Effects, user: User = Depends(get_user)):
+        """Keep a rendering with effects as a clip of its own in the history. It needs no GPU, so it uses no job slot,
+        but it counts against the storage quota like any audio."""
+        source = job_for(user, job_id)
+        raw = audio_path(source)
+        if fx == Effects():
+            raise HTTPException(422, "Set at least one effect first.")
+        rendered = render_wav(raw, fx)
+        check_storage(user, len(rendered))
+        clip_id = new_id()
+        target = settings.data_dir / "jobs" / clip_id / "raw.wav"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(rendered)
+        job = store.create_finished_job(
+            owner_id=user.id, owner_name=user.username, kind=source["kind"], voice=source["voice"], voice_label=source["voice_label"],
+            text=source["text"], language=source["language"], instruct=source["instruct"], raw_path=str(target),
+            duration=sf.info(target).duration, peaks=waveform.dumps(waveform.peaks_for_file(str(target))), size_bytes=len(rendered), job_id=clip_id)
+        return jview(job)
+
     # --- share links ----------------------------------------------------------------------------------------
 
     signer = sharing.AccessSigner()

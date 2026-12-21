@@ -201,6 +201,37 @@ def test_render_applies_effects_without_touching_the_original(client, tokens, dr
     assert client.get(f"/api/jobs/{job_id}/audio", headers=tokens["alice"]).content == original
 
 
+def test_an_effects_clip_is_a_finished_job_of_its_own(client, tokens, drain):
+    job_id = finished_job(client, tokens, drain)
+    original = client.get(f"/api/jobs/{job_id}/audio", headers=tokens["alice"]).content
+    made = client.post(f"/api/jobs/{job_id}/effects-clip", json={"speed": 2.0}, headers=tokens["alice"])
+    assert made.status_code == 201
+    clip = made.json()
+    source = client.get(f"/api/jobs/{job_id}", headers=tokens["alice"]).json()
+    assert clip["id"] != job_id and clip["state"] == "done"
+    assert (clip["text"], clip["voice_label"], clip["language"]) == (source["text"], source["voice_label"], source["language"])
+    audio = client.get(f"/api/jobs/{clip['id']}/audio", headers=tokens["alice"]).content
+    assert wav_info(audio).duration < wav_info(original).duration * 0.6           # the speed change is baked in
+    assert clip["duration_seconds"] == wav_info(audio).duration or abs(clip["duration_seconds"] - wav_info(audio).duration) < 0.01
+    assert client.get(f"/api/jobs/{job_id}/audio", headers=tokens["alice"]).content == original
+    ids = [j["id"] for j in client.get("/api/jobs", headers=tokens["alice"]).json()]
+    assert clip["id"] in ids
+
+
+def test_an_effects_clip_needs_an_effect_and_belongs_to_the_owner(client, tokens, drain):
+    job_id = finished_job(client, tokens, drain)
+    assert client.post(f"/api/jobs/{job_id}/effects-clip", json={}, headers=tokens["alice"]).status_code == 422
+    assert client.post(f"/api/jobs/{job_id}/effects-clip", json={"speed": 2.0}, headers=tokens["bob"]).status_code == 404
+
+
+def test_an_effects_clip_uses_no_job_slot_and_can_be_deleted(client, tokens, drain):
+    job_id = finished_job(client, tokens, drain)
+    clip = client.post(f"/api/jobs/{job_id}/effects-clip", json={"pitch": -3}, headers=tokens["alice"]).json()
+    assert client.get("/api/jobs?state=active", headers=tokens["alice"]).json() == []
+    assert client.delete(f"/api/jobs/{clip['id']}", headers=tokens["alice"]).status_code in (200, 204)
+    assert client.get(f"/api/jobs/{job_id}/audio", headers=tokens["alice"]).status_code == 200   # the original is unaffected
+
+
 # --- sweeper ------------------------------------------------------------------------------------------------
 
 def test_the_sweeper_resends_a_job_whose_message_was_lost(client, app, world, settings, tokens, drain):

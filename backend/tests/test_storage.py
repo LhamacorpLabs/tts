@@ -52,6 +52,7 @@ def test_a_user_at_the_limit_cannot_start_or_retry_jobs_or_make_share_copies(set
     assert make_job(tiny, tokens["alice"]).status_code == 413
     job_id = tiny.get("/api/jobs", headers=tokens["alice"]).json()[0]["id"]
     assert share(tiny, tokens, job_id, effects={"speed": 1.5}).status_code == 413
+    assert tiny.post(f"/api/jobs/{job_id}/effects-clip", json={"speed": 1.5}, headers=tokens["alice"]).status_code == 413
     assert share(tiny, tokens, job_id).status_code == 201                      # a link without a copy costs nothing
     assert tiny.get(f"/api/jobs/{job_id}/audio", headers=tokens["alice"]).status_code == 200   # playing still works
 
@@ -70,3 +71,10 @@ def test_each_job_and_voice_reports_its_size(client, tokens, drain):
     job = client.get(f"/api/jobs/{job_id}", headers=tokens["alice"]).json()
     assert job["size_bytes"] > 0
     assert job["size_bytes"] + voice["size_bytes"] == used(client, tokens["alice"])
+
+
+def test_an_effects_clip_counts_against_storage(client, tokens, drain):
+    job_id = done_job(client, tokens, drain)
+    before = used(client, tokens["alice"])
+    assert client.post(f"/api/jobs/{job_id}/effects-clip", json={"speed": 1.5}, headers=tokens["alice"]).status_code == 201
+    assert used(client, tokens["alice"]) > before

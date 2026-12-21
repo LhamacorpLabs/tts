@@ -103,6 +103,8 @@ File contents are used with the trailing newline removed.
 
 `POST /api/jobs/{id}/render` applies speed, pitch, bass, treble, reverb, room size, compressor, telephone and volume to the stored raw audio with [pedalboard](https://github.com/spotify/pedalboard) on the CPU and returns a WAV. Nothing is saved, so the original stays intact. Saved presets live under `/api/effect-presets` and are private to their owner.
 
+`POST /api/jobs/{id}/effects-clip` takes the same effects but keeps the result: it renders once and adds a finished job of its own (same voice, text and language, stored under `jobs/{new id}/raw.wav`) to the history. It needs no GPU, so it uses no job slot; it counts against the storage quota (413 when over), and an empty effects body is a 422.
+
 ## Share links
 
 The owner of a finished job can share it with someone who has no account: `POST /api/jobs/{id}/shares` makes a link, `GET /api/jobs/{id}/shares` lists a job's links and `DELETE /api/shares/{token}` revokes one. The owner decides, per link:
