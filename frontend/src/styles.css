@@ -140,6 +140,9 @@ nav { display: flex; flex-direction: column; gap: 4px; }
 textarea.main { display: block; width: 100%; resize: none; background: transparent; border: 0; padding: 18px 20px 8px; font-size: 17px; line-height: 1.6; letter-spacing: -.005em; }
 textarea.main:focus-visible { outline: none; }
 .toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 20px 16px; }
+.toolbar .clear { opacity: 0; transform: scale(.9); transition: opacity 100ms ease-in, transform 100ms ease-in; }   /* out: quicker than in */
+.toolbar .clear.show { opacity: 1; transform: none; transition: opacity 160ms ease-out, transform 160ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .toolbar .clear, .toolbar .clear.show { transition: none; } }
 .counter { font-size: 12px; color: var(--muted); }
 .chip { display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 10px; border: 1px solid var(--line2); background: var(--field); color: var(--muted); }
 .chip:hover { border-color: rgba(255,255,255,.28); } .chip.grow { flex: 1 1 220px; min-width: 180px; }
