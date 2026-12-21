@@ -444,3 +444,17 @@ def test_a_transcription_that_times_out_fails_with_the_reason(client, app, token
     drain()
     failed = client.get(f"/api/voices/transcribe/{row['id']}", headers=tokens["alice"]).json()
     assert failed["state"] == "failed" and "did not answer the transcription in time" in failed["error"]
+
+
+def test_text_limit_depends_on_role(client, tokens):
+    def post(user, n):
+        return make_job(client, tokens[user], text="a" * n)
+
+    assert post("alice", 300).status_code == 201
+    r = post("alice", 301)
+    assert r.status_code == 422 and "300" in r.json()["detail"]
+    for user in ("tester", "mod", "root"):
+        assert post(user, 500).status_code == 201
+        assert post(user, 501).status_code == 422
+    assert client.get("/api/config", headers=tokens["alice"]).json()["max_text_chars"] == 300
+    assert client.get("/api/config", headers=tokens["tester"]).json()["max_text_chars"] == 500

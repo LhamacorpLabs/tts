@@ -33,6 +33,12 @@ class User:
     def is_admin(self) -> bool:
         return "ADMIN" in self.roles
 
+    def max_text_chars(self, settings) -> int:
+        """Text length limit: the longer one for the roles in settings.text_extended_roles, the base one for the rest."""
+        if any(role in settings.text_extended_roles for role in self.roles):
+            return max(settings.max_text_chars, settings.max_text_chars_extended)
+        return settings.max_text_chars
+
     @property
     def can_manage_workers(self) -> bool:
         """Admins and moderators run the GPU workers. Only admins see other people's jobs and voices."""

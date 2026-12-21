@@ -117,7 +117,7 @@ Listeners use the open routes `GET /api/public/{token}`, `POST /api/public/{toke
 
 ## Limits
 
-5 waiting jobs per user, 500 characters of text, 100 MB of stored audio per user (`STORAGE_QUOTA_MB`), reference clips of 1 to 30 seconds. Cloned voices are private to their owner until shared, and need the consent checkbox.
+5 waiting jobs per user, 300 characters of text (500 for TESTER, MODERATOR and ADMIN; `MAX_TEXT_CHARS`, `MAX_TEXT_CHARS_EXTENDED`, `TEXT_EXTENDED_ROLES`), 100 MB of stored audio per user (`STORAGE_QUOTA_MB`), reference clips of 1 to 30 seconds. Cloned voices are private to their owner until shared, and need the consent checkbox.
 
 ## Known gaps
 
