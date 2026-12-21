@@ -17,8 +17,10 @@ Single voice button with a searchable list in Studio, the Original / With effect
 
 Set from the account menu and remembered per browser (`tts.theme`). The stylesheet takes all its colours from variables set on `<html data-theme>`.
 
+## Verify email, effects footer
+
+Verify email is a centred card that re-checks every five seconds. In the effects panel the Apply & preview button stays in view while the sliders scroll.
+
 ## Not implemented
 
-- Verify-email as a standalone centred card (the app keeps the locked sidebar), and a sticky footer in the effects panel.
-
-All numbers and names in the prototype are sample data.
+Nothing from the mockup is left out. The prototype's sample numbers and names are not real data.

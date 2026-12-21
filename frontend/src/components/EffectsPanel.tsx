@@ -99,9 +99,6 @@ export default function EffectsPanel({ job, onClose, onChange }: { job: Job | nu
             </div>
           ))}
           {error && <p className="error" role="alert">{error}</p>}
-          <div className="btnrow">
-            <button className="btn" disabled={busy} onClick={preview}>{busy ? "Rendering…" : "Apply & preview"}</button>
-          </div>
           {url && (
             <div className="fx-result">
               <div className="seg" role="group" aria-label="Compare">
@@ -112,6 +109,11 @@ export default function EffectsPanel({ job, onClose, onChange }: { job: Job | nu
               <a className="btn light" href={url} download={`${job.voice_label}-${job.id.slice(0, 6)}-fx.wav`}>Download</a>
             </div>
           )}
+          <div className="fx-footer">
+          <div className="btnrow">
+            <button className="btn primary" disabled={busy} onClick={preview}>{busy ? "Rendering…" : "Apply & preview"}</button>
+          </div>
+          </div>
           <div className="save">
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Preset name" maxLength={40} aria-label="Preset name" />
             <button className="btn" disabled={busy || !name.trim()} onClick={savePreset}>{selectedPreset ? "Update preset" : "Save preset"}</button>
