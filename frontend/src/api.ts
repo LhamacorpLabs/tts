@@ -192,7 +192,7 @@ export const isNeutral = (fx: Effects) => (Object.keys(NEUTRAL_EFFECTS) as (keyo
 // What the listener's page gets. These calls are made without the login token: the link is the credential.
 export interface PublicShare {
   requires_pin: boolean; locked_seconds?: number
-  voice_label?: string; language?: string; duration_seconds?: number; peaks?: number[] | null
+  voice_label?: string; image_url?: string | null; language?: string; duration_seconds?: number; peaks?: number[] | null
   allow_download?: boolean; text?: string | null; audio_url?: string
 }
 async function open(path: string, init?: RequestInit): Promise<PublicShare> {
