@@ -101,7 +101,7 @@ test("Share one of yours picks a voice, shares it, and refreshes the Library", a
   const dialog = await screen.findByRole("dialog", { name: "Share a voice" });
   expect(within(dialog).getByRole("button", { name: "Settings: Already out" })).toBeInTheDocument();
   await user.click(within(dialog).getByRole("button", { name: "Share: My narration" }));
-  await user.click(await screen.findByRole("checkbox"));
+  await user.click(await screen.findByRole("checkbox", { name: /permission/ }));
   await user.click(screen.getByRole("button", { name: "Share voice" }));
   await waitFor(() => expect(calls).toContainEqual(expect.objectContaining({ url: "/api/voices/v1/share", method: "PUT" })));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -143,10 +143,10 @@ test("sharing one of your voices needs the consent box", async () => {
   const share = dialog.getByRole("button", { name: "Share voice" });
   expect(share).toBeDisabled();
   await user.type(dialog.getByLabelText("Description"), "Warm baritone");
-  await user.click(dialog.getByRole("checkbox"));
+  await user.click(dialog.getByRole("checkbox", { name: /permission/ }));
   await user.click(share);
   await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body).toBe(
-    JSON.stringify({ description: "Warm baritone", language: "English", visibility: "public", consent: true })));
+    JSON.stringify({ description: "Warm baritone", language: "English", visibility: "public", consent: true, anonymous: false })));
 });
 
 test("a voice card shows its sharing state and keeps rename, export and delete in a menu", async () => {

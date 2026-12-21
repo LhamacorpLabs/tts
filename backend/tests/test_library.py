@@ -113,3 +113,15 @@ def test_the_owner_sees_how_often_a_voice_was_used(client, tokens, drain):
     make_job(client, tokens["bob"], kind="clone", voice=voice["id"])
     drain()
     assert client.get("/api/voices", headers=tokens["alice"]).json()["clones"][0]["uses"] == 1
+
+
+def test_a_voice_can_be_published_anonymously(client, tokens):
+    voice = add_voice(client, tokens["alice"], name="Marlowe").json()
+    shared = share(client, tokens["alice"], voice["id"], anonymous=True).json()
+    assert shared["anonymous"] is True
+    listed = client.get("/api/library", headers=tokens["bob"]).json()
+    assert listed[0]["owner"] == "Anonymous" and "alice" not in str(listed)
+    assert client.get("/api/library", params={"q": "alice"}, headers=tokens["bob"]).json() == []
+    # the owner can switch it back without confirming consent again
+    assert share(client, tokens["alice"], voice["id"], consent=False).json()["anonymous"] is False
+    assert client.get("/api/library", headers=tokens["bob"]).json()[0]["owner"] == "alice"
