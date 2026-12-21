@@ -24,6 +24,7 @@ export default function SharePage({ token }: { token: string }) {
 
   return (
     <div className="login-wrap">
+      <a className="share-home" href="/" aria-label="TTS Studio home"><Mark size={26} /><span>TTS Studio</span></a>
       <div className="share-col">
         <div className="login share-card">
           {view.kind === "loading" && <p className="muted" role="status">Loading…</p>}
