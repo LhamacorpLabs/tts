@@ -56,6 +56,10 @@ class VoiceShare(BaseModel):
     language: str = "English"
     visibility: str = "public"      # "public": listed in the library; "link": only people who have the link
     consent: bool = False
+    anonymous: bool = False         # hide the sharer's name in the library; it then shows as "Anonymous"
+
+
+ANONYMOUS = "Anonymous"
 
 
 class WorkerCreate(BaseModel):
@@ -126,7 +130,7 @@ def voice_view(voice: dict, peaks: list[int] | None = None, uses: int = 0) -> di
     return {"id": voice["id"], "name": voice["name"], "ref_text": voice["ref_text"],
             "created_at": voice["created_at"], "audio_url": f"/api/voices/{voice['id']}/audio", "size_bytes": voice["size_bytes"],
             "peaks": peaks, "visibility": voice["visibility"], "description": voice["description"], "language": voice["language"],
-            "shared_at": voice["shared_at"], "uses": uses}
+            "shared_at": voice["shared_at"], "uses": uses, "anonymous": voice["shared_by"] == ANONYMOUS}
 
 
 def library_view(voice: dict, *, uses: int, added: bool, mine: bool) -> dict:
@@ -423,7 +427,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
     @app.put("/api/voices/{voice_id}/share")
     def share_voice(voice_id: str, body: VoiceShare, user: User = Depends(get_user)):
         voice = voice_for_owner(user, voice_id)
-        if not body.consent:
+        if not body.consent and voice["visibility"] == "private":
             raise HTTPException(400, "Confirm that you have the speaker's permission to share this voice.")
         if body.visibility not in ("public", "link"):
             raise HTTPException(422, "Visibility must be 'public' or 'link'.")
@@ -433,7 +437,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         if len(description) > 160:
             raise HTTPException(422, "The description must be 160 characters or fewer.")
         shared = store.share_voice(voice["id"], description=description, language=body.language, visibility=body.visibility,
-                                   shared_by=user.label)
+                                   shared_by=ANONYMOUS if body.anonymous else user.label)
         return vview(shared)
 
     @app.delete("/api/voices/{voice_id}/share")

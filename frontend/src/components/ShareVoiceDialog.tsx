@@ -10,6 +10,7 @@ export default function ShareVoiceDialog({ voice, config, onClose, onDone }:
   const [description, setDescription] = useState(voice.description ?? "");
   const [language, setLanguage] = useState(voice.language ?? config.languages[0] ?? "English");
   const [visibility, setVisibility] = useState<"public" | "link">(voice.visibility === "link" ? "link" : "public");
+  const [anonymous, setAnonymous] = useState(!!voice.anonymous);
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -24,7 +25,7 @@ export default function ShareVoiceDialog({ voice, config, onClose, onDone }:
     setBusy(true); setError("");
     try { await action(); onDone(); onClose(); } catch (e) { setError((e as Error).message); setBusy(false); }
   }
-  const submit = (e: FormEvent) => { e.preventDefault(); void run(() => shareVoice(voice.id, { description: description.trim(), language, visibility, consent })); };
+  const submit = (e: FormEvent) => { e.preventDefault(); void run(() => shareVoice(voice.id, { description: description.trim(), language, visibility, consent, anonymous })); };
 
   return (
     <div className="modal-scrim" onClick={onClose}>
@@ -42,6 +43,8 @@ export default function ShareVoiceDialog({ voice, config, onClose, onDone }:
           <label className="choice"><input type="radio" name="vis" checked={visibility === "link"} onChange={() => setVisibility("link")} />
             <span><b>Anyone with the link</b><small>Not listed. Only people you send the link to.</small></span></label>
         </fieldset>
+        <label className="consent"><input type="checkbox" checked={anonymous} onChange={(e) => setAnonymous(e.target.checked)} />
+          <span>Publish anonymously. The library shows "Anonymous" instead of your name.</span></label>
         {!shared && <label className="consent"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
           <span>I have the speaker's permission to share this voice and let others generate speech with it.</span></label>}
         {shared && <div className="btnline"><span className="small muted">Link</span><CopyTextButton text={libraryLink(voice.id)} label="Copy link" onFail={setError} /></div>}

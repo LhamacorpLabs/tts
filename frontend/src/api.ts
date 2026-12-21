@@ -12,7 +12,7 @@ export type Visibility = "private" | "link" | "public"
 export interface CloneVoice {
   image_url?: string | null;
   id: string; name: string; ref_text: string; created_at: string; audio_url: string; size_bytes?: number | null; peaks: number[] | null
-  visibility?: Visibility; description?: string | null; language?: string | null; shared_at?: string | null; uses?: number
+  visibility?: Visibility; description?: string | null; language?: string | null; shared_at?: string | null; uses?: number; anonymous?: boolean
 }
 // A voice someone shared, as other people see it: never the reference recording or its words.
 export interface LibraryVoice {
@@ -114,7 +114,7 @@ export const getLibrary = (q = "") => json<LibraryVoice[]>(`/api/library${q.trim
 export const getLibraryVoice = (id: string) => json<LibraryVoice>(`/api/library/${encodeURIComponent(id)}`);
 export const addLibraryVoice = async (id: string) => { await call(`/api/library/${id}/add`, { method: "POST" }); };
 export const removeLibraryVoice = async (id: string) => { await call(`/api/library/${id}/add`, { method: "DELETE" }); };
-export const shareVoice = (id: string, body: { description: string; language: string; visibility: "public" | "link"; consent: boolean }) =>
+export const shareVoice = (id: string, body: { description: string; language: string; visibility: "public" | "link"; consent: boolean; anonymous: boolean }) =>
   json<CloneVoice>(`/api/voices/${id}/share`, { method: "PUT", body: JSON.stringify(body) });
 export const unshareVoice = (id: string) => json<CloneVoice>(`/api/voices/${id}/share`, { method: "DELETE" });
 export const libraryLink = (id: string) => `${window.location.origin}/library?voice=${encodeURIComponent(id)}`;
