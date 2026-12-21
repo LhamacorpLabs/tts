@@ -52,6 +52,17 @@ test("sign in, type text and queue a job", async () => {
   expect(await screen.findByText("Waiting")).toBeInTheDocument();
 });
 
+test("Clear empties the text, hides itself and returns focus to the textbox", async () => {
+  const user = await signIn();
+  const box = await screen.findByLabelText("Text");
+  expect(screen.queryByRole("button", { name: "Clear text" })).not.toBeInTheDocument();
+  await user.type(box, "Hello world");
+  await user.click(screen.getByRole("button", { name: "Clear text" }));
+  expect(box).toHaveValue("");
+  expect(box).toHaveFocus();
+  expect(screen.queryByRole("button", { name: "Clear text" })).not.toBeInTheDocument();
+});
+
 test("the page is kept in the URL, so a refresh stays on it", async () => {
   const user = await signIn();
   await user.click(await screen.findByRole("button", { name: "Voices" }));
