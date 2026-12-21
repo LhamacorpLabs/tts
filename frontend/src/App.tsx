@@ -5,6 +5,7 @@ import { useProfile } from "./avatar";
 import { clearSession, consumeCallback, loadSession } from "./session";
 import { Icon, Mark } from "./ui";
 import { usePoll } from "./usePoll";
+import { Theme, applyTheme, loadTheme } from "./theme";
 import Login from "./pages/Login";
 import Studio from "./pages/Studio";
 import Voices from "./pages/Voices";
@@ -35,6 +36,8 @@ const pathFor = (p: Page) => (p === "studio" ? "/" : `/${p}`);
 // The signed-in person at the foot of the sidebar: one button that opens Account settings and Sign out.
 function UserMenu({ shownName, avatar, admin, onAccount, onSignOut }: { shownName: string; avatar: string | null; admin: boolean; onAccount: () => void; onSignOut: () => void }) {
   const [open, setOpen] = useState(false);
+  const [theme, setTheme] = useState<Theme>(loadTheme);
+  const flip = () => { const next = theme === "light" ? "dark" : "light"; applyTheme(next); setTheme(next); };
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -53,6 +56,7 @@ function UserMenu({ shownName, avatar, admin, onAccount, onSignOut }: { shownNam
       {open && (
         <div className="menu usermenu" role="menu" aria-label="Account">
           <button type="button" role="menuitem" onClick={() => { setOpen(false); onAccount(); }}><Icon name="user" />Account settings</button>
+          <button type="button" role="menuitem" onClick={() => { setOpen(false); flip(); }}><Icon name="spark" />{theme === "light" ? "Dark theme" : "Light theme"}</button>
           <hr />
           <button type="button" role="menuitem" onClick={() => { setOpen(false); onSignOut(); }}><Icon name="logout" />Sign out</button>
         </div>

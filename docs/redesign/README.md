@@ -13,9 +13,12 @@ Implemented in the frontend: Voices tabs with Library merged in, the three-step 
 
 Single voice button with a searchable list in Studio, the Original / With effects switch in the effects panel, the split sign-in page. The share dialogs, Analytics and the public share page already had what the mockup shows (expiry, PIN, effects option, KPI strip, daily chart, heatmap), so they only got the shared styling.
 
+## Light theme
+
+Set from the account menu and remembered per browser (`tts.theme`). The stylesheet takes all its colours from variables set on `<html data-theme>`.
+
 ## Not implemented
 
-- Light theme: the stylesheet has many fixed dark colours, so it needs its own pass.
 - Verify-email as a standalone centred card (the app keeps the locked sidebar), and a sticky footer in the effects panel.
 
 All numbers and names in the prototype are sample data.
