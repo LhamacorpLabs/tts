@@ -54,6 +54,7 @@ function pageList(page: number, count: number): (number | null)[] {
   return out;
 }
 
+const FX_HIDDEN_KEY = "tts.fxHidden";
 export default function Studio({ config, isAdmin, initialVoice }: { config: AppConfig; isAdmin: boolean; initialVoice: string | null }) {
   const [voices, setVoices] = useState<Voices | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);        // the current page of the list
@@ -68,7 +69,8 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const [pendingDelete, setPendingDelete] = useState<Job | null>(null);
   const phone = useIsPhone();   // on a phone the row actions collapse into a "more" menu
   const [fxOpen, setFxOpen] = useState(false);   // the effects sheet, on a narrow screen
-  const [fxHidden, setFxHidden] = useState(false);   // the effects column, on a wide screen
+  const [fxHidden, setFxHidden] = useState(() => { try { return localStorage.getItem(FX_HIDDEN_KEY) === "1"; } catch { return false; } });   // the effects column, on a wide screen; remembered
+  useEffect(() => { try { localStorage.setItem(FX_HIDDEN_KEY, fxHidden ? "1" : "0"); } catch { /* storage unavailable */ } }, [fxHidden]);
   const openFx = (id: string) => { setSelectedId(id); setFxOpen(true); setFxHidden(false); };
   const closeFx = () => { setFxOpen(false); setFxHidden(true); };
   const [sharing, setSharing] = useState<Job | null>(null);
