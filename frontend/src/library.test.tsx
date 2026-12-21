@@ -67,6 +67,28 @@ test("searching asks the server and says when nothing matches", async () => {
   expect(calls.some((c) => c.url === "/api/library?q=zzz")).toBe(true);
 });
 
+test("the Library filters to your voices and by language, and sorts", async () => {
+  library = [
+    { ...marlowe, id: "a", name: "Zed", uses: 1, mine: true },
+    { ...marlowe, id: "b", name: "Abe", uses: 9, language: "Spanish" },
+    { ...marlowe, id: "c", name: "Mia", uses: 5 },
+  ];
+  window.history.replaceState(null, "", "/");
+  const user = await signIn();
+  await user.click(await screen.findByRole("button", { name: "Library" }));
+  const names = () => screen.getAllByRole("article").map((a) => within(a).getAllByText(/^(Zed|Abe|Mia)$/)[0].textContent);
+  await screen.findByText("Zed");
+  expect(names()).toEqual(["Abe", "Mia", "Zed"]);
+  await user.selectOptions(screen.getByLabelText("Sort"), "name");
+  expect(names()).toEqual(["Abe", "Mia", "Zed"]);
+  await user.click(screen.getByRole("button", { name: /^Spanish/ }));
+  expect(names()).toEqual(["Abe"]);
+  await user.click(screen.getByRole("button", { name: /^Spanish/ }));
+  await user.click(screen.getByRole("button", { name: "Yours" }));
+  expect(names()).toEqual(["Zed"]);
+  expect(screen.queryByRole("button", { name: "Added" })).not.toBeInTheDocument();
+});
+
 test("a voice you added is in the Studio's All voices list with its creator, and can be pinned to the bar", async () => {
   library = [{ ...marlowe, added: true }];
   const user = await signIn();
