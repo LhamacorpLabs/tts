@@ -175,7 +175,6 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
       <section className="center">
         <header className="pagehead">
           <div><h1>Studio</h1><p className="muted">Turn text into natural speech with a preset or your own cloned voice.</p></div>
-          {!all && <div className="pills"><span className="pill mono small">{activeJobs.length} of {config.max_queued_per_user} job slots used</span></div>}
         </header>
         <div className="editor">
           <div className="voicebar">
@@ -200,6 +199,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
               <Icon name="x" size={14} />Clear
             </button>
             <span className="spacer" />
+            {!all && <span className="slots mono small" title="Jobs you can have waiting at once">{activeJobs.length} of {config.max_queued_per_user} job slots used</span>}
             <span className="counter mono">{text.length.toLocaleString()} / {config.max_text_chars.toLocaleString()}</span>
             <button className="btn primary" disabled={!canGenerate} onClick={generate}>
               Generate<kbd className="mono" aria-hidden="true">{isMac ? "⌘ ↵" : "Ctrl ↵"}</kbd>
@@ -259,23 +259,16 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
                         title={j.favorite ? "Remove from favorites" : "Add to favorites"} onClick={() => act(() => setFavorite(j.id, !j.favorite))}><Icon name="star" /></button>
                     )}
                     {j.state === "done" && (
-                      <button className="icon-btn fx-open" aria-label={`Effects for ${j.voice_label}`} title="Effects" onClick={() => openFx(j.id)}><Icon name="sliders" /></button>
-                    )}
-                    {j.state === "done" && (
                       <button className={`icon-btn ${j.shares ? "shared" : ""}`} aria-label={`Share ${j.voice_label}`} title={j.shares ? `${j.shares} active ${j.shares === 1 ? "link" : "links"}` : "Share"}
                         onClick={() => setSharing(j)}><Icon name="link" /></button>
                     )}
                     {j.state === "done" && j.audio_url && (
                       <button className="icon-btn" aria-label="Download" title="Download" onClick={() => setDownloading(j)}><Icon name="download" /></button>
                     )}
-                    {(
-                      <button className="icon-btn" aria-label={`Edit and regenerate ${j.voice_label}`} title="Load into the editor" onClick={() => editJob(j)}><Icon name="edit" /></button>
-                    )}
                     {(j.state === "failed" || j.state === "cancelled") && (
-                      <button className="icon-btn" aria-label="Retry" title="Run this again" onClick={() => act(() => retryJob(j.id))}><Icon name="retry" /></button>
+                      <button className="btn small" aria-label="Retry" title="Run this again" onClick={() => act(() => retryJob(j.id))}><Icon name="retry" size={14} />Retry</button>
                     )}
-                    <button className="icon-btn" aria-label={active ? "Cancel" : "Delete"} title={active ? "Cancel" : "Delete"}
-                      onClick={() => (active ? act(() => cancelJob(j.id)) : setPendingDelete(j))}><Icon name={active ? "x" : "trash"} /></button>
+                    <MoreMenu label={`More actions for ${j.voice_label}`} items={rowItems(j).filter((it) => !["Favorite", "Unfavorite", "Share", "Download", "Retry"].includes(it.label))} />
                   </span>}
                 </div>
               );
