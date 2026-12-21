@@ -67,6 +67,46 @@ test("searching asks the server and says when nothing matches", async () => {
   expect(calls.some((c) => c.url === "/api/library?q=zzz")).toBe(true);
 });
 
+test("the Library filters to your voices and by language, and sorts", async () => {
+  library = [
+    { ...marlowe, id: "a", name: "Zed", uses: 1, mine: true },
+    { ...marlowe, id: "b", name: "Abe", uses: 9, language: "Spanish" },
+    { ...marlowe, id: "c", name: "Mia", uses: 5 },
+  ];
+  window.history.replaceState(null, "", "/");
+  const user = await signIn();
+  await user.click(await screen.findByRole("button", { name: "Library" }));
+  const names = () => screen.getAllByRole("article").map((a) => within(a).getAllByText(/^(Zed|Abe|Mia)$/)[0].textContent);
+  await screen.findByText("Zed");
+  expect(names()).toEqual(["Abe", "Mia", "Zed"]);
+  await user.selectOptions(screen.getByLabelText("Sort"), "name");
+  expect(names()).toEqual(["Abe", "Mia", "Zed"]);
+  await user.click(screen.getByRole("button", { name: /^Spanish/ }));
+  expect(names()).toEqual(["Abe"]);
+  await user.click(screen.getByRole("button", { name: /^Spanish/ }));
+  await user.click(screen.getByRole("button", { name: "Yours" }));
+  expect(names()).toEqual(["Zed"]);
+  expect(screen.queryByRole("button", { name: "Added" })).not.toBeInTheDocument();
+});
+
+test("Share one of yours picks a voice, shares it, and refreshes the Library", async () => {
+  clones = [
+    { id: "v1", name: "My narration", ref_text: "", created_at: "2026-12-01T00:00:00Z", audio_url: "", peaks: null, visibility: "private", uses: 0 },
+    { id: "v2", name: "Already out", ref_text: "", created_at: "2026-12-01T00:00:00Z", audio_url: "", peaks: null, visibility: "public", uses: 2 },
+  ];
+  window.history.replaceState(null, "", "/");
+  const user = await signIn();
+  await user.click(await screen.findByRole("button", { name: "Library" }));
+  await user.click(await screen.findByRole("button", { name: "Share one of yours" }));
+  const dialog = await screen.findByRole("dialog", { name: "Share a voice" });
+  expect(within(dialog).getByRole("button", { name: "Settings: Already out" })).toBeInTheDocument();
+  await user.click(within(dialog).getByRole("button", { name: "Share: My narration" }));
+  await user.click(await screen.findByRole("checkbox"));
+  await user.click(screen.getByRole("button", { name: "Share voice" }));
+  await waitFor(() => expect(calls).toContainEqual(expect.objectContaining({ url: "/api/voices/v1/share", method: "PUT" })));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+});
+
 test("a voice you added is in the Studio's All voices list with its creator, and can be pinned to the bar", async () => {
   library = [{ ...marlowe, added: true }];
   const user = await signIn();
