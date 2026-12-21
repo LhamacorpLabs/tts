@@ -79,7 +79,7 @@ class RemoteManager:
         self._owns_http = http is None
         self.http = http or httpx.Client(base_url=url.rstrip("/"))
         self.headers = {"Authorization": f"Bearer {token}"}
-        self.transcribe_timeout = 300.0  # loading Whisper (a first download is slow) plus its own 60 s limit, which the worker reports itself
+        self.transcribe_timeout = 120.0  # a cold Whisper load plus its own 60 s run limit, which the worker reports itself
         self.timeout = timeout          # the first request after an idle spell includes loading a model
         self.health_ttl, self.clock = health_ttl, clock
         self.loaded_kind: str | None = None    # best effort: the worker may have unloaded since
