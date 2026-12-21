@@ -107,6 +107,12 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
     setTotal(total); setJobs(rows); setActiveJobs(active); setLoadedKey(key);
   }, [all, filter, needle, page]);
   usePoll(refresh, 5000);
+  // usePoll only ticks on its timer, so a new filter, search or page would wait up to 5s; fetch it straight away.
+  const firstFetch = useRef(true);
+  useEffect(() => {
+    if (firstFetch.current) { firstFetch.current = false; return; }   // usePoll already fetches on mount
+    refresh().catch((e) => setError((e as Error).message));
+  }, [refresh]);
   usePoll(async () => { const v = await getVoices(); setVoices(v); setVoice((cur) => cur || `preset:${v.presets[0]?.id ?? ""}`); }, 30000);
 
   const [kind, voiceId] = voice.split(/:(.*)/s) as [string, string];
