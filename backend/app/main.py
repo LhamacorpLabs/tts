@@ -26,7 +26,7 @@ from .db import Store, new_id, now_iso
 from . import peaks as waveform
 from .images import ALLOWED_TYPES, MAX_BYTES as MAX_IMAGE_BYTES, ImageClient, ImageError
 from .effects import Effects, render_wav, to_mp3
-from .remote import RemoteManager, WorkerError, WorkerUnavailable
+from .remote import RemoteManager
 from . import shares as sharing
 from .workers import ManagerFactory, WorkerPool, check_worker_url
 from .smq import SmqClient, SmqError
@@ -393,11 +393,13 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
                                 peaks=waveform.dumps(waveform.compute_peaks(audio)), size_bytes=path.stat().st_size)
         return vview(voice)
 
-    @app.post("/api/voices/transcribe")
-    def transcribe_voice(file: UploadFile = File(...), _user: User = Depends(get_user)):
-        """Suggest the words spoken in a clip so the person does not have to type them. (409 and 424, not 502/503,
-        because the UI reads those as "the backend is down".) It is only a suggestion: the
-        form shows it for review, and the voice is created from whatever text the person confirms."""
+    MAX_PENDING_TRANSCRIPTIONS = 3
+
+    @app.post("/api/voices/transcribe", status_code=202)
+    def transcribe_voice(file: UploadFile = File(...), user: User = Depends(get_user)):
+        """Ask for a suggested transcript of a clip. It is queued like a job (same queue, same GPUs, one at a time), so
+        this answers at once with an id to poll. It is only a suggestion: the form shows it for review, and the voice
+        is created from whatever text the person confirms."""
         data = file.file.read(settings.max_ref_bytes + 1)
         if len(data) > settings.max_ref_bytes:
             raise HTTPException(413, "The audio file is too large.")
@@ -407,18 +409,31 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
             raise HTTPException(422, "Could not read the audio. Send a WAV, FLAC or OGG file.")
         if len(audio) / rate > settings.max_ref_seconds:
             raise HTTPException(422, f"The clip is longer than {settings.max_ref_seconds:g} seconds.")
-        buffer = io.BytesIO()
-        sf.write(buffer, audio.mean(axis=1), rate, format="WAV", subtype="PCM_16")
-        up = [consumer for _row, consumer, is_up in pool.health() if is_up]
-        if not up:
-            raise HTTPException(409, "No GPU worker is online to transcribe the clip. Type the words instead.")
+        if store.count_pending_transcriptions(user.id) >= MAX_PENDING_TRANSCRIPTIONS:
+            raise HTTPException(429, "Wait for your earlier transcriptions to finish.")
+        path = settings.data_dir / "transcriptions" / f"{new_id()}.wav"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        sf.write(path, audio.mean(axis=1), rate, subtype="PCM_16")
+        row = store.create_transcription(user.id, str(path))
         try:
-            text = up[0].manager.transcribe(buffer.getvalue())
-        except WorkerUnavailable as exc:
-            raise HTTPException(409, f"{exc}. Type the words instead.")
-        except WorkerError as exc:
-            raise HTTPException(424, f"Transcription failed: {exc}. Type the words instead.")
-        return {"text": text}
+            smq.send(settings.queue, json.dumps({"transcriptionId": row["id"]}))
+            pool.wake()
+        except SmqError as exc:
+            log.error("could not queue transcription %s: %s", row["id"], exc)
+            store.fail_transcription(row["id"], "Could not put the transcription in the queue")
+            path.unlink(missing_ok=True)
+            raise HTTPException(503, "The queue is unavailable. Try again shortly.")
+        return tview(row)
+
+    def tview(row: dict) -> dict:
+        return {"id": row["id"], "state": row["state"], "text": row["text"], "error": row["error"]}
+
+    @app.get("/api/voices/transcribe/{transcription_id}")
+    def get_transcription(transcription_id: str, user: User = Depends(get_user)):
+        row = store.get_transcription(transcription_id)
+        if row is None or row["owner_id"] != user.id:
+            raise HTTPException(404, "Transcription not found")
+        return tview(row)
 
     @app.get("/api/voices/{voice_id}/audio")
     def voice_audio(voice_id: str, user: User = Depends(get_user)):

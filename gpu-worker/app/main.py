@@ -37,7 +37,7 @@ MAX_CACHED_REFS = 50
 
 def create_app(config: dict | None = None, *, token: str | None = None, idle_unload_seconds: float | None = None,
                max_chunk_chars: int | None = None, clock=time.monotonic, start_unloader: bool = True,
-               synthesis_timeout_seconds: float | None = None, exit_fn=None, restart_delay: float = 1.0) -> FastAPI:
+               synthesis_timeout_seconds: float | None = None, transcribe_timeout_seconds: float | None = None, exit_fn=None, restart_delay: float = 1.0) -> FastAPI:
     if not logging.getLogger().handlers:
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     token = token if token is not None else os.environ.get("WORKER_TOKEN", "")
@@ -51,6 +51,11 @@ def create_app(config: dict | None = None, *, token: str | None = None, idle_unl
     # A synthesis (or a model load) that runs longer than its limit is treated as stuck. 0 turns a limit off.
     synth_limit = (synthesis_timeout_seconds if synthesis_timeout_seconds is not None
                    else float(os.environ.get("SYNTHESIS_TIMEOUT_SECONDS", "120")))
+    # Whisper must finish within this, or the transcription is answered with an error (and the worker restarts, as
+    # for a stuck synthesis, because a thread stuck in a GPU call cannot be killed). A first run also downloads the
+    # model, so raise TRANSCRIBE_TIMEOUT_SECONDS for that one time if the connection is slow.
+    transcribe_limit = (transcribe_timeout_seconds if transcribe_timeout_seconds is not None
+                        else float(os.environ.get("TRANSCRIBE_TIMEOUT_SECONDS", "60")))
     load_limit = float(os.environ.get("MODEL_LOAD_TIMEOUT_SECONDS", "1800"))   # a first download can be slow
     exit_fn = exit_fn or os._exit
     stuck = threading.Event()                    # set once a synthesis was abandoned: the process is about to restart
@@ -228,9 +233,9 @@ def create_app(config: dict | None = None, *, token: str | None = None, idle_unl
             if stuck.is_set():
                 raise HTTPException(503, "The worker is restarting after a stuck job. Try again shortly.")
             try:
-                state, value = limited(lambda: manager.transcriber.transcribe(path), load_limit)
+                state, value = limited(lambda: manager.transcriber.transcribe(path), transcribe_limit)
                 if state == "timeout":
-                    return abandon(f"The transcription took longer than {load_limit:g} s")
+                    return abandon(f"The transcription took longer than {transcribe_limit:g} s")
                 if state == "error":
                     raise value
                 text, language = value

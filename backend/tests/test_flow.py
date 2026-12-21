@@ -365,28 +365,82 @@ def test_job_list_pages_and_filters_by_state_and_search(client, tokens, drain):
 
 # --- suggested transcript -------------------------------------------------------------------------------------
 
-def transcribe_clip(client, headers, data=None, seconds=3.0):
+def ask_transcript(client, headers, data=None, seconds=3.0):
     return client.post("/api/voices/transcribe", headers=headers,
                        files={"file": ("ref.wav", data or wav_bytes(seconds), "audio/wav")})
 
 
-def test_a_transcript_is_suggested_for_a_clip_but_nothing_is_saved(client, app, tokens):
-    res = transcribe_clip(client, tokens["alice"])
-    assert res.status_code == 200 and res.json() == {"text": "hello there"}
-    assert app.state.gpu.transcriptions == 1
+def test_a_transcript_waits_in_the_job_queue_and_is_not_saved_as_a_voice(client, app, tokens, drain):
+    gpu = app.state.gpu
+    job = make_job(client, tokens["alice"]).json()
+    res = ask_transcript(client, tokens["alice"])
+    assert res.status_code == 202 and res.json()["state"] == "queued"          # answered at once: it is queued
+    assert queue_counts(client, tokens["alice"])["available"] == 2             # in the same queue as the job
+    assert gpu.transcriptions == 0
+    drain()
+    assert [r.get("text") for r in gpu.requests if "text" in r] and gpu.transcriptions == 1
+    assert client.get(f"/api/jobs/{job['id']}", headers=tokens["alice"]).json()["state"] == "done"
+    done = client.get(f"/api/voices/transcribe/{res.json()['id']}", headers=tokens["alice"]).json()
+    assert done["state"] == "done" and done["text"] == "hello there"
     assert client.get("/api/voices", headers=tokens["alice"]).json()["clones"] == []   # only a suggestion
+    assert not list((app.state.settings.data_dir / "transcriptions").glob("*.wav"))   # the clip is not kept
 
 
-def test_suggesting_a_transcript_needs_login_and_a_sensible_clip(client, tokens):
+def test_jobs_and_transcripts_run_in_the_order_they_were_queued(client, app, tokens, world):
+    first = ask_transcript(client, tokens["alice"]).json()
+    make_job(client, tokens["bob"])
+    consumer = app.state.pool.consumers[0]
+    assert consumer.run_once()                                                 # one message at a time per GPU
+    assert client.get(f"/api/voices/transcribe/{first['id']}", headers=tokens["alice"]).json()["state"] == "done"
+    assert app.state.gpu.requests == []                                        # the job has not started yet
+
+
+def test_a_transcript_is_private_to_whoever_asked_for_it(client, tokens):
+    res = ask_transcript(client, tokens["alice"]).json()
+    assert client.get(f"/api/voices/transcribe/{res['id']}", headers=tokens["bob"]).status_code == 404
+    assert client.get(f"/api/voices/transcribe/{res['id']}").status_code == 401
+
+
+def test_asking_for_a_transcript_needs_login_and_a_sensible_clip(client, tokens):
     assert client.post("/api/voices/transcribe", files={"file": ("a.wav", wav_bytes(), "audio/wav")}).status_code == 401
-    assert transcribe_clip(client, tokens["alice"], data=b"not audio").status_code == 422
-    assert transcribe_clip(client, tokens["alice"], seconds=60).status_code == 422
+    assert ask_transcript(client, tokens["alice"], data=b"not audio").status_code == 422
+    assert ask_transcript(client, tokens["alice"], seconds=60).status_code == 422
 
 
-def test_a_transcription_failure_tells_the_person_to_type_the_words(client, app, tokens):
+def test_only_a_few_transcripts_can_wait_at_once(client, tokens, drain):
+    assert [ask_transcript(client, tokens["alice"]).status_code for _ in range(4)] == [202, 202, 202, 429]
+    assert ask_transcript(client, tokens["bob"]).status_code == 202            # the limit is per person
+    drain()
+    assert ask_transcript(client, tokens["alice"]).status_code == 202
+
+
+def test_a_transcription_failure_is_reported_and_the_clip_removed(client, app, tokens, drain):
     app.state.gpu.transcribe_fails = True
-    res = transcribe_clip(client, tokens["alice"])
-    assert res.status_code == 424 and "Type the words" in res.json()["detail"]
-    app.state.gpu.transcribe_fails, app.state.gpu.down = False, True
-    res = transcribe_clip(client, tokens["alice"])
-    assert res.status_code == 409 and "Type the words" in res.json()["detail"]
+    row = ask_transcript(client, tokens["alice"]).json()
+    drain()
+    failed = client.get(f"/api/voices/transcribe/{row['id']}", headers=tokens["alice"]).json()
+    assert failed["state"] == "failed" and "whisper broke" in failed["error"]
+    assert not list((app.state.settings.data_dir / "transcriptions").glob("*.wav"))
+
+
+def test_a_transcript_nobody_served_is_failed_by_the_watchdog(client, app, tokens):
+    from datetime import datetime, timedelta, timezone
+    from app.watchdog import reap
+    row = ask_transcript(client, tokens["alice"]).json()
+    reap(app.state.store, app.state.settings, now=datetime.now(timezone.utc) + timedelta(minutes=11))
+    assert client.get(f"/api/voices/transcribe/{row['id']}", headers=tokens["alice"]).json()["state"] == "failed"
+
+
+def test_a_transcription_that_times_out_fails_with_the_reason(client, app, tokens, drain):
+    import httpx
+    gpu = app.state.gpu
+    original = gpu.handle
+    gpu.handle = lambda request: (_ for _ in ()).throw(httpx.ReadTimeout("slow", request=request)) \
+        if request.url.path == "/v1/transcribe" else original(request)
+    gpu.client = httpx.Client(base_url="http://worker.test", transport=httpx.MockTransport(gpu.handle))
+    for consumer in app.state.pool.consumers:
+        consumer.manager.http = gpu.client
+    row = ask_transcript(client, tokens["alice"]).json()
+    drain()
+    failed = client.get(f"/api/voices/transcribe/{row['id']}", headers=tokens["alice"]).json()
+    assert failed["state"] == "failed" and "longer than 60 seconds" in failed["error"]

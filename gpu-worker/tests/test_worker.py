@@ -149,3 +149,23 @@ def test_the_whisper_weights_are_released_even_when_transcription_raises(monkeyp
     with pytest.raises(RuntimeError):
         WhisperTranscriber({"model": "small", "device": "cuda", "compute_type": "int8"}).transcribe("x.wav")
     assert freed == [True]
+
+
+def test_a_transcription_over_the_time_limit_is_an_error_and_the_worker_restarts():
+    exits = []
+    config = {**CONFIG, "transcriber": {"engine": "fake", "sleep": 5}}
+    client = TestClient(create_app(config, token="secret", idle_unload_seconds=0, transcribe_timeout_seconds=0.3,
+                                   exit_fn=exits.append, restart_delay=0.05))
+    res = transcribe(client)
+    assert res.status_code == 504 and "took longer than 0.3 s" in res.json()["detail"]
+    time.sleep(0.3)
+    assert exits == [1] and client.get("/health").status_code == 503
+
+
+def test_the_transcription_limit_defaults_to_sixty_seconds(monkeypatch):
+    seen = []
+    import app.main as main
+    real = main.threading.Thread.join
+    monkeypatch.setattr(main.threading.Thread, "join", lambda self, timeout=None: (seen.append(timeout), real(self, timeout))[1])
+    transcribe(TestClient(create_app(CONFIG, token="secret", idle_unload_seconds=0, start_unloader=False)))
+    assert 60.0 in seen

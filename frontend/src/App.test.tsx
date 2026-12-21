@@ -24,7 +24,10 @@ beforeEach(() => {
     if (url.endsWith("/api/resend-verification")) return Promise.resolve(new Response(null, { status: 204 }));
     if (url === "/api/config") return json(config);
     if (url === "/api/voices") return json(voices);
-    if (url === "/api/voices/transcribe") return transcript === null ? json({ detail: "No GPU worker is online." }, 409) : json({ text: transcript });
+    if (url === "/api/voices/transcribe" && method === "POST") return json({ id: "t1", state: "queued", text: null, error: null }, 202);
+    if (url === "/api/voices/transcribe/t1") return transcript === null
+      ? json({ id: "t1", state: "failed", text: null, error: "The transcription took longer than 60 seconds." })
+      : json({ id: "t1", state: "done", text: transcript, error: null });
     if (url === "/api/queue") return json({ queue: { available: 0, inFlight: 0, delayed: 0 }, gpu: true, loaded: null });
     if (url.startsWith("/api/jobs") && method === "POST") {
       const body = JSON.parse(String(init!.body));
@@ -76,7 +79,7 @@ test("the page is kept in the URL, so a refresh stays on it", async () => {
 });
 
 test("creating a voice needs the consent box ticked", async () => {
-  transcript = null;                                   // no worker: the person types the words
+  transcript = null;                                   // transcription fails: the person types the words
   const user = await signIn();
   await user.click(await screen.findByRole("button", { name: "Voices" }));
   await user.type(await screen.findByLabelText(/Name$/), "Mine");
@@ -111,7 +114,7 @@ test("when transcription is unavailable the reason is shown and the person types
   const user = await signIn();
   await user.click(await screen.findByRole("button", { name: "Voices" }));
   await user.upload(await screen.findByLabelText(/Recording/), new File(["x"], "a.wav", { type: "audio/wav" }));
-  expect(await screen.findByText("No GPU worker is online.")).toBeInTheDocument();
+  expect(await screen.findByText("The transcription took longer than 60 seconds.")).toBeInTheDocument();
   expect(screen.queryByLabelText(/I listened to the recording/)).not.toBeInTheDocument();
   expect(screen.getByLabelText(/Exact words/)).toBeEnabled();
 });

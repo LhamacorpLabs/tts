@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { AppConfig, CloneVoice, Voices as VoiceList, deleteVoice, exportAllVoices, exportVoice, getStorage, getVoices, removeVoiceImage, renameVoice, transcribeVoice, uploadVoice, uploadVoiceImage, Storage } from "../api";
+import { AppConfig, CloneVoice, Voices as VoiceList, deleteVoice, exportAllVoices, exportVoice, getStorage, getVoices, removeVoiceImage, renameVoice, getTranscription, transcribeVoice, uploadVoice, uploadVoiceImage, Storage } from "../api";
 import ConfirmDialog from "../components/ConfirmDialog";
 import MoreMenu from "../components/MoreMenu";
 import ShareVoiceDialog from "../components/ShareVoiceDialog";
@@ -55,8 +55,16 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
     const mine = ++attempt.current;                      // a newer pick makes an older answer stale
     setTranscribing(true); setNote(""); setSuggested(false); setChecked(false);
     try {
-      const { text } = await transcribeVoice(chosen);
+      let t = await transcribeVoice(chosen);
+      t = await getTranscription(t.id);
+      while (t.state === "queued" || t.state === "running") {      // it waits its turn on the GPU, like a job
+        await new Promise((r) => setTimeout(r, t.state === "queued" ? 1500 : 800));
+        if (mine !== attempt.current) return;
+        t = await getTranscription(t.id);
+      }
       if (mine !== attempt.current) return;
+      if (t.state === "failed") throw new Error(t.error || "The transcription failed.");
+      const text = t.text;
       if (text) { setTranscript(text); setSuggested(true); }
       else setNote("No speech was found in this clip. Type the words yourself.");
     } catch (err) {
@@ -180,7 +188,7 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
           {clipUrl && <audio className="clip" controls src={clipUrl} aria-label="Preview of the recording" />}
           <label className="step"><span className="stephead"><b className="mono">03</b>Exact words spoken</span>
             <textarea value={transcript} onChange={(e) => { setTranscript(e.target.value); setChecked(false); }} rows={4} required
-              disabled={transcribing} placeholder={transcribing ? "Transcribing…" : ""} />
+              disabled={transcribing} placeholder={transcribing ? "Waiting for the GPU, then transcribing…" : ""} />
           </label>
           {note && <p className="muted small" role="status">{note}</p>}
           {suggested && (

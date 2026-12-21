@@ -154,6 +154,8 @@ class FakeTranscriber(Transcriber):
             raise RuntimeError("fake transcriber failure")
         FakeTranscriber.loads += 1
         self.loaded = True
+        if self.cfg.get("sleep"):
+            time.sleep(self.cfg["sleep"])          # a slow transcription, for testing the time limit
         try:
             return self.cfg.get("text", "This is a fake transcript."), "en"
         finally:
