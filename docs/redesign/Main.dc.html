@@ -1,0 +1,1018 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TTS Studio prototype</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.root{--bg:#0B0C0F;--side:#0E1013;--surf:#14161A;--surf2:#1A1D22;--surf3:#21252B;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.15);--text:#F3F4F6;--soft:#C9CCD4;--muted:#9BA1AD;--acc:#C8F169;--acc-h:#D8F890;--on-acc:#12160A;--acc-soft:rgba(200,241,105,.12);--acc-text:#C8F169;--good:#6EE7A0;--bad:#FF9188;--warn:#F5C26B;--info:#8DBBFF;--shadow:0 18px 48px rgba(0,0,0,.55);
+font:14px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--text);background:var(--bg);min-height:100vh;-webkit-font-smoothing:antialiased}
+.root.light{--bg:#F5F6F2;--side:#FFFFFF;--surf:#FFFFFF;--surf2:#F1F3EC;--surf3:#E7EAE0;--line:rgba(18,22,10,.1);--line2:rgba(18,22,10,.2);--text:#12160A;--soft:#383E2E;--muted:#596050;--acc:#3F6B0B;--acc-h:#33570A;--on-acc:#FFFFFF;--acc-soft:rgba(63,107,11,.1);--acc-text:#3A6309;--good:#17783F;--bad:#B3261E;--warn:#8A5A00;--info:#1D5FBF;--shadow:0 18px 48px rgba(20,30,10,.18)}
+.root *{box-sizing:border-box}
+.root :where(h1,h2,h3,p){margin:0}
+.root :where(button,input,select,textarea){font:inherit;color:inherit}
+.root :where(button){cursor:pointer;background:none;border:0;padding:0}
+.root :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,monospace}
+.ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ic.s{width:15px;height:15px}.ic.l{width:22px;height:22px}
+.muted{color:var(--muted)}.soft{color:var(--soft)}.sm{font-size:12px}.sp{flex:1}
+/* shell */
+.app{display:flex;flex-wrap:wrap;min-height:100vh}
+.side{flex:0 0 248px;background:var(--side);border-right:1px solid var(--line);padding:20px 14px;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh;align-self:flex-start}
+.brand{display:flex;align-items:center;gap:10px;padding:4px 10px 18px}
+.brand b{font-size:15px;letter-spacing:-.01em;display:flex;gap:8px;align-items:center}
+.brand small{display:block;font-size:11.5px;color:var(--muted);font-weight:400;margin-top:-2px}
+.logo{width:34px;height:34px;border-radius:10px;background:var(--acc);display:grid;place-items:center;flex:none}
+.logo i{display:block;width:3px;border-radius:2px;background:var(--on-acc);margin:0 1.5px}
+.logo div{display:flex;align-items:center}
+.beta{font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);border:1px solid var(--line2);border-radius:6px;padding:0 5px}
+.eyebrow{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:14px 10px 6px}
+.nav{display:flex;align-items:center;gap:11px;height:40px;padding:0 10px;border-radius:10px;color:var(--soft);font-weight:500;width:100%;text-align:left}
+.nav:hover{background:var(--surf2);color:var(--text)}
+.nav.on{background:var(--acc-soft);color:var(--acc-text)}
+.nav .badge{margin-left:auto;font-size:11px;min-width:20px;height:20px;border-radius:10px;background:var(--acc);color:var(--on-acc);display:grid;place-items:center;padding:0 6px;font-weight:600}
+.sidefoot{margin-top:auto;display:flex;flex-direction:column;gap:10px}
+.mini{border:1px solid var(--line);background:var(--surf);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:9px;font-size:12.5px}
+.mini .r{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--muted)}
+.mini .r b{color:var(--text);font-weight:500}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--good);display:inline-block;margin-right:7px;box-shadow:0 0 0 3px rgba(110,231,160,.18)}
+.dot.bad{background:var(--bad);box-shadow:0 0 0 3px rgba(255,145,136,.18)}
+.bar{height:5px;border-radius:3px;background:var(--surf3);overflow:hidden}.bar i{display:block;height:100%;background:var(--acc);border-radius:3px}
+.me{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;width:100%;text-align:left;position:relative}
+.me:hover{background:var(--surf2)}
+.me .n{font-weight:500;line-height:1.2}.me .n small{display:block;color:var(--muted);font-weight:400;font-size:12px;margin-top:2px}
+.main{flex:999 1 560px;min-width:0;display:flex}
+.page{flex:1;min-width:0;padding:36px 44px 72px}
+.wrap{max-width:1040px;margin:0 auto;display:flex;flex-direction:column;gap:28px}
+.ph{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.ph h1{font-size:28px;font-weight:650;letter-spacing:-.025em;line-height:1.15}
+.ph p{color:var(--muted);margin-top:6px;max-width:620px}
+.acts{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+/* controls */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:0 16px;border-radius:10px;border:1px solid var(--line2);background:var(--surf);font-weight:500;white-space:nowrap;transition:background .15s,border-color .15s}
+.btn:hover{background:var(--surf2);border-color:var(--line2)}
+.btn.pri{background:var(--acc);color:var(--on-acc);border-color:transparent;font-weight:600}
+.btn.pri:hover{background:var(--acc-h)}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--soft)}.btn.ghost:hover{background:var(--surf2);color:var(--text)}
+.btn.sm{height:32px;padding:0 12px;border-radius:8px;font-size:13px}
+.btn.wide{width:100%}
+.btn.danger{color:var(--bad)}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.ib{width:34px;height:34px;border-radius:9px;display:inline-grid;place-items:center;color:var(--muted)}
+.ib:hover{background:var(--surf3);color:var(--text)}
+.ib.on,.ib.sh{color:var(--acc-text)}.ib.on .ic{fill:currentColor}
+.seg{display:inline-flex;background:var(--surf);border:1px solid var(--line);border-radius:10px;padding:3px;gap:2px}
+.seg button{height:30px;padding:0 13px;border-radius:7px;color:var(--muted);font-weight:500;font-size:13px}
+.seg button:hover{color:var(--text)}
+.seg button.on{background:var(--surf3);color:var(--text)}
+.field{display:flex;flex-direction:column;gap:7px}
+.field>label,.lbl{font-weight:500;font-size:13px;color:var(--soft)}
+.inp{height:42px;border-radius:10px;border:1px solid var(--line2);background:var(--surf);padding:0 13px;width:100%;outline:none}
+.inp:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-soft)}
+.inp[disabled]{color:var(--muted);background:var(--surf2)}
+textarea.inp{height:auto;padding:11px 13px;resize:vertical;line-height:1.55}
+.search{position:relative;min-width:220px;flex:1;max-width:340px}
+.search .ic{position:absolute;left:12px;top:12px;color:var(--muted)}.search .inp{padding-left:38px}
+.help{font-size:12.5px;color:var(--muted)}
+.chip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:15px;border:1px solid var(--line2);color:var(--soft);font-size:13px;font-weight:500;background:transparent}
+.chip:hover{background:var(--surf2)}.chip.on{background:var(--acc-soft);border-color:transparent;color:var(--acc-text)}
+.tag{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:6px;background:var(--surf3);color:var(--soft);font-size:12px;font-weight:500;white-space:nowrap}
+.tag.good{background:rgba(110,231,160,.14);color:var(--good)}.tag.bad{background:rgba(255,145,136,.14);color:var(--bad)}.tag.acc{background:var(--acc-soft);color:var(--acc-text)}.tag.warn{background:rgba(245,194,107,.14);color:var(--warn)}
+.root.light .tag.good{background:rgba(23,120,63,.1)}.root.light .tag.bad{background:rgba(179,38,30,.1)}.root.light .tag.warn{background:rgba(138,90,0,.1)}
+.card{background:var(--surf);border:1px solid var(--line);border-radius:16px}
+.pad{padding:22px}
+.h2{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.h2 h2{font-size:17px;font-weight:600;letter-spacing:-.015em}
+.sw{width:40px;height:24px;border-radius:12px;background:var(--surf3);border:1px solid var(--line2);position:relative;flex:none}
+.sw::after{content:"";position:absolute;left:2px;top:2px;width:18px;height:18px;border-radius:50%;background:var(--muted);transition:all .15s}
+.sw.on{background:var(--acc);border-color:transparent}.sw.on::after{left:18px;background:var(--on-acc)}
+.av{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-weight:600;font-size:14px;flex:none;color:#10130A}
+.av.sq{border-radius:12px}.av.xl{width:56px;height:56px;font-size:21px;border-radius:16px}.av.s{width:28px;height:28px;font-size:12px}.av.xxl{width:84px;height:84px;font-size:32px}
+.a0{background:#C8F169}.a1{background:#8DBBFF}.a2{background:#F2A6D6}.a3{background:#F5C26B}.a4{background:#9BE7D3}.a5{background:#C7B2FF}
+/* composer */
+.composer{padding:0;overflow:visible;position:relative}
+.ctop{display:flex;gap:10px;padding:14px 14px 0;align-items:center;flex-wrap:wrap}
+.vsel{display:flex;align-items:center;gap:11px;height:52px;padding:0 14px 0 8px;border-radius:12px;border:1px solid var(--line2);background:var(--surf2);min-width:260px;text-align:left}
+.vsel:hover{border-color:var(--muted)}.vsel .n{line-height:1.25;font-weight:600}.vsel .n small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+.pop{position:absolute;z-index:30;background:var(--surf2);border:1px solid var(--line2);border-radius:14px;box-shadow:var(--shadow);padding:6px;min-width:260px}
+.pop .g{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:600;padding:10px 10px 4px}
+.pop .it{display:flex;align-items:center;gap:11px;width:100%;padding:7px 10px;border-radius:9px;text-align:left;color:var(--soft);height:44px}
+.pop .it:hover{background:var(--surf3);color:var(--text)}.pop .it.dng{color:var(--bad)}
+.pop .it small{color:var(--muted);display:block;font-size:12px;line-height:1.2}
+.pop .it .ic{color:var(--muted)}.pop .it.dng .ic{color:var(--bad)}
+.pop .it.sm1{height:38px}
+.pop .sep{height:1px;background:var(--line);margin:5px 4px}
+.sel{height:52px;border-radius:12px;border:1px solid var(--line2);background:var(--surf2);padding:0 12px;display:flex;align-items:center;gap:8px;color:var(--soft)}
+.sel select{background:transparent;border:0;outline:0;appearance:none;-webkit-appearance:none;padding-right:6px;font-weight:500;color:var(--text)}
+.sel select option{color:#111}
+.ta{display:block;width:100%;border:0;background:transparent;outline:0;resize:none;padding:16px 20px;font-size:16px;line-height:1.65;min-height:150px}
+.cfoot{display:flex;align-items:center;gap:14px;padding:12px 14px 14px 20px;border-top:1px solid var(--line);flex-wrap:wrap}
+kbd{font-family:"JetBrains Mono",monospace;font-size:11px;padding:1px 6px;border-radius:5px;background:rgba(0,0,0,.14);margin-left:4px}
+/* jobs */
+.tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.jobs{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:16px;background:var(--surf)}
+.job{display:grid;grid-template-columns:40px minmax(0,1fr) 168px 112px auto;gap:16px;align-items:center;padding:13px 14px;border-bottom:1px solid var(--line);position:relative;cursor:pointer}
+.job:first-child{border-radius:16px 16px 0 0}.job:last-child{border-bottom:0;border-radius:0 0 16px 16px}
+.job:hover{background:var(--surf2)}
+.job.on{background:var(--acc-soft)}
+.job.open{z-index:20}
+.play{width:40px;height:40px;border-radius:50%;background:var(--acc);color:var(--on-acc);display:grid;place-items:center}
+.play:hover{background:var(--acc-h)}
+.play.ph0{background:var(--surf3);color:var(--muted)}
+.play.ring{background:transparent;border:2px solid var(--surf3);border-top-color:var(--acc);animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.play.ring{animation:none}}
+.jt{min-width:0}
+.jt .v{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px}
+.jt .x{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--soft);margin-top:2px}
+.jt .x.err{color:var(--bad)}
+.wv{display:flex;align-items:center;gap:2px;height:32px}
+.wv i{display:block;width:3px;border-radius:2px;background:var(--surf3)}.wv i.o{background:var(--acc)}
+.root.light .wv i{background:#CDD3C0}.root.light .wv i.o{background:var(--acc)}
+.prog{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--muted)}
+.jm{font-size:12.5px;color:var(--muted);text-align:right;line-height:1.35}
+.jm b{display:block;color:var(--soft);font-weight:500}
+.jacts{display:flex;gap:2px;align-items:center}
+.pager{display:flex;justify-content:center;gap:6px;margin-top:2px}
+.pager button{min-width:34px;height:34px;border-radius:9px;color:var(--muted);font-weight:500}
+.pager button:hover{background:var(--surf2)}.pager button.on{background:var(--surf3);color:var(--text)}
+/* effects */
+.fxp{flex:0 0 352px;background:var(--side);border-left:1px solid var(--line);position:sticky;top:0;height:100vh;overflow:auto;padding:24px 22px;display:flex;flex-direction:column;gap:20px}
+.fxp h2{font-size:17px;font-weight:600}
+.clip{display:flex;gap:12px;align-items:center;background:var(--surf);border:1px solid var(--line);border-radius:12px;padding:11px}
+.clip .t{min-width:0;font-size:12.5px;line-height:1.35}.clip .t b{display:block;font-size:13px}
+.sl{display:flex;flex-direction:column;gap:2px}
+.sl .row{display:flex;justify-content:space-between;font-size:13px;color:var(--soft)}
+.sl .row span:last-child{font-family:"JetBrains Mono",monospace;color:var(--text);font-size:12px}
+.sl input{width:100%;accent-color:var(--acc);margin:6px 0 4px}
+.grp{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:-6px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+/* cards */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px}
+.vc{padding:18px;display:flex;flex-direction:column;gap:14px;transition:border-color .15s}
+.vc:hover{border-color:var(--line2)}
+.vc .hd{display:flex;gap:13px;align-items:center}
+.vc .hd .n{min-width:0;flex:1;font-weight:600;font-size:15px;line-height:1.3}
+.vc .hd .n small{display:flex;align-items:center;gap:5px;font-weight:400;color:var(--muted);font-size:12.5px;margin-top:2px}
+.vc .tx{color:var(--soft);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13.5px}
+.vc .ft{display:flex;gap:8px;margin-top:auto}
+.sample{display:flex;align-items:center;gap:12px;background:var(--surf2);border-radius:12px;padding:8px 12px 8px 8px}
+.sample .play{width:32px;height:32px}
+.newtile{border:1.5px dashed var(--line2);border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--muted);min-height:250px;padding:20px;text-align:center;width:100%}
+.newtile:hover{border-color:var(--acc);color:var(--acc-text);background:var(--acc-soft)}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line)}
+.tabs button{height:44px;padding:0 16px;color:var(--muted);font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px;display:flex;gap:8px;align-items:center}
+.tabs button:hover{color:var(--text)}.tabs button.on{color:var(--text);border-color:var(--acc)}
+.tabs button span{font-size:12px;background:var(--surf3);border-radius:10px;padding:0 7px;color:var(--soft)}
+.ptile{display:flex;align-items:center;gap:12px;padding:12px 14px}
+/* modal */
+.scrim{position:fixed;inset:0;background:rgba(5,6,8,.66);z-index:80;display:grid;place-items:center;padding:20px;overflow:auto;backdrop-filter:blur(3px)}
+.root.light .scrim{background:rgba(20,26,12,.45)}
+.modal{width:100%;max-width:560px;background:var(--surf);border:1px solid var(--line2);border-radius:20px;box-shadow:var(--shadow);display:flex;flex-direction:column;max-height:calc(100vh - 40px)}
+.mh{padding:22px 24px 4px;display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.mh h2{font-size:19px;font-weight:650;letter-spacing:-.02em}.mh p{color:var(--muted);margin-top:4px}
+.mb{padding:18px 24px;display:flex;flex-direction:column;gap:18px;overflow:auto}
+.mf{padding:16px 24px 22px;display:flex;gap:10px;justify-content:flex-end;align-items:center;border-top:1px solid var(--line)}
+.steps{display:flex;gap:8px;padding:18px 24px 0}
+.stp{flex:1;display:flex;flex-direction:column;gap:7px;font-size:12.5px;color:var(--muted);font-weight:500}
+.stp i{height:4px;border-radius:2px;background:var(--surf3)}.stp.on{color:var(--text)}.stp.on i,.stp.done i{background:var(--acc)}
+.dz{border:1.5px dashed var(--line2);border-radius:14px;padding:30px 20px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;width:100%;background:var(--surf2)}
+.dz:hover{border-color:var(--acc)}
+.dz .ico{width:46px;height:46px;border-radius:14px;background:var(--acc-soft);color:var(--acc-text);display:grid;place-items:center}
+.file{display:flex;align-items:center;gap:12px;border:1px solid var(--line2);border-radius:14px;padding:12px;background:var(--surf2)}
+.opt{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line2);border-radius:12px;padding:13px 14px;width:100%;text-align:left}
+.opt:hover{background:var(--surf2)}.opt.on{border-color:var(--acc);background:var(--acc-soft)}
+.radio{width:18px;height:18px;border-radius:50%;border:2px solid var(--line2);flex:none;margin-top:2px;display:grid;place-items:center}
+.opt.on .radio{border-color:var(--acc)}.opt.on .radio::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--acc)}
+.opt b{display:block;font-weight:600}.opt span{color:var(--muted);font-size:13px}
+.cb{display:flex;gap:11px;align-items:flex-start;text-align:left;color:var(--soft);font-size:13.5px;line-height:1.5;width:100%}
+.box{width:20px;height:20px;border-radius:6px;border:1.5px solid var(--line2);flex:none;display:grid;place-items:center;margin-top:1px;color:var(--on-acc)}
+.cb.on .box{background:var(--acc);border-color:transparent}
+.cb .box .ic{opacity:0}.cb.on .box .ic{opacity:1}
+.note{display:flex;gap:10px;border-radius:12px;padding:11px 13px;font-size:13px;align-items:flex-start;background:var(--surf2);color:var(--soft)}
+.note.acc{background:var(--acc-soft);color:var(--text)}.note.warn{background:rgba(245,194,107,.12)}
+.linkrow{display:flex;gap:8px}
+/* settings, gpus, analytics */
+.two{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}
+.stat{padding:18px 20px;display:flex;flex-direction:column;gap:4px}
+.stat .k{color:var(--muted);font-size:13px}.stat .v{font-size:28px;font-weight:650;letter-spacing:-.03em;line-height:1.2}
+.stat .d{font-size:12.5px;color:var(--good)}
+.wk{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:16px;align-items:center;padding:16px 18px}
+.wk .lead{width:44px;height:44px;border-radius:12px;background:var(--surf2);display:grid;place-items:center;color:var(--muted)}
+.wk .lead.online{color:var(--good);background:rgba(110,231,160,.12)}
+.wk .t b{font-size:15px}.wk .t div{margin-top:3px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.savebar{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--surf2);border:1px solid var(--line2);box-shadow:var(--shadow);border-radius:16px;padding:10px 12px 10px 20px;display:flex;gap:14px;align-items:center;z-index:40;flex-wrap:wrap;max-width:calc(100vw - 32px)}
+.chart{display:flex;align-items:flex-end;gap:10px;height:200px;padding-top:8px}
+.chart .c{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:8px;height:100%;min-width:0}
+.chart .st{width:100%;max-width:32px;display:flex;flex-direction:column;justify-content:flex-end;border-radius:6px 6px 3px 3px;overflow:hidden;gap:2px}
+.chart .st i{display:block;background:var(--acc)}.chart .st i.f{background:var(--bad)}
+.chart small{font-size:11px;color:var(--muted)}
+.hb{display:flex;align-items:center;gap:12px;font-size:13px}.hb .nm{width:128px;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--soft)}
+.hb .tr{flex:1;height:8px;border-radius:4px;background:var(--surf3);overflow:hidden}.hb .tr i{display:block;height:100%;background:var(--acc);border-radius:4px}.hb .val{width:56px;text-align:right;color:var(--muted)}
+.heat{display:grid;grid-template-columns:34px repeat(12,minmax(0,1fr));gap:4px;font-size:11px;color:var(--muted);align-items:center}
+.heat i{display:block;height:24px;border-radius:5px;background:var(--acc)}
+.leg{display:flex;gap:16px;font-size:12.5px;color:var(--muted)}.leg b{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;background:var(--acc)}.leg b.f{background:var(--bad)}
+/* plain screens */
+.plain{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:40px 20px 90px;gap:24px;background:radial-gradient(900px 480px at 50% -10%,var(--acc-soft),transparent 70%),var(--bg)}
+.pc{width:100%;max-width:440px;padding:36px 32px;display:flex;flex-direction:column;gap:22px;align-items:center;text-align:center;border-radius:22px}
+.pc h1{font-size:24px;font-weight:650;letter-spacing:-.025em}.pc p{color:var(--muted)}
+.hero{display:flex;flex-wrap:wrap;min-height:100vh}
+.hero .l{flex:1 1 480px;padding:56px;display:flex;flex-direction:column;justify-content:space-between;background:radial-gradient(700px 500px at 20% 90%,var(--acc-soft),transparent 70%),var(--side);border-right:1px solid var(--line);min-height:420px}
+.hero .r{flex:1 1 440px;display:grid;place-items:center;padding:40px 24px}
+.big-wave{display:flex;align-items:center;gap:6px;height:140px}.big-wave i{display:block;width:8px;border-radius:4px;background:var(--acc);opacity:.9}
+.list3{display:flex;flex-direction:column;gap:12px;text-align:left;width:100%;counter-reset:s}
+.list3 li{list-style:none;display:flex;gap:12px;align-items:flex-start;color:var(--soft)}
+.list3 li b{width:26px;height:26px;border-radius:50%;background:var(--acc-soft);color:var(--acc-text);display:grid;place-items:center;font-size:13px;flex:none}
+.player{display:flex;align-items:center;gap:14px;width:100%;background:var(--surf2);border-radius:16px;padding:12px 16px 12px 12px}
+.player .play{width:52px;height:52px}
+.pin{display:flex;gap:10px}.pin input{width:52px;height:60px;text-align:center;font-size:24px;font-family:"JetBrains Mono",monospace;border-radius:12px;border:1px solid var(--line2);background:var(--surf2);outline:0}
+.pin input:focus{border-color:var(--acc)}
+.dock{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:90;background:#0A0B0D;color:#E8E9ED;border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:6px 8px;display:flex;gap:2px;align-items:center;box-shadow:0 10px 30px rgba(0,0,0,.5);flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 20px)}
+.dock .dl{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#A0A4AF;padding:0 10px 0 6px}
+.dock button{height:30px;padding:0 11px;border-radius:8px;color:#E8E9ED;font-size:12.5px;font-weight:500}
+.dock button:hover{background:rgba(255,255,255,.1)}.dock button.on{background:#C8F169;color:#12160A}
+.toast{position:fixed;left:50%;top:22px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:500;z-index:120;box-shadow:var(--shadow);display:flex;gap:8px;align-items:center}
+.cover{position:fixed;inset:0;z-index:25}
+@media (max-width:860px){.side{flex:1 1 100%;height:auto;position:static;flex-direction:row;flex-wrap:wrap;align-items:center;padding:12px}.brand{padding:0 8px 0 0}.eyebrow,.sidefoot .mini{display:none}.sidefoot{margin:0 0 0 auto;flex-direction:row}.nav{width:auto}.page{padding:24px 18px 90px}.fxp{flex:1 1 100%;position:static;height:auto;border-left:0;border-top:1px solid var(--line)}.main{flex-wrap:wrap}.job{grid-template-columns:40px minmax(0,1fr) auto}.job .wv,.job .jm{display:none}.two{grid-template-columns:minmax(0,1fr)}}
+</style>
+</helmet>
+
+<div class="root {{themeCls}}">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.2v13.6a.6.6 0 0 0 .9.5l10.8-6.8a.6.6 0 0 0 0-1L8.9 4.7a.6.6 0 0 0-.9.5z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5" width="4" height="14" rx="1.2" fill="currentColor" stroke="none"/><rect x="13.5" y="5" width="4" height="14" rx="1.2" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+<symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M16 5.2a3.2 3.2 0 0 1 0 5.8M18 14.8c1.8.7 3 2.4 3 5.2"/></symbol>
+<symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></symbol>
+<symbol id="i-chart" viewBox="0 0 24 24"><path d="M5 20V11M12 20V4M19 20v-6"/></symbol>
+<symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v12m0 0-4.5-4.5M12 16l4.5-4.5M5 20h14"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="19" cy="12" r="1.4" fill="currentColor"/></symbol>
+<symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
+<symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
+<symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 20h14"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+<symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+<symbol id="i-retry" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></symbol>
+<symbol id="i-out" viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 8l-4 4 4 4M6 12h10"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.8v.01"/></symbol>
+<symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m0 0-6-6m6 6-6 6"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5m0 0 6-6m-6 6 6 6"/></symbol>
+<symbol id="i-wand" viewBox="0 0 24 24"><path d="M5 19 16 8M14 5l1-2 1 2 2 1-2 1-1 2-1-2-2-1zM18 13l.7-1.4L20 11l-1.3-.6L18 9l-.7 1.4L16 11l1.3.6z"/></symbol>
+</svg>
+
+<!-- ============ SIGNED OUT / PUBLIC SCREENS ============ -->
+<sc-if value="{{ isSignin }}" hint-placeholder-val="{{ false }}"><div class="hero">
+  <div class="l">
+    <div style="display:flex;align-items:center;gap:10px"><div class="logo"><div><i style="height:10px"></i><i style="height:18px"></i><i style="height:13px"></i><i style="height:7px"></i></div></div><b style="font-size:16px">TTS Studio</b></div>
+    <div style="display:flex;flex-direction:column;gap:28px">
+      <div class="big-wave" aria-hidden="true"><i style="height:30px"></i><i style="height:64px"></i><i style="height:104px"></i><i style="height:140px"></i><i style="height:92px"></i><i style="height:120px"></i><i style="height:58px"></i><i style="height:84px"></i><i style="height:40px"></i><i style="height:18px"></i></div>
+      <h1 style="font-size:40px;line-height:1.1;letter-spacing:-.03em;font-weight:650;max-width:460px">Natural speech, generated on your own hardware.</h1>
+      <p class="muted" style="font-size:16px;max-width:440px">Pick a voice or clone your own, type your text and get audio back. Everything runs on your GPUs.</p>
+    </div>
+    <span class="muted sm">Self-hosted · Open source</span>
+  </div>
+  <div class="r"><div class="card pc">
+    <h1>Welcome back</h1>
+    <p>Sign in with your account to continue to TTS Studio.</p>
+    <button class="btn pri wide" style="height:46px" onClick="{{ doSignin }}">Continue to sign in<svg class="ic"><use href="#i-arrow"></use></svg></button>
+    <p class="sm">You will be redirected to the shared sign-in page and brought back here.</p>
+  </div></div>
+</div></sc-if>
+
+<sc-if value="{{ isVerify }}" hint-placeholder-val="{{ false }}"><div class="plain">
+  <div style="display:flex;align-items:center;gap:10px"><div class="logo"><div><i style="height:10px"></i><i style="height:18px"></i><i style="height:13px"></i><i style="height:7px"></i></div></div><b style="font-size:16px">TTS Studio</b></div>
+  <div class="card pc" style="max-width:520px">
+    <div class="av xl a0" style="border-radius:50%"><svg class="ic l"><use href="#i-mail"></use></svg></div>
+    <div style="display:flex;flex-direction:column;gap:8px"><h1>Check your inbox to get started</h1><p>We sent a confirmation link to <b class="soft">a•••@example.com</b>. TTS Studio unlocks as soon as it is confirmed.</p></div>
+    <ol class="list3" style="padding:0;margin:0">
+      <li><b>1</b>Open the email from the sign-in service. Check spam if you do not see it.</li>
+      <li><b>2</b>Click the confirmation link.</li>
+      <li><b>3</b>Come back here, we will detect it automatically.</li>
+    </ol>
+    <div class="note acc" style="width:100%;text-align:left"><svg class="ic s" style="margin-top:3px"><use href="#i-clock"></use></svg><span>Waiting for confirmation… this page checks every few seconds.</span></div>
+    <div style="display:flex;flex-direction:column;gap:10px;width:100%">
+      <button class="btn pri wide" onClick="{{ doSignin }}">I have verified, continue</button>
+      <button class="btn wide" onClick="{{ doResend }}">Resend verification email</button>
+    </div>
+    <p class="sm">Wrong address? <button class="soft" style="text-decoration:underline" onClick="{{ doSignout }}">Sign out</button> and use a different account.</p>
+  </div>
+</div></sc-if>
+
+<sc-if value="{{ isPublic }}" hint-placeholder-val="{{ false }}"><div class="plain">
+  <div style="display:flex;align-items:center;gap:10px"><div class="logo"><div><i style="height:10px"></i><i style="height:18px"></i><i style="height:13px"></i><i style="height:7px"></i></div></div><b style="font-size:16px">TTS Studio</b></div>
+  <div class="card pc" style="max-width:560px;align-items:stretch;text-align:left">
+    <div style="display:flex;gap:12px;align-items:center"><div class="av a1">M</div><div><b>Mara</b><div class="muted sm">Shared by alex · expires in 6 days</div></div></div>
+    <p style="font-size:18px;line-height:1.6;color:var(--text)">“Welcome back to the Meridian podcast. Today we are talking about how small teams ship faster by writing less code and reviewing more of it.”</p>
+    <div class="player"><button class="play" aria-label="{{ pubLabel }}" onClick="{{ pubToggle }}"><sc-if value="{{ pubPlaying }}"><svg class="ic l"><use href="#i-pause"></use></svg></sc-if><sc-if value="{{ pubPaused }}"><svg class="ic l"><use href="#i-play"></use></svg></sc-if></button>
+      <div class="wv" style="flex:1;height:44px"><sc-for list="{{ pubBars }}" as="b" hint-placeholder-count="30"><i class="{{ b.c }}" style="height:{{ b.h }}"></i></sc-for></div>
+      <span class="mono sm muted">0:16 / 0:42</span></div>
+    <div style="display:flex;gap:10px"><button class="btn grow" style="flex:1"><svg class="ic s"><use href="#i-download"></use></svg>Download MP3</button><button class="btn" onClick="{{ doCopy }}"><svg class="ic s"><use href="#i-copy"></use></svg>Copy link</button></div>
+  </div>
+  <p class="muted sm">Made with TTS Studio. <button class="soft" style="text-decoration:underline" onClick="{{ doSignin }}">Make your own</button></p>
+</div></sc-if>
+
+<sc-if value="{{ isPin }}" hint-placeholder-val="{{ false }}"><div class="plain">
+  <div style="display:flex;align-items:center;gap:10px"><div class="logo"><div><i style="height:10px"></i><i style="height:18px"></i><i style="height:13px"></i><i style="height:7px"></i></div></div><b style="font-size:16px">TTS Studio</b></div>
+  <div class="card pc">
+    <div class="av xl a3" style="border-radius:50%"><svg class="ic l"><use href="#i-lock"></use></svg></div>
+    <div style="display:flex;flex-direction:column;gap:8px"><h1>Enter the PIN</h1><p>alex protected this recording. Ask them for the 4-digit PIN.</p></div>
+    <div class="pin"><input aria-label="Digit 1" maxlength="1" value="4"><input aria-label="Digit 2" maxlength="1" value="2"><input aria-label="Digit 3" maxlength="1" value=""><input aria-label="Digit 4" maxlength="1" value=""></div>
+    <button class="btn pri wide" onClick="{{ toPublic }}">Unlock recording</button>
+  </div>
+</div></sc-if>
+
+<sc-if value="{{ isGone }}" hint-placeholder-val="{{ false }}"><div class="plain">
+  <div class="card pc">
+    <div class="av xl a5" style="border-radius:50%;background:var(--surf3);color:var(--muted)"><svg class="ic l"><use href="#i-clock"></use></svg></div>
+    <div style="display:flex;flex-direction:column;gap:8px"><h1>This link is no longer available</h1><p>It expired or the owner turned it off. Ask them for a new one.</p></div>
+    <button class="btn wide" onClick="{{ doSignin }}">Go to TTS Studio</button>
+  </div>
+</div></sc-if>
+
+<sc-if value="{{ isNf }}" hint-placeholder-val="{{ false }}"><div class="plain">
+  <div class="big-wave" aria-hidden="true" style="height:100px;gap:5px"><i style="height:26px;width:6px"></i><i style="height:52px;width:6px"></i><i style="height:80px;width:6px"></i><i style="height:48px;width:6px"></i><i style="height:80px;width:6px"></i><i style="height:60px;width:6px;margin-left:14px"></i><i style="height:44px;width:6px"></i><i style="height:60px;width:6px"></i><i style="height:26px;width:6px;margin-left:14px"></i><i style="height:52px;width:6px"></i><i style="height:80px;width:6px"></i><i style="height:48px;width:6px"></i><i style="height:80px;width:6px"></i><i style="height:3px;width:30px;margin-left:12px;background:var(--line2)"></i></div>
+  <div style="text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center">
+    <span class="mono tag">Error 404</span><h1 style="font-size:32px;font-weight:650;letter-spacing:-.03em">This page went silent</h1>
+    <p class="muted" style="max-width:420px">We couldn’t find anything at this address. It may have moved, been deleted, or the link is mistyped.</p>
+  </div>
+  <div class="acts"><button class="btn pri" onClick="{{ doSignin }}">Back to Studio</button><button class="btn" onClick="{{ doSignin }}">Go back</button></div>
+</div></sc-if>
+
+<!-- ============ APP ============ -->
+<sc-if value="{{ isApp }}" hint-placeholder-val="{{ true }}"><div class="app">
+  <aside class="side">
+    <div class="brand"><div class="logo"><div><i style="height:10px"></i><i style="height:18px"></i><i style="height:13px"></i><i style="height:7px"></i></div></div><div><b>TTS Studio<span class="beta">Beta</span></b><small>Text to speech</small></div></div>
+    <nav aria-label="Main" style="display:flex;flex-direction:column;gap:2px">
+      <button class="nav {{ nav.studio }}" onClick="{{ go.studio }}"><svg class="ic"><use href="#i-mic"></use></svg>Studio<sc-if value="{{ hasQueue }}"><span class="badge">{{ queueN }}</span></sc-if></button>
+      <button class="nav {{ nav.voices }}" onClick="{{ go.voices }}"><svg class="ic"><use href="#i-users"></use></svg>Voices</button>
+      <div class="eyebrow">Admin</div>
+      <button class="nav {{ nav.analytics }}" onClick="{{ go.analytics }}"><svg class="ic"><use href="#i-chart"></use></svg>Analytics</button>
+      <button class="nav {{ nav.gpus }}" onClick="{{ go.gpus }}"><svg class="ic"><use href="#i-server"></use></svg>GPU workers</button>
+    </nav>
+    <div class="sidefoot">
+      <div class="mini">
+        <div class="r"><span><i class="dot"></i><b>2 of 3 GPUs online</b></span></div>
+        <div class="r"><span>Queue</span><b class="mono">{{ queueN }} waiting</b></div>
+        <div class="r" style="margin-top:2px"><span>Storage</span><b class="mono">1.2 / 5 GB</b></div>
+        <div class="bar" role="img" aria-label="24 percent of storage used"><i style="width:24%"></i></div>
+      </div>
+      <button class="me" aria-haspopup="menu" aria-expanded="{{ userMenu }}" onClick="{{ toggleUser }}">
+        <span class="av s a1">A</span><span class="n">alex <small>Admin</small></span><svg class="ic s" style="margin-left:auto;color:var(--muted)"><use href="#i-chev"></use></svg>
+      </button>
+      <sc-if value="{{ userMenu }}" hint-placeholder-val="{{ false }}"><div><div class="cover" onClick="{{ toggleUser }}"></div>
+        <div class="pop" style="left:14px;bottom:68px;min-width:216px" role="menu">
+          <button class="it sm1" role="menuitem" onClick="{{ go.account }}"><svg class="ic"><use href="#i-user"></use></svg>Account settings</button>
+          <button class="it sm1" role="menuitem" onClick="{{ toggleTheme }}"><svg class="ic"><use href="#i-wand"></use></svg>{{ themeLabel }}</button>
+          <div class="sep"></div>
+          <button class="it sm1" role="menuitem" onClick="{{ doSignout }}"><svg class="ic"><use href="#i-out"></use></svg>Sign out</button>
+        </div></div></sc-if>
+    </div>
+  </aside>
+
+  <main class="main">
+  <!-- ---------- STUDIO ---------- -->
+  <sc-if value="{{ isStudio }}" hint-placeholder-val="{{ true }}"><div style="display:flex;flex:1;min-width:0;flex-wrap:wrap">
+    <div class="page"><div class="wrap">
+      <header class="ph"><div><h1>Studio</h1><p>Turn text into natural speech with a preset or your own cloned voice.</p></div>
+        <div class="acts"><button class="btn" aria-pressed="{{ fxOpen }}" onClick="{{ toggleFx }}"><svg class="ic"><use href="#i-sliders"></use></svg>{{ fxBtn }}</button></div></header>
+
+      <section class="card composer" aria-label="New generation">
+        <div class="ctop">
+          <button class="vsel" aria-haspopup="listbox" aria-expanded="{{ voicePick }}" onClick="{{ toggleVoicePick }}">
+            <span class="av {{ cur.av }}">{{ cur.ini }}</span><span class="n">{{ cur.name }}<small>{{ cur.note }}</small></span><svg class="ic s" style="margin-left:auto;color:var(--muted)"><use href="#i-chev"></use></svg></button>
+          <label class="sel"><svg class="ic s"><use href="#i-globe"></use></svg><select aria-label="Language" onChange="{{ setLang }}"><option>English</option><option>French</option><option>German</option><option>Spanish</option><option>Japanese</option></select></label>
+          <span class="sp"></span>
+          <span class="tag mono" title="Jobs you can have waiting at once">{{ queueN }} of 3 slots in use</span>
+        </div>
+        <sc-if value="{{ voicePick }}" hint-placeholder-val="{{ false }}"><div><div class="cover" onClick="{{ toggleVoicePick }}"></div>
+          <div class="pop" style="left:14px;top:72px;width:360px" role="listbox">
+            <sc-for list="{{ voiceList }}" as="v" hint-placeholder-count="6"><div>
+              <sc-if value="{{ v.head }}"><div class="g">{{ v.group }}</div></sc-if>
+              <button class="it" role="option" aria-selected="{{ v.sel }}" onClick="{{ v.pick }}"><span class="av s {{ v.av }}">{{ v.ini }}</span><span style="flex:1;font-weight:500">{{ v.name }}<small>{{ v.note }}</small></span><sc-if value="{{ v.sel }}"><svg class="ic s" style="color:var(--acc-text)"><use href="#i-check"></use></svg></sc-if></button>
+            </div></sc-for>
+            <div class="sep"></div>
+            <button class="it sm1" onClick="{{ openWizFromPick }}"><svg class="ic"><use href="#i-plus"></use></svg>Clone a new voice…</button>
+          </div></div></sc-if>
+        <textarea class="ta" aria-label="Text to speak" placeholder="Type or paste what you want to hear…" value="{{ text }}" onInput="{{ setText }}"></textarea>
+        <div class="cfoot">
+          <button class="btn ghost sm" onClick="{{ clearText }}"><svg class="ic s"><use href="#i-x"></use></svg>Clear</button>
+          <span class="sp"></span>
+          <span class="mono sm muted">{{ chars }} / 5,000</span>
+          <button class="btn pri" disabled="{{ noGen }}" onClick="{{ generate }}">Generate<kbd>Ctrl ↵</kbd></button>
+        </div>
+      </section>
+
+      <section style="display:flex;flex-direction:column;gap:16px" aria-label="History">
+        <div class="tools">
+          <div class="seg" role="group" aria-label="Filter">
+            <sc-for list="{{ filters }}" as="f" hint-placeholder-count="4"><button class="{{ f.c }}" aria-pressed="{{ f.on }}" onClick="{{ f.set }}">{{ f.label }}</button></sc-for>
+          </div>
+          <div class="search"><svg class="ic s" style="left:12px;top:13px;position:absolute"><use href="#i-search"></use></svg><input class="inp" style="height:40px" type="search" placeholder="Search text or voice" aria-label="Search history" value="{{ q }}" onInput="{{ setQ }}"></div>
+          <span class="sp"></span><span class="mono sm muted">{{ jobCount }}</span>
+        </div>
+        <div class="jobs">
+          <sc-for list="{{ rows }}" as="j" hint-placeholder-count="5"><div class="job {{ j.cls }}" onClick="{{ j.select }}">
+            <div>
+              <sc-if value="{{ j.isDone }}"><button class="play" aria-label="{{ j.playLabel }}" onClick="{{ j.toggle }}"><sc-if value="{{ j.playing }}"><svg class="ic"><use href="#i-pause"></use></svg></sc-if><sc-if value="{{ j.paused }}"><svg class="ic"><use href="#i-play"></use></svg></sc-if></button></sc-if>
+              <sc-if value="{{ j.isRun }}"><span class="play ring" aria-label="Generating"></span></sc-if>
+              <sc-if value="{{ j.isQ }}"><span class="play ph0" aria-label="Waiting"><svg class="ic"><use href="#i-clock"></use></svg></span></sc-if>
+              <sc-if value="{{ j.isFail }}"><span class="play ph0" style="color:var(--bad)" aria-label="Failed"><svg class="ic"><use href="#i-x"></use></svg></span></sc-if>
+            </div>
+            <div class="jt"><div class="v"><span class="av s {{ j.av }}" style="width:20px;height:20px;font-size:10px">{{ j.ini }}</span>{{ j.voice }}<sc-if value="{{ j.isClone }}"><span class="tag">Clone</span></sc-if><span class="muted" style="font-weight:400">{{ j.lang }}</span></div>
+              <div class="x {{ j.xcls }}" title="{{ j.text }}">{{ j.text }}</div></div>
+            <div>
+              <sc-if value="{{ j.isDone }}"><div class="wv" aria-hidden="true"><sc-for list="{{ j.bars }}" as="b" hint-placeholder-count="30"><i class="{{ b.c }}" style="height:{{ b.h }}"></i></sc-for></div></sc-if>
+              <sc-if value="{{ j.isRun }}"><div class="prog"><span>Generating part {{ j.done }} of {{ j.total }}</span><div class="bar"><i style="width:{{ j.pct }}"></i></div></div></sc-if>
+              <sc-if value="{{ j.isQ }}"><span class="muted sm">Waiting for a free GPU</span></sc-if>
+              <sc-if value="{{ j.isFail }}"><span class="tag bad">Failed</span></sc-if>
+            </div>
+            <div class="jm"><b>{{ j.m1 }}</b>{{ j.m2 }}</div>
+            <div class="jacts">
+              <sc-if value="{{ j.isDone }}"><span style="display:contents">
+                <button class="ib {{ j.favCls }}" aria-pressed="{{ j.fav }}" aria-label="Favorite" title="Favorite" onClick="{{ j.toggleFav }}"><svg class="ic"><use href="#i-star"></use></svg></button>
+                <button class="ib {{ j.shareCls }}" aria-label="Share" title="{{ j.shareTitle }}" onClick="{{ j.share }}"><svg class="ic"><use href="#i-link"></use></svg></button>
+                <button class="ib" aria-label="Download" title="Download" onClick="{{ j.download }}"><svg class="ic"><use href="#i-download"></use></svg></button></span></sc-if>
+              <sc-if value="{{ j.isFail }}"><button class="btn sm" onClick="{{ j.retry }}"><svg class="ic s"><use href="#i-retry"></use></svg>Retry</button></sc-if>
+              <sc-if value="{{ j.isQ }}"><button class="btn sm" onClick="{{ j.cancel }}">Cancel</button></sc-if>
+              <button class="ib" aria-label="More actions" aria-haspopup="menu" onClick="{{ j.toggleMenu }}"><svg class="ic"><use href="#i-more"></use></svg></button>
+            </div>
+            <sc-if value="{{ j.menuOpen }}"><div><div class="cover" onClick="{{ j.toggleMenu }}"></div>
+              <div class="pop" style="right:12px;top:calc(100% - 8px);min-width:210px" role="menu">
+                <sc-if value="{{ j.isDone }}"><button class="it sm1" role="menuitem" onClick="{{ j.fx }}"><svg class="ic"><use href="#i-sliders"></use></svg>Adjust effects</button></sc-if>
+                <button class="it sm1" role="menuitem" onClick="{{ j.reuse }}"><svg class="ic"><use href="#i-edit"></use></svg>Edit text &amp; regenerate</button>
+                <button class="it sm1" role="menuitem" onClick="{{ j.copy }}"><svg class="ic"><use href="#i-copy"></use></svg>Copy text</button>
+                <div class="sep"></div>
+                <button class="it sm1 dng" role="menuitem" onClick="{{ j.del }}"><svg class="ic"><use href="#i-trash"></use></svg>Delete</button>
+              </div></div></sc-if>
+          </div></sc-for>
+          <sc-if value="{{ noRows }}"><div style="padding:44px 20px;text-align:center;color:var(--muted)"><b class="soft" style="display:block;margin-bottom:4px">Nothing here</b>No generations match this filter. Try another one, or write something above.</div></sc-if>
+        </div>
+        <div class="pager" aria-label="Pages"><button aria-label="Previous page">←</button><button class="on">1</button><button>2</button><button>3</button><span class="muted" style="align-self:center">…</span><button>12</button><button aria-label="Next page">→</button></div>
+      </section>
+    </div></div>
+
+    <sc-if value="{{ fxOpen }}" hint-placeholder-val="{{ true }}"><aside class="fxp" aria-label="Effects">
+      <div style="display:flex;justify-content:space-between;gap:10px"><div><h2>Effects</h2><p class="help" style="margin-top:3px">Applied to a copy. The original is never changed.</p></div><button class="ib" aria-label="Close effects" onClick="{{ toggleFx }}"><svg class="ic"><use href="#i-x"></use></svg></button></div>
+      <div class="clip"><span class="av {{ selJob.av }}">{{ selJob.ini }}</span><div class="t"><b>{{ selJob.voice }}</b><span class="muted">{{ selJob.short }}</span></div></div>
+      <div class="field"><span class="lbl">Preset</span>
+        <div class="chips"><sc-for list="{{ presets }}" as="p" hint-placeholder-count="5"><button class="chip {{ p.c }}" aria-pressed="{{ p.on }}" onClick="{{ p.set }}">{{ p.name }}</button></sc-for></div></div>
+      <div class="grp">Tone</div>
+      <sc-for list="{{ sliders1 }}" as="s" hint-placeholder-count="2"><div class="sl"><div class="row"><label for="{{ s.id }}">{{ s.label }}</label><span>{{ s.show }}</span></div><input id="{{ s.id }}" type="range" min="{{ s.min }}" max="{{ s.max }}" step="{{ s.step }}" value="{{ s.val }}" onInput="{{ s.set }}"></div></sc-for>
+      <div class="grp">Equaliser</div>
+      <sc-for list="{{ sliders2 }}" as="s" hint-placeholder-count="2"><div class="sl"><div class="row"><label for="{{ s.id }}">{{ s.label }}</label><span>{{ s.show }}</span></div><input id="{{ s.id }}" type="range" min="{{ s.min }}" max="{{ s.max }}" step="{{ s.step }}" value="{{ s.val }}" onInput="{{ s.set }}"></div></sc-for>
+      <div class="grp">Space &amp; level</div>
+      <sc-for list="{{ sliders3 }}" as="s" hint-placeholder-count="3"><div class="sl"><div class="row"><label for="{{ s.id }}">{{ s.label }}</label><span>{{ s.show }}</span></div><input id="{{ s.id }}" type="range" min="{{ s.min }}" max="{{ s.max }}" step="{{ s.step }}" value="{{ s.val }}" onInput="{{ s.set }}"></div></sc-for>
+      <div style="display:flex;flex-direction:column;gap:10px;margin-top:auto;position:sticky;bottom:-24px;background:var(--side);padding:14px 0 24px">
+        <div class="seg" style="width:100%" role="group" aria-label="Compare"><button class="{{ hearOrig }}" style="flex:1" onClick="{{ hearO }}">Original</button><button class="{{ hearFx }}" style="flex:1" onClick="{{ hearF }}">With effects</button></div>
+        <div style="display:flex;gap:8px"><button class="btn pri" style="flex:1" onClick="{{ fxSave }}"><svg class="ic s"><use href="#i-check"></use></svg>Save as new clip</button><button class="btn" onClick="{{ fxReset }}">Reset</button></div>
+      </div>
+    </aside></sc-if>
+  </div></sc-if>
+
+  <!-- ---------- VOICES ---------- -->
+  <sc-if value="{{ isVoices }}" hint-placeholder-val="{{ false }}"><div class="page"><div class="wrap">
+    <header class="ph"><div><h1>Voices</h1><p>Clone your own voice, share it with others, or add one from the library. Cloned voices stay private until you share them.</p></div>
+      <div class="acts"><button class="btn" onClick="{{ openShareDlg }}"><svg class="ic"><use href="#i-globe"></use></svg>Share a voice</button><button class="btn pri" onClick="{{ openWiz }}"><svg class="ic"><use href="#i-plus"></use></svg>Clone a voice</button></div></header>
+    <div class="tabs" role="tablist">
+      <sc-for list="{{ vtabs }}" as="t" hint-placeholder-count="3"><button role="tab" aria-selected="{{ t.on }}" class="{{ t.c }}" onClick="{{ t.set }}">{{ t.label }}<span>{{ t.n }}</span></button></sc-for>
+    </div>
+
+    <sc-if value="{{ tabMine }}" hint-placeholder-val="{{ true }}"><div class="grid">
+      <sc-for list="{{ mine }}" as="v" hint-placeholder-count="3"><article class="card vc">
+        <div class="hd"><span class="av xl sq {{ v.av }}">{{ v.ini }}</span><div class="n">{{ v.name }}<small><sc-if value="{{ v.isPriv }}"><svg class="ic s"><use href="#i-lock"></use></svg></sc-if><sc-if value="{{ v.isLink }}"><svg class="ic s"><use href="#i-link"></use></svg></sc-if><sc-if value="{{ v.isPub }}"><svg class="ic s"><use href="#i-globe"></use></svg></sc-if>{{ v.vis }}</small></div>
+          <button class="ib" aria-label="More actions" onClick="{{ v.menu }}"><svg class="ic"><use href="#i-more"></use></svg></button></div>
+        <sc-if value="{{ v.menuOpen }}"><div><div class="cover" onClick="{{ v.menu }}"></div><div class="pop" style="right:14px;top:62px;min-width:200px" role="menu">
+          <button class="it sm1" role="menuitem" onClick="{{ v.rename }}"><svg class="ic"><use href="#i-edit"></use></svg>Rename</button>
+          <button class="it sm1" role="menuitem" onClick="{{ v.pic }}"><svg class="ic"><use href="#i-upload"></use></svg>Change picture</button>
+          <button class="it sm1" role="menuitem" onClick="{{ v.exp }}"><svg class="ic"><use href="#i-download"></use></svg>Export</button>
+          <div class="sep"></div>
+          <button class="it sm1 dng" role="menuitem" onClick="{{ v.del }}"><svg class="ic"><use href="#i-trash"></use></svg>Delete</button></div></div></sc-if>
+        <div class="sample"><button class="play" aria-label="{{ v.playLabel }}" onClick="{{ v.toggle }}"><sc-if value="{{ v.playing }}"><svg class="ic s"><use href="#i-pause"></use></svg></sc-if><sc-if value="{{ v.paused }}"><svg class="ic s"><use href="#i-play"></use></svg></sc-if></button>
+          <div class="wv" style="flex:1;height:26px" aria-hidden="true"><sc-for list="{{ v.bars }}" as="b" hint-placeholder-count="26"><i class="{{ b.c }}" style="height:{{ b.h }}"></i></sc-for></div><span class="mono sm muted">{{ v.dur }}</span></div>
+        <p class="tx">“{{ v.ref }}”</p>
+        <div class="ft"><button class="btn pri" style="flex:1" onClick="{{ v.use }}">Use in Studio</button><button class="btn" onClick="{{ v.share }}"><svg class="ic s"><use href="#i-globe"></use></svg>{{ v.shareLabel }}</button></div>
+      </article></sc-for>
+      <button class="newtile" onClick="{{ openWiz }}"><span class="av xl sq" style="background:var(--surf3);color:var(--soft)"><svg class="ic l"><use href="#i-plus"></use></svg></span><b class="soft">Clone a new voice</b><span class="sm" style="max-width:220px">Upload or record 10 to 30 seconds of clean speech. It takes about a minute.</span></button>
+    </div></sc-if>
+
+    <sc-if value="{{ tabLib }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:18px">
+      <div class="tools">
+        <div class="search" style="max-width:380px"><svg class="ic s" style="left:12px;top:13px;position:absolute"><use href="#i-search"></use></svg><input class="inp" style="height:40px" type="search" placeholder="Search name, creator, language…" aria-label="Search the library" value="{{ libQ }}" onInput="{{ setLibQ }}"></div>
+        <div class="seg" role="group" aria-label="Show"><button class="{{ libAll }}" onClick="{{ libSetAll }}">Everyone</button><button class="{{ libMine }}" onClick="{{ libSetMine }}">Yours</button></div>
+        <span class="sp"></span><span class="sm muted">Sorted by</span>
+        <label class="sel" style="height:40px"><select aria-label="Sort" onChange="{{ setSort }}"><option value="uses">Most used</option><option value="new">Newest</option><option value="name">Name A–Z</option></select></label>
+      </div>
+      <div class="chips"><sc-for list="{{ langChips }}" as="c" hint-placeholder-count="5"><button class="chip {{ c.c }}" aria-pressed="{{ c.on }}" onClick="{{ c.set }}">{{ c.label }}</button></sc-for></div>
+      <div class="grid">
+        <sc-for list="{{ lib }}" as="v" hint-placeholder-count="6"><article class="card vc">
+          <div class="hd"><span class="av xl sq {{ v.av }}">{{ v.ini }}</span><div class="n">{{ v.name }}<small>by {{ v.owner }}</small></div></div>
+          <p class="tx">{{ v.desc }}</p>
+          <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="tag">{{ v.lang }}</span><sc-if value="{{ v.link }}"><span class="tag"><svg class="ic s" style="width:12px;height:12px"><use href="#i-lock"></use></svg>Link only</span></sc-if><sc-if value="{{ v.mine }}"><span class="tag acc">Yours</span></sc-if><span class="tag mono">{{ v.uses }} uses</span></div>
+          <div class="ft">
+            <sc-if value="{{ v.canAdd }}"><button class="btn" style="flex:1" onClick="{{ v.add }}"><svg class="ic s"><use href="#i-plus"></use></svg>Add to my voices</button></sc-if>
+            <sc-if value="{{ v.canUse }}"><button class="btn pri" style="flex:1" onClick="{{ v.use }}">Use in Studio</button></sc-if>
+            <sc-if value="{{ v.canRemove }}"><button class="btn ghost" onClick="{{ v.remove }}">Remove</button></sc-if>
+          </div>
+        </article></sc-for>
+      </div>
+      <sc-if value="{{ libEmpty }}"><div class="card pad" style="text-align:center;color:var(--muted)"><b class="soft" style="display:block">No voices match</b>Try a different search or clear the language filter.</div></sc-if>
+    </div></sc-if>
+
+    <sc-if value="{{ tabPre }}" hint-placeholder-val="{{ false }}"><div style="display:flex;flex-direction:column;gap:16px">
+      <p class="muted">Built-in voices, ready to use. They need no recording and no consent.</p>
+      <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px">
+        <sc-for list="{{ presetTiles }}" as="p" hint-placeholder-count="8"><div class="card ptile"><span class="av {{ p.av }}">{{ p.ini }}</span><div style="flex:1;min-width:0;font-weight:600">{{ p.name }}<div class="muted sm" style="font-weight:400">{{ p.note }}</div></div><button class="btn sm" onClick="{{ p.use }}">Use</button></div></sc-for>
+      </div>
+    </div></sc-if>
+  </div></div></sc-if>
+
+  <!-- ---------- ACCOUNT ---------- -->
+  <sc-if value="{{ isAccount }}" hint-placeholder-val="{{ false }}"><div class="page"><div class="wrap" style="max-width:760px">
+    <header class="ph"><div><h1>Account</h1><p>Your profile is shared across every app that uses this sign-in.</p></div></header>
+    <section class="card pad" style="display:flex;gap:22px;align-items:center;flex-wrap:wrap">
+      <span class="av xxl a1">A</span>
+      <div style="flex:1;min-width:220px"><h2 style="font-size:17px">Profile picture</h2><p class="help" style="margin:4px 0 12px">JPEG, PNG or GIF, up to 1 MB. It is cropped to a square.</p>
+        <div class="acts"><button class="btn sm"><svg class="ic s"><use href="#i-upload"></use></svg>Upload new picture</button><button class="btn sm ghost">Remove</button></div></div>
+    </section>
+    <section class="card pad" style="display:flex;flex-direction:column;gap:20px">
+      <h2 style="font-size:17px">Details</h2>
+      <div class="field"><label for="un">Username</label><input id="un" class="inp" value="alex" disabled><span class="help">Your username cannot be changed.</span></div>
+      <div class="field"><label for="dn">Display name</label><input id="dn" class="inp" value="{{ acctName }}" onInput="{{ setAcctName }}"><span class="help">Shown to others instead of your username. Leave blank to use the username.</span></div>
+      <div class="field"><label for="em">Email</label><input id="em" class="inp" type="email" value="{{ acctEmail }}" onInput="{{ setAcctEmail }}">
+        <span class="help" style="display:flex;gap:8px;align-items:center"><span class="tag good"><svg class="ic s" style="width:12px;height:12px"><use href="#i-check"></use></svg>Verified</span>Changing your email sends a confirmation link first; the old one stays until you click it.</span></div>
+    </section>
+    <sc-if value="{{ acctDirty }}"><div class="savebar" role="region" aria-label="Unsaved changes">
+      <span class="soft">You have unsaved changes</span>
+      <input class="inp" style="width:220px;height:38px" type="password" placeholder="Current password" aria-label="Current password" value="{{ acctPw }}" onInput="{{ setAcctPw }}">
+      <button class="btn ghost sm" onClick="{{ acctDiscard }}">Discard</button><button class="btn pri sm" disabled="{{ acctNoSave }}" onClick="{{ acctSave }}">Save changes</button></div></sc-if>
+  </div></div></sc-if>
+
+  <!-- ---------- GPUs ---------- -->
+  <sc-if value="{{ isGpus }}" hint-placeholder-val="{{ false }}"><div class="page"><div class="wrap">
+    <header class="ph"><div><h1>GPU workers</h1><p>Every enabled worker pulls from the same queue. Add a server with its own GPU to clear a backlog faster.</p></div>
+      <div class="acts"><button class="btn pri" onClick="{{ openWorker }}"><svg class="ic"><use href="#i-plus"></use></svg>Add worker</button></div></header>
+    <div class="stats">
+      <div class="card stat"><span class="k">Workers online</span><span class="v">{{ wOnline }} <span class="muted" style="font-size:18px;font-weight:500">/ 3</span></span></div>
+      <div class="card stat"><span class="k">Running now</span><span class="v">1 <span class="muted" style="font-size:18px;font-weight:500">job</span></span></div>
+      <div class="card stat"><span class="k">Waiting in queue</span><span class="v">{{ queueN }}</span></div>
+      <div class="card stat"><span class="k">Median wait, last 24 h</span><span class="v">14 s</span></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <sc-for list="{{ workers }}" as="w" hint-placeholder-count="3"><div class="card"><div class="wk">
+        <span class="lead {{ w.leadCls }}"><svg class="ic l"><use href="#i-server"></use></svg></span>
+        <div class="t"><b>{{ w.name }}</b> <span class="mono sm muted">{{ w.url }}</span>
+          <div><span class="tag {{ w.tagCls }}">{{ w.state }}</span><span class="sm muted">{{ w.info }}</span></div>
+          <sc-if value="{{ w.probe }}"><div class="note acc" style="margin-top:10px"><svg class="ic s" style="margin-top:3px"><use href="#i-check"></use></svg><span>Reachable in 142 ms · Qwen3-TTS 1.7B loaded · 11.2 GB VRAM free</span></div></sc-if></div>
+        <div class="acts"><button class="sw {{ w.swCls }}" role="switch" aria-checked="{{ w.enabled }}" aria-label="Enabled" onClick="{{ w.toggle }}"></button><button class="btn sm" onClick="{{ w.test }}">Test connection</button><button class="ib" aria-label="Edit worker" onClick="{{ openWorker }}"><svg class="ic"><use href="#i-edit"></use></svg></button></div>
+      </div></div></sc-for>
+    </div>
+  </div></div></sc-if>
+
+  <!-- ---------- ANALYTICS ---------- -->
+  <sc-if value="{{ isAnalytics }}" hint-placeholder-val="{{ false }}"><div class="page"><div class="wrap">
+    <header class="ph"><div><h1>Analytics</h1><p>How the studio is being used, from stored jobs, voices and GPU workers. <span class="tag warn" style="margin-left:4px">Sample data</span></p></div>
+      <div class="acts"><div class="seg" role="group" aria-label="Scope"><button class="on">Everyone</button><button>Just me</button></div>
+        <div class="seg" role="group" aria-label="Range"><sc-for list="{{ ranges }}" as="r" hint-placeholder-count="3"><button class="{{ r.c }}" aria-pressed="{{ r.on }}" onClick="{{ r.set }}">{{ r.label }}</button></sc-for></div></div></header>
+    <div class="stats">
+      <div class="card stat"><span class="k">Generations</span><span class="v">{{ k.gen }}</span><span class="d">+12% vs previous</span></div>
+      <div class="card stat"><span class="k">Success rate</span><span class="v">{{ k.ok }}</span><span class="d">+0.8 pts</span></div>
+      <div class="card stat"><span class="k">Audio generated</span><span class="v">{{ k.hours }}</span><span class="d">+9%</span></div>
+      <div class="card stat"><span class="k">Median queue wait</span><span class="v">14 s</span><span class="d">−3 s</span></div>
+    </div>
+    <section class="card pad" style="display:flex;flex-direction:column;gap:14px">
+      <div class="h2"><div><h2>Generations per day</h2><p class="help">Jobs by final state, UTC days</p></div><span class="sp"></span><div class="leg"><span><b></b>Done</span><span><b class="f"></b>Failed</span></div></div>
+      <div class="chart" role="img" aria-label="Bar chart of generations per day"><sc-for list="{{ days }}" as="d" hint-placeholder-count="14"><div class="c"><div class="st" style="height:{{ d.h }}"><i class="f" style="height:{{ d.f }}"></i><i style="height:{{ d.o }}"></i></div><small>{{ d.l }}</small></div></sc-for></div>
+    </section>
+    <div class="two" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+      <section class="card pad" style="display:flex;flex-direction:column;gap:16px"><div><h2 style="font-size:16px">Top voices</h2><p class="help">By number of generations</p></div>
+        <sc-for list="{{ topVoices }}" as="r" hint-placeholder-count="5"><div class="hb"><span class="nm">{{ r.n }}</span><span class="tr"><i style="width:{{ r.w }}"></i></span><span class="val mono">{{ r.v }}</span></div></sc-for></section>
+      <section class="card pad" style="display:flex;flex-direction:column;gap:16px"><div><h2 style="font-size:16px">Languages</h2><p class="help">Share of generations</p></div>
+        <sc-for list="{{ langs }}" as="r" hint-placeholder-count="5"><div class="hb"><span class="nm">{{ r.n }}</span><span class="tr"><i style="width:{{ r.w }}"></i></span><span class="val mono">{{ r.v }}</span></div></sc-for></section>
+    </div>
+    <div class="two" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+      <section class="card pad" style="display:flex;flex-direction:column;gap:14px"><div><h2 style="font-size:16px">When people generate</h2><p class="help">Jobs by weekday and two-hour block (UTC)</p></div>
+        <div class="heat" role="img" aria-label="Heatmap of activity by weekday and hour"><sc-for list="{{ heat }}" as="r" hint-placeholder-count="7"><span style="display:contents"><span>{{ r.d }}</span><sc-for list="{{ r.cells }}" as="c" hint-placeholder-count="12"><i style="opacity:{{ c.o }}"></i></sc-for></span></sc-for></div></section>
+      <section class="card pad" style="display:flex;flex-direction:column;gap:14px"><div><h2 style="font-size:16px">Why jobs fail</h2><p class="help">Most common errors</p></div>
+        <sc-for list="{{ fails }}" as="r" hint-placeholder-count="4"><div style="display:flex;gap:12px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:10px"><span class="soft">{{ r.n }}</span><span class="tag bad mono">{{ r.v }}</span></div></sc-for></section>
+    </div>
+  </div></div></sc-if>
+  </main>
+</div></sc-if>
+
+<!-- ============ OVERLAYS ============ -->
+<!-- clone wizard -->
+<sc-if value="{{ wiz }}" hint-placeholder-val="{{ false }}"><div class="scrim"><div class="modal" role="dialog" aria-modal="true" aria-label="Clone a voice">
+  <div class="mh"><div><h2>{{ wizTitle }}</h2><p>{{ wizSub }}</p></div><button class="ib" aria-label="Close" onClick="{{ closeWiz }}"><svg class="ic"><use href="#i-x"></use></svg></button></div>
+  <div class="steps"><sc-for list="{{ wizSteps }}" as="s" hint-placeholder-count="3"><div class="stp {{ s.c }}"><i></i>{{ s.n }}. {{ s.label }}</div></sc-for></div>
+  <div class="mb">
+    <sc-if value="{{ wiz1 }}"><div style="display:flex;flex-direction:column;gap:16px">
+      <sc-if value="{{ noFile }}"><div style="display:flex;flex-direction:column;gap:12px">
+        <button class="dz" onClick="{{ pickFile }}"><span class="ico"><svg class="ic l"><use href="#i-upload"></use></svg></span><b>Drop an audio file, or click to browse</b><span class="muted sm">MP3, WAV, M4A · 10 to 30 seconds · one speaker</span></button>
+        <div style="display:flex;align-items:center;gap:12px;color:var(--muted)"><span style="flex:1;height:1px;background:var(--line)"></span>or<span style="flex:1;height:1px;background:var(--line)"></span></div>
+        <button class="btn wide" style="height:46px" onClick="{{ pickFile }}"><svg class="ic"><use href="#i-mic"></use></svg>Record with your microphone</button></div></sc-if>
+      <sc-if value="{{ hasFile }}"><div style="display:flex;flex-direction:column;gap:14px">
+        <div class="file"><button class="play" aria-label="Play recording"><svg class="ic"><use href="#i-play"></use></svg></button>
+          <div style="flex:1;min-width:0"><b>mara-sample.wav</b><div class="muted sm">0:18 · 1.6 MB · mono</div>
+            <div class="wv" style="height:22px;margin-top:6px" aria-hidden="true"><sc-for list="{{ fileBars }}" as="b" hint-placeholder-count="40"><i style="height:{{ b.h }}"></i></sc-for></div></div>
+          <button class="btn ghost sm" onClick="{{ dropFile }}">Replace</button></div>
+        <div class="note acc"><svg class="ic s" style="margin-top:3px;color:var(--good)"><use href="#i-check"></use></svg><span>Good length and a clean signal. No background music detected.</span></div></div></sc-if>
+      <div class="note"><svg class="ic s" style="margin-top:3px"><use href="#i-info"></use></svg><span>Use one speaker in a quiet room, with no music. Clear, natural speech clones best.</span></div>
+    </div></sc-if>
+
+    <sc-if value="{{ wiz2 }}"><div style="display:flex;flex-direction:column;gap:14px">
+      <div class="field"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><label for="tx">Exact words spoken</label>
+        <button class="btn sm" disabled="{{ txBusy }}" onClick="{{ doTranscribe }}"><svg class="ic s"><use href="#i-wand"></use></svg>{{ txBtn }}</button></div>
+        <textarea id="tx" class="inp" rows="5" placeholder="Type the words in the recording, or transcribe them automatically" value="{{ wizTx }}" onInput="{{ setWizTx }}"></textarea>
+        <span class="help">The words must match the audio exactly. This is what teaches the model your voice.</span></div>
+      <sc-if value="{{ txSuggested }}"><button class="cb {{ wizOkCls }}" role="checkbox" aria-checked="{{ wizOk }}" onClick="{{ toggleOk }}"><span class="box"><svg class="ic s"><use href="#i-check"></use></svg></span><span>I listened to the recording and these are the exact words spoken.</span></button></sc-if>
+    </div></sc-if>
+
+    <sc-if value="{{ wiz3 }}"><div style="display:flex;flex-direction:column;gap:18px">
+      <div class="field"><label for="vn">Voice name</label><input id="vn" class="inp" placeholder="e.g. Mara, narration" maxlength="60" value="{{ wizName }}" onInput="{{ setWizName }}"></div>
+      <div class="card" style="padding:14px;display:flex;gap:12px;align-items:center;background:var(--surf2)"><span class="av a1">M</span><div style="flex:1;min-width:0"><b>mara-sample.wav</b><div class="muted sm ellip">“Thanks for calling Northwind support, how can I help you today?”</div></div><span class="tag"><svg class="ic s" style="width:12px;height:12px"><use href="#i-lock"></use></svg>Private</span></div>
+      <button class="cb {{ wizConsentCls }}" role="checkbox" aria-checked="{{ wizConsent }}" onClick="{{ toggleConsent }}"><span class="box"><svg class="ic s"><use href="#i-check"></use></svg></span><span>I confirm this is my own voice, or I have the speaker’s permission to clone it. I will not use it to impersonate anyone.</span></button>
+    </div></sc-if>
+  </div>
+  <div class="mf"><button class="btn ghost" onClick="{{ wizBack }}">{{ wizBackLabel }}</button><span class="sp"></span><button class="btn pri" disabled="{{ wizNoNext }}" onClick="{{ wizNext }}">{{ wizNextLabel }}</button></div>
+</div></div></sc-if>
+
+<!-- share dialog -->
+<sc-if value="{{ shareDlg }}" hint-placeholder-val="{{ false }}"><div class="scrim"><div class="modal" role="dialog" aria-modal="true" aria-label="Share">
+  <div class="mh"><div><h2>{{ shareTitle }}</h2><p>{{ shareSub }}</p></div><button class="ib" aria-label="Close" onClick="{{ closeShare }}"><svg class="ic"><use href="#i-x"></use></svg></button></div>
+  <div class="mb">
+    <sc-if value="{{ shareIsVoice }}"><div style="display:flex;flex-direction:column;gap:18px">
+      <div class="field"><label for="sv">Voice</label><label class="sel" style="height:42px;background:var(--surf)"><select id="sv" style="width:100%" aria-label="Voice to share"><option>Mara</option><option>Studio Narrator</option><option>Grandpa Joe</option></select></label></div>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <sc-for list="{{ visOpts }}" as="o" hint-placeholder-count="3"><button class="opt {{ o.c }}" role="radio" aria-checked="{{ o.on }}" onClick="{{ o.set }}"><span class="radio"></span><span><b>{{ o.t }}</b><span>{{ o.d }}</span></span></button></sc-for></div>
+      <sc-if value="{{ visShared }}"><div style="display:flex;flex-direction:column;gap:16px">
+        <div class="field"><label for="ds">Description</label><textarea id="ds" class="inp" rows="2" placeholder="What is this voice good for?">Warm, clear narrator voice. Great for podcasts and audiobooks.</textarea></div>
+        <div class="note"><svg class="ic s" style="margin-top:3px"><use href="#i-lock"></use></svg><span>People can generate speech with this voice, but they never get your original recording. You can unshare at any time.</span></div></div></sc-if>
+    </div></sc-if>
+    <sc-if value="{{ shareIsJob }}"><div style="display:flex;flex-direction:column;gap:18px">
+      <div class="clip"><span class="av {{ selJob.av }}">{{ selJob.ini }}</span><div class="t"><b>{{ selJob.voice }}</b><span class="muted">{{ selJob.short }}</span></div></div>
+      <div class="field"><span class="lbl">Share link</span><div class="linkrow"><input class="inp mono" style="font-size:12.5px" readonly value="https://tts.example.com/s/k7Qd2mXp9R"><button class="btn" onClick="{{ doCopy }}"><svg class="ic s"><use href="#i-copy"></use></svg>Copy</button></div></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+        <div class="field"><label for="ex">Expires</label><label class="sel" style="height:42px;background:var(--surf)"><select id="ex" style="width:100%"><option>In 7 days</option><option>In 24 hours</option><option>In 30 days</option><option>Never</option></select></label></div>
+        <div class="field"><label for="pn">PIN (optional)</label><input id="pn" class="inp" placeholder="4 digits" maxlength="4"></div></div>
+      <button class="cb {{ fxShareCls }}" role="checkbox" aria-checked="{{ fxShare }}" onClick="{{ toggleFxShare }}"><span class="box"><svg class="ic s"><use href="#i-check"></use></svg></span><span>Include the effects I am hearing now<span class="muted" style="display:block;font-size:12.5px">Off shares the original audio.</span></span></button>
+    </div></sc-if>
+  </div>
+  <div class="mf"><button class="btn ghost" onClick="{{ closeShare }}">Cancel</button><span class="sp"></span><button class="btn pri" onClick="{{ doShare }}">{{ shareCta }}</button></div>
+</div></div></sc-if>
+
+<!-- delete -->
+<sc-if value="{{ confirmDel }}" hint-placeholder-val="{{ false }}"><div class="scrim"><div class="modal" style="max-width:440px" role="alertdialog" aria-modal="true" aria-label="Delete">
+  <div class="mh"><div><h2>{{ delTitle }}</h2><p>{{ delSub }}</p></div></div>
+  <div class="mf" style="border:0;padding-top:20px"><span class="sp"></span><button class="btn" onClick="{{ cancelDel }}">Keep it</button><button class="btn" style="background:var(--bad);color:#2A0705;border-color:transparent;font-weight:600" onClick="{{ doDel }}">Delete</button></div>
+</div></div></sc-if>
+
+<!-- worker dialog -->
+<sc-if value="{{ workerDlg }}" hint-placeholder-val="{{ false }}"><div class="scrim"><div class="modal" role="dialog" aria-modal="true" aria-label="Worker">
+  <div class="mh"><div><h2>Add a GPU worker</h2><p>Point TTS Studio at a machine running the worker image.</p></div><button class="ib" aria-label="Close" onClick="{{ closeWorker }}"><svg class="ic"><use href="#i-x"></use></svg></button></div>
+  <div class="mb">
+    <div class="field"><label for="wn">Name</label><input id="wn" class="inp" placeholder="e.g. Office RTX 3080" value="Office RTX 3080"></div>
+    <div class="field"><label for="wu">URL</label><input id="wu" class="inp mono" style="font-size:13px" placeholder="http://192.168.1.20:8000" value="http://192.168.1.20:8000"></div>
+    <div class="field"><label for="wk">Access token</label><input id="wk" class="inp" type="password" value="•••••••••••••"><span class="help">Stored encrypted. Leave as is to keep the current token.</span></div>
+    <div class="note acc"><svg class="ic s" style="margin-top:3px;color:var(--good)"><use href="#i-check"></use></svg><span>Reachable in 142 ms · Qwen3-TTS 1.7B available</span></div>
+  </div>
+  <div class="mf"><button class="btn ghost" onClick="{{ closeWorker }}">Cancel</button><span class="sp"></span><button class="btn">Test connection</button><button class="btn pri" onClick="{{ closeWorker }}">Save worker</button></div>
+</div></div></sc-if>
+
+<sc-if value="{{ toast }}"><div class="toast" role="status"><svg class="ic s"><use href="#i-check"></use></svg>{{ toastText }}</div></sc-if>
+
+<div class="dock" role="group" aria-label="Prototype screens"><span class="dl">Prototype</span>
+  <sc-for list="{{ dock }}" as="d" hint-placeholder-count="7"><button class="{{ d.c }}" onClick="{{ d.go }}">{{ d.label }}</button></sc-for>
+</div>
+</div>
+</x-dc>
+
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {
+      shell: 'app', screen: 'studio', theme: null,
+      fxOpen: true, sel: 'j2', filter: 'all', q: '', voice: 'v-mara', voicePick: false, lang: 'English',
+      text: 'Welcome back to the Meridian podcast. Today we are talking about how small teams ship faster by writing less code and reviewing more of it.',
+      playing: null, menu: null, userMenu: false, pubPlaying: false,
+      jobs: [
+        { id: 'j1', v: 'v-mara', text: 'Chapter four opens on a quiet harbour town, where the fog has not lifted in three days.', st: 'running', done: 2, total: 4, lang: 'EN' },
+        { id: 'j0', v: 'v-narr', text: 'Step one: unplug the device and wait ten seconds before continuing.', st: 'queued', lang: 'EN' },
+        { id: 'j2', v: 'v-aiden', text: 'Welcome back to the Meridian podcast. Today we are talking about how small teams ship faster by writing less code and reviewing more of it.', st: 'done', dur: '0:42', size: '1.3 MB', when: '2 min ago', lang: 'EN', fav: true, shares: 1, seed: 3 },
+        { id: 'j3', v: 'v-mara', text: 'Thanks for calling Northwind support, how can I help you today?', st: 'done', dur: '0:06', size: '210 KB', when: '18 min ago', lang: 'EN', seed: 7 },
+        { id: 'j4', v: 'v-serena', text: 'Bienvenue dans notre guide de démarrage rapide. Commençons par les bases.', st: 'done', dur: '0:09', size: '340 KB', when: '1 h ago', lang: 'FR', shares: 2, seed: 11 },
+        { id: 'j5', v: 'v-mara', text: 'Please hold while we connect you to the next available agent.', st: 'failed', err: 'The voice sample could not be read. Re-upload it and retry.', lang: 'EN' },
+        { id: 'j6', v: 'v-ryan', text: 'Quarterly results will be published on the first Tuesday of next month.', st: 'done', dur: '0:11', size: '420 KB', when: 'Yesterday', lang: 'EN', seed: 5 }
+      ],
+      presetSel: 'Original', fx: { speed: 1, pitch: 0, bass: 0, treble: 0, reverb: 0, room: 0.4, volume: 0 }, hear: 'orig',
+      vtab: 'mine', libQ: '', libScope: 'all', libLang: '', libSort: 'uses', added: { l2: true }, vMenu: null, vShare: {},
+      wiz: 0, hasFile: false, wizTx: '', txBusy: false, txSuggested: false, wizOk: false, wizName: '', wizConsent: false,
+      shareDlg: null, vis: 'link', fxShare: true, confirmDel: null,
+      acctName: 'Alex Rivera', acctEmail: 'alex@example.com', acctPw: '',
+      workerDlg: false, probe: false, wOff: false, wEn: { w1: true, w2: true, w3: false }, range: 30,
+      toast: ''
+    };
+  }
+
+  /* ---------- sample data ---------- */
+  static VOICES = [
+    { id: 'v-mara', name: 'Mara', note: 'Your clone · private', group: 'My voices', av: 'a1', clone: true },
+    { id: 'v-narr', name: 'Studio Narrator', note: 'Your clone · public', group: 'My voices', av: 'a0', clone: true },
+    { id: 'v-joe', name: 'Grandpa Joe', note: 'Your clone · link only', group: 'My voices', av: 'a3', clone: true },
+    { id: 'v-nova', name: 'Nova', note: 'Shared by elena', group: 'Shared with you', av: 'a2', clone: true },
+    { id: 'v-aiden', name: 'Aiden', note: 'Preset · American, warm', group: 'Presets', av: 'a4' },
+    { id: 'v-ryan', name: 'Ryan', note: 'Preset · British, calm', group: 'Presets', av: 'a5' },
+    { id: 'v-serena', name: 'Serena', note: 'Preset · Soft, expressive', group: 'Presets', av: 'a2' },
+    { id: 'v-vivian', name: 'Vivian', note: 'Preset · Bright, clear', group: 'Presets', av: 'a3' }
+  ];
+  static LIB = [
+    { id: 'l1', name: 'Nova', owner: 'elena', desc: 'Friendly and upbeat, perfect for product tours and explainers.', lang: 'English', uses: 412, av: 'a2' },
+    { id: 'l2', name: 'Professor Hale', owner: 'tomas', desc: 'Measured academic tone with a dry sense of humour.', lang: 'English', uses: 268, av: 'a1' },
+    { id: 'l3', name: 'Studio Narrator', owner: 'alex', desc: 'Warm, clear narrator voice. Great for podcasts and audiobooks.', lang: 'English', uses: 128, av: 'a0', mine: true },
+    { id: 'l4', name: 'Léa', owner: 'camille', desc: 'Voix douce et naturelle pour les tutoriels et la narration.', lang: 'French', uses: 97, av: 'a5' },
+    { id: 'l5', name: 'Kenji', owner: 'mika', desc: 'Calm, polite announcer voice for support and IVR prompts.', lang: 'Japanese', uses: 64, av: 'a3' },
+    { id: 'l6', name: 'Grandpa Joe', owner: 'alex', desc: 'Gravelly storyteller. Shared by link for family.', lang: 'English', uses: 6, av: 'a3', mine: true, link: true },
+    { id: 'l7', name: 'Marta', owner: 'diego', desc: 'Clara y cercana, ideal para anuncios y vídeos cortos.', lang: 'Spanish', uses: 41, av: 'a4' },
+    { id: 'l8', name: 'Anke', owner: 'jonas', desc: 'Neutral, professional German voice for training material.', lang: 'German', uses: 33, av: 'a1' }
+  ];
+  static REF = {
+    'v-mara': 'Thanks for calling Northwind support, how can I help you today?',
+    'v-narr': 'It was the first warm evening of the year, and the whole street had come outside.',
+    'v-joe': 'Gather round, little ones, and I will tell you how the river got its name.'
+  };
+
+  /* ---------- helpers ---------- */
+  bars(seed, n, on) {
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const x = Math.sin(seed * 12.9898 + i * 4.1414) * 43758.5453;
+      const f = x - Math.floor(x);
+      const env = 0.35 + 0.65 * Math.abs(Math.sin((i / n) * Math.PI * (1.4 + (seed % 3) * 0.3)));
+      out.push({ h: Math.round(6 + 22 * f * env + 4) + 'px', c: i < on ? 'o' : '' });
+    }
+    return out;
+  }
+  toastMsg(t) { this.setState({ toast: t }); setTimeout(() => this.setState({ toast: '' }), 2200); }
+  vOf(id) { return Component.VOICES.find((v) => v.id === id) || Component.VOICES[0]; }
+  ini(n) { return n.slice(0, 1).toUpperCase(); }
+  upd(id, patch) { this.setState({ jobs: this.state.jobs.map((j) => (j.id === id ? Object.assign({}, j, patch) : j)) }); }
+
+  generate() {
+    const id = 'n' + Date.now();
+    const jobs = [{ id, v: this.state.voice, text: this.state.text.trim(), st: 'queued', lang: this.state.lang.slice(0, 2).toUpperCase() }].concat(this.state.jobs);
+    this.setState({ jobs, filter: 'all', q: '', sel: this.state.sel });
+    setTimeout(() => this.upd(id, { st: 'running', done: 1, total: 3 }), 1100);
+    setTimeout(() => this.upd(id, { done: 2 }), 2300);
+    setTimeout(() => { this.upd(id, { st: 'done', dur: '0:' + (20 + (this.state.text.length % 30)), size: '0.9 MB', when: 'Just now', seed: 9 }); this.setState({ sel: id }); this.toastMsg('Your audio is ready'); }, 3500);
+  }
+
+  renderVals() {
+    const S = this.state;
+    const set = (o) => () => this.setState(o);
+    const screen = S.screen;
+    const inApp = S.shell === 'app';
+    const jobsAll = S.jobs;
+    const queueN = jobsAll.filter((j) => j.st === 'queued' || j.st === 'running').length;
+
+    /* studio rows */
+    const q = S.q.trim().toLowerCase();
+    const filtered = jobsAll.filter((j) => {
+      if (S.filter === 'active' && !(j.st === 'queued' || j.st === 'running')) return false;
+      if (S.filter === 'done' && j.st !== 'done') return false;
+      if (S.filter === 'fav' && !j.fav) return false;
+      if (q && !(j.text.toLowerCase().includes(q) || this.vOf(j.v).name.toLowerCase().includes(q))) return false;
+      return true;
+    });
+    const firstDone = jobsAll.find((j) => j.st === 'done');
+    const selJobRaw = jobsAll.find((j) => j.id === S.sel && j.st === 'done') || firstDone || jobsAll[0];
+    const rows = filtered.map((j) => {
+      const v = this.vOf(j.v);
+      const playing = S.playing === j.id;
+      const run = j.st === 'running';
+      return {
+        cls: j.st + (selJobRaw && selJobRaw.id === j.id ? ' on' : '') + (S.menu === j.id ? ' open' : ''),
+        select: () => { if (j.st === 'done') this.setState({ sel: j.id }); },
+        isDone: j.st === 'done', isRun: run, isQ: j.st === 'queued', isFail: j.st === 'failed',
+        playing, paused: !playing, playLabel: (playing ? 'Pause ' : 'Play ') + v.name,
+        toggle: (e) => { e.stopPropagation(); this.setState({ playing: playing ? null : j.id, sel: j.id }); },
+        av: v.av, ini: this.ini(v.name), voice: v.name, isClone: !!v.clone, lang: j.lang,
+        text: j.st === 'failed' ? j.err : j.text, xcls: j.st === 'failed' ? 'err' : '',
+        bars: this.bars(j.seed || 1, 34, playing ? 14 : 0),
+        done: j.done, total: j.total, pct: j.total ? Math.round((j.done / j.total) * 100) + '%' : '0%',
+        m1: j.st === 'done' ? j.dur : j.st === 'running' ? 'Generating' : j.st === 'queued' ? 'Position 1' : 'Failed',
+        m2: j.st === 'done' ? j.size + ' · ' + j.when : j.st === 'queued' ? 'Starts next' : '',
+        shareCls: j.shares ? 'sh' : '', shareTitle: j.shares ? j.shares + ' active link' + (j.shares > 1 ? 's' : '') : 'Share', fav: !!j.fav, favCls: j.fav ? 'on' : '',
+        toggleFav: (e) => { e.stopPropagation(); this.upd(j.id, { fav: !j.fav }); },
+        share: (e) => { e.stopPropagation(); this.setState({ sel: j.id, shareDlg: 'job' }); },
+        download: (e) => { e.stopPropagation(); this.toastMsg('Downloading ' + v.name + '.mp3'); },
+        retry: (e) => { e.stopPropagation(); this.upd(j.id, { st: 'queued' }); },
+        cancel: (e) => { e.stopPropagation(); this.setState({ jobs: this.state.jobs.filter((x) => x.id !== j.id) }); },
+        menuOpen: S.menu === j.id,
+        toggleMenu: (e) => { e.stopPropagation(); this.setState({ menu: S.menu === j.id ? null : j.id }); },
+        fx: (e) => { e.stopPropagation(); this.setState({ menu: null, sel: j.id, fxOpen: true }); },
+        reuse: (e) => { e.stopPropagation(); this.setState({ menu: null, text: j.text, voice: j.v }); window.scrollTo({ top: 0, behavior: 'smooth' }); },
+        copy: (e) => { e.stopPropagation(); this.setState({ menu: null }); this.toastMsg('Text copied'); },
+        del: (e) => { e.stopPropagation(); this.setState({ menu: null, confirmDel: { kind: 'job', id: j.id } }); }
+      };
+    });
+    const selV = selJobRaw ? this.vOf(selJobRaw.v) : Component.VOICES[0];
+    const selJob = { av: selV.av, ini: this.ini(selV.name), voice: selV.name, short: selJobRaw ? selJobRaw.text.slice(0, 54) + (selJobRaw.text.length > 54 ? '…' : '') + (selJobRaw.dur ? '  ·  ' + selJobRaw.dur : '') : '' };
+
+    const cv = this.vOf(S.voice);
+    let lastGroup = '';
+    const voiceList = Component.VOICES.map((v) => {
+      const head = v.group !== lastGroup; lastGroup = v.group;
+      return { head, group: v.group, name: v.name, note: v.note, av: v.av, ini: this.ini(v.name), sel: v.id === S.voice, pick: () => this.setState({ voice: v.id, voicePick: false }) };
+    });
+
+    const filters = [['all', 'All'], ['active', 'Active'], ['done', 'Done'], ['fav', 'Favorites']].map(([k, label]) => ({ label, on: S.filter === k, c: S.filter === k ? 'on' : '', set: set({ filter: k }) }));
+
+    /* effects */
+    const F = S.fx;
+    const setFx = (k) => (e) => this.setState({ fx: Object.assign({}, S.fx, { [k]: parseFloat(e.target.value) }), presetSel: 'Custom' });
+    const sl = (k, label, min, max, step, fmt) => ({ id: 'fx-' + k, label, min, max, step, val: F[k], show: fmt(F[k]), set: setFx(k) });
+    const sign = (n, u) => (n > 0 ? '+' : '') + n + u;
+    const PRESETS = {
+      Original: { speed: 1, pitch: 0, bass: 0, treble: 0, reverb: 0, room: 0.4, volume: 0 },
+      Warm: { speed: 0.95, pitch: -1, bass: 4, treble: -2, reverb: 0.1, room: 0.3, volume: 0 },
+      Broadcast: { speed: 1, pitch: -2, bass: 5, treble: 3, reverb: 0, room: 0.2, volume: 2 },
+      Telephone: { speed: 1, pitch: 0, bass: -10, treble: -4, reverb: 0, room: 0.1, volume: 0 },
+      Cathedral: { speed: 0.9, pitch: -1, bass: 1, treble: 0, reverb: 0.8, room: 0.95, volume: -2 }
+    };
+    const presets = Object.keys(PRESETS).concat(S.presetSel === 'Custom' ? ['Custom'] : []).map((name) => ({ name, on: S.presetSel === name, c: S.presetSel === name ? 'on' : '', set: () => this.setState({ presetSel: name, fx: PRESETS[name] || S.fx }) }));
+
+    /* voices */
+    const mineRaw = [
+      { id: 'v-mara', name: 'Mara', av: 'a1', vis: 'private', dur: '0:18', seed: 4 },
+      { id: 'v-narr', name: 'Studio Narrator', av: 'a0', vis: 'public', uses: 128, dur: '0:24', seed: 8 },
+      { id: 'v-joe', name: 'Grandpa Joe', av: 'a3', vis: 'link', uses: 6, dur: '0:15', seed: 12 }
+    ];
+    const mine = mineRaw.map((v) => {
+      const shared = v.vis !== 'private';
+      const playing = S.playing === v.id;
+      return {
+        name: v.name, av: v.av + '', ini: this.ini(v.name), dur: v.dur, ref: Component.REF[v.id],
+        vis: shared ? (v.vis === 'link' ? 'Link only' : 'Public') + ' · ' + v.uses + ' uses' : 'Private',
+        isPriv: v.vis === 'private', isLink: v.vis === 'link', isPub: v.vis === 'public',
+        bars: this.bars(v.seed, 30, playing ? 12 : 0), playing, paused: !playing, playLabel: (playing ? 'Pause' : 'Play') + ' sample of ' + v.name,
+        toggle: () => this.setState({ playing: playing ? null : v.id }),
+        use: () => this.setState({ voice: v.id, screen: 'studio' }),
+        shareLabel: shared ? 'Sharing' : 'Share', share: () => this.setState({ shareDlg: 'voice', vis: shared ? v.vis : 'link' }),
+        menuOpen: S.vMenu === v.id, menu: () => this.setState({ vMenu: S.vMenu === v.id ? null : v.id }),
+        rename: () => this.setState({ vMenu: null }), pic: () => this.setState({ vMenu: null }),
+        exp: () => { this.setState({ vMenu: null }); this.toastMsg('Exporting ' + v.name); },
+        del: () => this.setState({ vMenu: null, confirmDel: { kind: 'voice', name: v.name } })
+      };
+    });
+    const libQ = S.libQ.trim().toLowerCase();
+    let libRows = Component.LIB.filter((v) => (S.libScope === 'all' || v.mine) && (!S.libLang || v.lang === S.libLang) && (!libQ || (v.name + v.owner + v.lang + v.desc).toLowerCase().includes(libQ)));
+    const langCounts = {};
+    Component.LIB.filter((v) => S.libScope === 'all' || v.mine).forEach((v) => { langCounts[v.lang] = (langCounts[v.lang] || 0) + 1; });
+    libRows = libRows.slice().sort((a, b) => (S.libSort === 'uses' ? b.uses - a.uses : S.libSort === 'name' ? a.name.localeCompare(b.name) : b.id.localeCompare(a.id)));
+    const lib = libRows.map((v) => {
+      const added = !!S.added[v.id];
+      return { name: v.name, owner: v.owner, desc: v.desc, lang: v.lang, uses: v.uses, av: v.av, ini: this.ini(v.name), mine: !!v.mine, link: !!v.link,
+        canAdd: !v.mine && !added, canUse: v.mine || added, canRemove: !v.mine && added,
+        add: () => { this.setState({ added: Object.assign({}, S.added, { [v.id]: true }) }); this.toastMsg('Added ' + v.name + ' to your voices'); },
+        remove: () => this.setState({ added: Object.assign({}, S.added, { [v.id]: false }) }),
+        use: () => this.setState({ screen: 'studio', voice: v.mine ? (v.name === 'Studio Narrator' ? 'v-narr' : 'v-joe') : 'v-nova' }) };
+    });
+    const langChips = [{ label: 'All languages', on: !S.libLang, c: !S.libLang ? 'on' : '', set: set({ libLang: '' }) }].concat(Object.keys(langCounts).sort().map((l) => ({ label: l + ' · ' + langCounts[l], on: S.libLang === l, c: S.libLang === l ? 'on' : '', set: set({ libLang: S.libLang === l ? '' : l }) })));
+    const vtabs = [['mine', 'My voices', 3], ['lib', 'Library', Component.LIB.length], ['pre', 'Presets', 4]].map(([k, label, n]) => ({ label, n, on: S.vtab === k, c: S.vtab === k ? 'on' : '', set: set({ vtab: k }) }));
+    const presetTiles = Component.VOICES.filter((v) => !v.clone).map((v) => ({ name: v.name, note: v.note.replace('Preset · ', ''), av: v.av, ini: this.ini(v.name), use: () => this.setState({ voice: v.id, screen: 'studio' }) }));
+
+    /* wizard */
+    const w = S.wiz;
+    const wizTitle = ['', 'Clone a voice', 'Check the transcript', 'Name your voice'][w] || '';
+    const wizSub = ['', 'Start with a clean recording of one speaker.', 'The model learns from the exact words spoken in your clip.', 'Last step. Give it a name and confirm you have the right to use this voice.'][w] || '';
+    const needOk = S.txSuggested && !S.wizOk;
+    const wizNoNext = (w === 1 && !S.hasFile) || (w === 2 && (!S.wizTx.trim() || S.txBusy || needOk)) || (w === 3 && (!S.wizName.trim() || !S.wizConsent));
+    const wizSteps = ['Recording', 'Transcript', 'Details'].map((label, i) => ({ n: i + 1, label, c: w === i + 1 ? 'on' : w > i + 1 ? 'done' : '' }));
+
+    /* share */
+    const visDefs = [['private', 'Private', 'Only you can use this voice.'], ['link', 'Anyone with the link', 'Not listed. People you send the link to can add it.'], ['public', 'Public library', 'Listed in the library for everyone to find and add.']];
+    const visOpts = visDefs.map(([k, t, d]) => ({ t, d, on: S.vis === k, c: S.vis === k ? 'on' : '', set: set({ vis: k }) }));
+
+    /* delete */
+    const cd = S.confirmDel;
+
+    /* gpus */
+    const wk = [
+      { id: 'w1', name: 'Workstation RTX 4090', url: 'http://10.0.0.12:8000', run: 'Running: Mara (part 2 of 4)', loaded: 'Qwen3-TTS 1.7B loaded' },
+      { id: 'w2', name: 'Office RTX 3080', url: 'http://10.0.0.31:8000', loaded: 'Qwen3-TTS 1.7B loaded' },
+      { id: 'w3', name: 'Spare box', url: 'http://10.0.0.44:8000', offline: true }
+    ];
+    const workers = wk.map((x) => {
+      const en = S.wEn[x.id];
+      const state = x.offline ? 'Offline' : !en ? 'Disabled' : 'Online';
+      const online = state === 'Online';
+      return { name: x.name, url: x.url, state, leadCls: online ? 'online' : '', tagCls: online ? 'good' : state === 'Offline' ? 'bad' : '',
+        info: online ? (x.run || 'Idle') + ' · ' + x.loaded : state === 'Offline' ? 'Not answering. Jobs go to the other workers.' : 'Gets no jobs.',
+        enabled: en, swCls: en ? 'on' : '', probe: S.probe === x.id,
+        toggle: () => this.setState({ wEn: Object.assign({}, S.wEn, { [x.id]: !en }) }),
+        test: () => this.setState({ probe: x.offline ? false : x.id }) };
+    });
+    const wOnline = (S.wEn.w1 ? 1 : 0) + (S.wEn.w2 ? 1 : 0);
+
+    /* analytics */
+    const mult = S.range === 7 ? 0.25 : S.range === 90 ? 3 : 1;
+    const dayVals = [34, 41, 38, 52, 47, 22, 18, 44, 58, 61, 49, 55, 27, 31].map((d, i) => ({ d, f: [1, 2, 0, 3, 1, 0, 0, 2, 4, 2, 1, 3, 0, 1][i] }));
+    const maxD = 66;
+    const days = dayVals.map((x, i) => ({ l: ['M', 'T', 'W', 'T', 'F', 'S', 'S'][i % 7], h: Math.round((x.d / maxD) * 100) + '%', f: Math.round((x.f / x.d) * 100) + '%', o: Math.round(((x.d - x.f) / x.d) * 100) + '%' }));
+    const bar = (rows, max) => rows.map(([n, v]) => ({ n, v: typeof v === 'number' ? Math.round(v * mult).toLocaleString('en-US') : v, w: Math.round(((typeof v === 'number' ? v : parseFloat(v)) / max) * 100) + '%' }));
+    const topVoices = bar([['Aiden', 412], ['Mara', 288], ['Studio Narrator', 241], ['Serena', 176], ['Ryan', 98]], 412);
+    const langs = bar([['English', '71%'], ['French', '12%'], ['German', '8%'], ['Spanish', '6%'], ['Japanese', '3%']], 71).map((r) => Object.assign(r, { v: r.v }));
+    const heat = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d, ri) => ({ d, cells: Array.from({ length: 12 }, (_, ci) => ({ o: (0.12 + 0.88 * Math.max(0, Math.sin(((ci - 3) / 8) * Math.PI)) * (ri > 4 ? 0.4 : 0.6 + 0.4 * Math.abs(Math.sin(ri * 3 + ci)))).toFixed(2) })) }));
+    const fails = [['Voice sample could not be read', '9'], ['GPU worker went offline mid-job', '6'], ['Text too long for the model', '3'], ['Cancelled by an administrator', '2']].map(([n, v]) => ({ n, v }));
+    const ranges = [7, 30, 90].map((r) => ({ label: r + ' days', on: S.range === r, c: S.range === r ? 'on' : '', set: set({ range: r }) }));
+    const k = { gen: Math.round(1215 * mult).toLocaleString('en-US'), ok: '97.1%', hours: (14.2 * mult).toFixed(1) + ' h' };
+
+    /* account */
+    const acctDirty = S.acctName !== 'Alex Rivera' || S.acctEmail !== 'alex@example.com';
+
+    const nav = { studio: screen === 'studio' ? 'on' : '', voices: screen === 'voices' ? 'on' : '', analytics: screen === 'analytics' ? 'on' : '', gpus: screen === 'gpus' ? 'on' : '' };
+    const goTo = (s) => () => this.setState({ screen: s, shell: 'app', userMenu: false, menu: null });
+    const dockDefs = [['app', 'App'], ['signin', 'Sign in'], ['verify', 'Verify email'], ['public', 'Public link'], ['pin', 'PIN'], ['gone', 'Expired'], ['nf', '404']];
+    const dock = dockDefs.map(([k2, label]) => ({ label, c: S.shell === k2 ? 'on' : '', go: set({ shell: k2 }) }));
+    const theme = S.theme || this.props.theme || 'dark';
+
+    return {
+      themeCls: theme === 'light' ? 'light' : '', themeLabel: theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme',
+      toggleTheme: () => this.setState({ theme: theme === 'light' ? 'dark' : 'light', userMenu: false }),
+      isSignin: S.shell === 'signin', isVerify: S.shell === 'verify', isPublic: S.shell === 'public', isPin: S.shell === 'pin', isGone: S.shell === 'gone', isNf: S.shell === 'nf', isApp: inApp,
+      doSignin: () => this.setState({ shell: 'app', screen: 'studio' }), doSignout: () => this.setState({ shell: 'signin', userMenu: false }),
+      doResend: () => this.toastMsg('A new link is on its way'), doCopy: () => this.toastMsg('Link copied'),
+      toPublic: () => this.setState({ shell: 'public' }),
+      pubBars: this.bars(21, 44, S.pubPlaying ? 18 : 0), pubPlaying: S.pubPlaying, pubPaused: !S.pubPlaying, pubLabel: S.pubPlaying ? 'Pause' : 'Play', pubToggle: () => this.setState({ pubPlaying: !S.pubPlaying }),
+      dock,
+      nav, go: { studio: goTo('studio'), voices: goTo('voices'), analytics: goTo('analytics'), gpus: goTo('gpus'), account: goTo('account') },
+      hasQueue: queueN > 0, queueN, userMenu: S.userMenu, toggleUser: () => this.setState({ userMenu: !S.userMenu }),
+      isStudio: screen === 'studio', isVoices: screen === 'voices', isAccount: screen === 'account', isGpus: screen === 'gpus', isAnalytics: screen === 'analytics',
+      fxOpen: S.fxOpen, toggleFx: () => this.setState({ fxOpen: !S.fxOpen }), fxBtn: S.fxOpen ? 'Hide effects' : 'Effects',
+      cur: { av: cv.av, ini: this.ini(cv.name), name: cv.name, note: cv.note }, voicePick: S.voicePick, toggleVoicePick: () => this.setState({ voicePick: !S.voicePick }), voiceList,
+      openWizFromPick: () => this.setState({ voicePick: false, wiz: 1 }),
+      setLang: (e) => this.setState({ lang: e.target.value }), text: S.text, setText: (e) => this.setState({ text: e.target.value }), chars: S.text.length.toLocaleString('en-US'),
+      clearText: () => this.setState({ text: '' }), noGen: !S.text.trim() || queueN >= 3, generate: () => this.generate(),
+      filters, q: S.q, setQ: (e) => this.setState({ q: e.target.value }), rows, noRows: rows.length === 0, jobCount: filtered.length + (filtered.length === 1 ? ' job' : ' jobs'),
+      selJob, presets, sliders1: [sl('speed', 'Speed', 0.5, 2, 0.05, (n) => n.toFixed(2) + '×'), sl('pitch', 'Pitch', -12, 12, 1, (n) => sign(n, ' st'))],
+      sliders2: [sl('bass', 'Bass', -12, 12, 1, (n) => sign(n, ' dB')), sl('treble', 'Treble', -12, 12, 1, (n) => sign(n, ' dB'))],
+      sliders3: [sl('reverb', 'Reverb', 0, 1, 0.05, (n) => n.toFixed(2)), sl('room', 'Room size', 0, 1, 0.05, (n) => n.toFixed(2)), sl('volume', 'Volume', -20, 10, 1, (n) => sign(n, ' dB'))],
+      hearOrig: S.hear === 'orig' ? 'on' : '', hearFx: S.hear === 'fx' ? 'on' : '', hearO: set({ hear: 'orig' }), hearF: set({ hear: 'fx' }),
+      fxSave: () => this.toastMsg('Saved as a new clip in your history'), fxReset: () => this.setState({ fx: PRESETS.Original, presetSel: 'Original' }),
+      vtabs, tabMine: S.vtab === 'mine', tabLib: S.vtab === 'lib', tabPre: S.vtab === 'pre', mine, lib, langChips, libEmpty: lib.length === 0, presetTiles,
+      libQ: S.libQ, setLibQ: (e) => this.setState({ libQ: e.target.value }), libAll: S.libScope === 'all' ? 'on' : '', libMine: S.libScope === 'mine' ? 'on' : '',
+      libSetAll: set({ libScope: 'all', libLang: '' }), libSetMine: set({ libScope: 'mine', libLang: '' }), setSort: (e) => this.setState({ libSort: e.target.value }),
+      openWiz: () => this.setState({ wiz: 1, hasFile: false, wizTx: '', txSuggested: false, wizOk: false, wizName: '', wizConsent: false }),
+      closeWiz: set({ wiz: 0 }), wiz: w > 0, wiz1: w === 1, wiz2: w === 2, wiz3: w === 3, wizTitle, wizSub, wizSteps,
+      noFile: !S.hasFile, hasFile: S.hasFile, pickFile: set({ hasFile: true }), dropFile: set({ hasFile: false }), fileBars: this.bars(15, 44, 0).map((b) => ({ h: (parseInt(b.h, 10) * 0.7 + 3) + 'px' })),
+      wizTx: S.wizTx, setWizTx: (e) => this.setState({ wizTx: e.target.value, wizOk: false, txSuggested: false }),
+      txBusy: S.txBusy, txBtn: S.txBusy ? 'Transcribing…' : S.txSuggested ? 'Transcribe again' : 'Transcribe automatically',
+      doTranscribe: () => { this.setState({ txBusy: true }); setTimeout(() => this.setState({ txBusy: false, txSuggested: true, wizOk: false, wizTx: 'Thanks for calling Northwind support, how can I help you today?' }), 1100); },
+      txSuggested: S.txSuggested, wizOk: S.wizOk, wizOkCls: S.wizOk ? 'on' : '', toggleOk: () => this.setState({ wizOk: !S.wizOk }),
+      wizName: S.wizName, setWizName: (e) => this.setState({ wizName: e.target.value }), wizConsent: S.wizConsent, wizConsentCls: S.wizConsent ? 'on' : '', toggleConsent: () => this.setState({ wizConsent: !S.wizConsent }),
+      wizNoNext, wizBackLabel: w === 1 ? 'Cancel' : 'Back', wizNextLabel: w === 3 ? 'Create voice' : 'Continue',
+      wizBack: () => (w === 1 ? this.setState({ wiz: 0 }) : this.setState({ wiz: w - 1 })),
+      wizNext: () => { if (w < 3) this.setState({ wiz: w + 1 }); else { this.setState({ wiz: 0, screen: 'voices', vtab: 'mine' }); this.toastMsg('“' + (S.wizName || 'Your voice') + '” is being created'); } },
+      shareDlg: !!S.shareDlg, shareIsVoice: S.shareDlg === 'voice', shareIsJob: S.shareDlg === 'job',
+      shareTitle: S.shareDlg === 'job' ? 'Share this audio' : 'Share a voice', shareSub: S.shareDlg === 'job' ? 'Anyone with the link can listen. They do not need an account.' : 'Choose who can find and use this voice.',
+      shareCta: S.shareDlg === 'job' ? 'Create link' : 'Save sharing settings', visOpts, visShared: S.vis !== 'private',
+      openShareDlg: () => this.setState({ shareDlg: 'voice', vis: 'link' }), closeShare: set({ shareDlg: null }),
+      doShare: () => { this.setState({ shareDlg: null }); this.toastMsg(S.shareDlg === 'job' ? 'Link created and copied' : 'Sharing settings saved'); },
+      fxShare: S.fxShare, fxShareCls: S.fxShare ? 'on' : '', toggleFxShare: () => this.setState({ fxShare: !S.fxShare }),
+      confirmDel: !!cd, delTitle: cd ? (cd.kind === 'job' ? 'Delete this generation?' : 'Delete “' + cd.name + '”?') : '',
+      delSub: cd ? (cd.kind === 'job' ? 'The audio and its share links will be permanently removed.' : 'The voice and its recording will be permanently removed. Generations already made keep working.') : '',
+      cancelDel: set({ confirmDel: null }),
+      doDel: () => { if (cd && cd.kind === 'job') this.setState({ jobs: S.jobs.filter((x) => x.id !== cd.id), confirmDel: null }); else this.setState({ confirmDel: null }); this.toastMsg('Deleted'); },
+      acctName: S.acctName, acctEmail: S.acctEmail, acctPw: S.acctPw, setAcctName: (e) => this.setState({ acctName: e.target.value }), setAcctEmail: (e) => this.setState({ acctEmail: e.target.value }), setAcctPw: (e) => this.setState({ acctPw: e.target.value }),
+      acctDirty, acctNoSave: !S.acctPw, acctDiscard: set({ acctName: 'Alex Rivera', acctEmail: 'alex@example.com', acctPw: '' }),
+      acctSave: () => { this.setState({ acctPw: '' }); this.toastMsg('Profile saved'); },
+      workers, wOnline, openWorker: set({ workerDlg: true }), closeWorker: set({ workerDlg: false }),
+      ranges, k, days, topVoices, langs, heat, fails,
+      toast: !!S.toast, toastText: S.toast
+    };
+  }
+}
+</script>
+</body>
+</html>
