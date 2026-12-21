@@ -1,12 +1,26 @@
-import { applyTheme, loadTheme } from "./theme";
+import { applyTheme, chosenTheme, loadTheme } from "./theme";
 
-beforeEach(() => { localStorage.clear(); delete document.documentElement.dataset.theme; });
+const system = (light: boolean) => { window.matchMedia = ((q: string) => ({ matches: light && q.includes("light"), addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia; };
 
-test("dark is the default, and the chosen theme is remembered and applied to the page", () => {
+beforeEach(() => { localStorage.clear(); delete document.documentElement.dataset.theme; system(false); });
+
+test("without a choice the theme follows the system setting", () => {
   expect(loadTheme()).toBe("dark");
-  applyTheme("light");
-  expect(document.documentElement.dataset.theme).toBe("light");
+  system(true);
   expect(loadTheme()).toBe("light");
+  expect(chosenTheme()).toBeNull();
+});
+
+test("a theme applied from the account menu is remembered and beats the system", () => {
+  system(true);
   applyTheme("dark");
+  expect(document.documentElement.dataset.theme).toBe("dark");
+  expect(chosenTheme()).toBe("dark");
   expect(loadTheme()).toBe("dark");
+});
+
+test("a theme applied without remembering leaves the choice open", () => {
+  applyTheme("light", false);
+  expect(document.documentElement.dataset.theme).toBe("light");
+  expect(chosenTheme()).toBeNull();
 });

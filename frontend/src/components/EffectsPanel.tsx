@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { EffectPreset, Effects, Job, NEUTRAL_EFFECTS, deleteEffectPreset, getEffectPresets, renderAudioUrl, saveEffectPreset } from "../api";
 import { Avatar, Icon, Wave, fmtDuration } from "../ui";
+import { BUILT_IN_PRESETS } from "../effectPresets";
 import CopyTextButton from "./CopyTextButton";
 
 type NumKey = { [K in keyof Effects]: Effects[K] extends number ? K : never }[keyof Effects];
@@ -56,6 +57,8 @@ export default function EffectsPanel({ job, onClose, onChange }: { job: Job | nu
   });
   const choose = (p: EffectPreset) => { setFx({ ...NEUTRAL_EFFECTS, ...p.settings }); setName(p.name); setUrl(null); };
   const reset = () => { setFx(NEUTRAL_EFFECTS); setName(""); setUrl(null); };
+  const builtIns = BUILT_IN_PRESETS.filter((b) => !presets.some((p) => p.name.toLowerCase() === b.name.toLowerCase()));
+  const chooseBuiltIn = (b: (typeof BUILT_IN_PRESETS)[number]) => { setFx(b.settings); setName(""); setUrl(null); };   // saving it afterwards makes a preset of your own
   const selectedPreset = presets.find((p) => p.name === name.trim());
   const isOriginal = JSON.stringify(fx) === JSON.stringify(NEUTRAL_EFFECTS);
 
@@ -81,6 +84,7 @@ export default function EffectsPanel({ job, onClose, onChange }: { job: Job | nu
           </div>
           <div className="chips" role="group" aria-label="Effect presets">
             <button className={`pillbtn ${isOriginal ? "on" : ""}`} onClick={reset}>Original</button>
+            {builtIns.map((b) => <button key={b.name} className={`pillbtn ${JSON.stringify(fx) === JSON.stringify(b.settings) ? "on" : ""}`} onClick={() => chooseBuiltIn(b)}>{b.name}</button>)}
             {presets.map((p) => <button key={p.id} className={`pillbtn ${selectedPreset?.id === p.id ? "on" : ""}`} onClick={() => choose(p)}>{p.name}</button>)}
           </div>
           {GROUPS.map((g) => (
