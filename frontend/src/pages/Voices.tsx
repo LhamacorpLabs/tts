@@ -1,6 +1,6 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { AppConfig, CloneVoice, Voices as VoiceList, deleteVoice, exportAllVoices, exportVoice, getStorage, getVoices, removeVoiceImage, renameVoice, getTranscription, transcribeVoice, uploadVoice, uploadVoiceImage, Storage } from "../api";
-import Drawer, { useDrawer } from "../components/Drawer";
+import Library from "./Library";
 import ConfirmDialog from "../components/ConfirmDialog";
 import MoreMenu from "../components/MoreMenu";
 import ShareVoiceDialog from "../components/ShareVoiceDialog";
@@ -19,7 +19,12 @@ function VoiceStatus({ voice }: { voice: CloneVoice }) {
     <span className="muted">· {n.toLocaleString("en-US")} {n === 1 ? "use" : "uses"}</span></span>;
 }
 
-export default function Voices({ config, onUse }: { config: AppConfig; onUse: (voiceId: string) => void }) {
+export type VoicesTab = "mine" | "library" | "presets";
+
+export default function Voices({ config, tab, onTab, onUse }: { config: AppConfig; tab: VoicesTab | "mine" | "library"; onTab: (t: VoicesTab) => void; onUse: (voiceId: string) => void }) {
+  const [presetsTab, setPresetsTab] = useState(false);
+  const shown: VoicesTab = tab === "library" ? "library" : presetsTab ? "presets" : "mine";
+  const goTab = (t: VoicesTab) => { setPresetsTab(t === "presets"); onTab(t); };
   const [voices, setVoices] = useState<VoiceList | null>(null);
   const [storage, setStorage] = useState<Storage | null>(null);
   const [name, setName] = useState("");
@@ -37,7 +42,7 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
   const [sharing, setSharing] = useState<CloneVoice | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
   const player = useAudioPlayer();
-  const drawer = useDrawer("tts.cloneHidden");
+  const [step, setStep] = useState(0);   // the clone dialog: 0 closed, then 1 recording, 2 words, 3 details
 
   const refresh = useCallback(async () => {
     getStorage().then(setStorage).catch(() => {});   // a meter that cannot load is simply not shown
@@ -96,7 +101,7 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
       await uploadVoice({ name: name.trim(), transcript: transcript.trim(), consent, file });
       attempt.current++;
       setName(""); setTranscript(""); setFile(null); setConsent(false); setSuggested(false); setChecked(false); setNote("");
-      (e.target as HTMLFormElement).reset();
+      setStep(0); onTab("mine"); setPresetsTab(false);
       await refresh();
     } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
   }
@@ -133,99 +138,137 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
   }
 
   const { min, max } = config.reference_seconds;
+  const wordsOk = !!transcript.trim() && !transcribing && !(suggested && !checked);
+  const canNext = step === 1 ? !!file : step === 2 ? wordsOk : false;
+  const closeWizard = () => { attempt.current++; setTranscribing(false); setStep(0); };
+  const STEPS = ["Recording", "Words", "Details"];
   return (
     <div className="studio">
       <section className="center">
-        <header className="pagehead"><div><h1>Voices</h1><p className="muted">Your cloned voices are private until you share them.</p></div><div className="pageactions"><StorageMeter storage={storage} /><button className="btn" onClick={drawer.show}>New voice</button></div></header>
+        <header className="pagehead"><div><h1>Voices</h1><p className="muted">Clone your own voice, share it, or add one from the library. Cloned voices stay private until you share them.</p></div>
+          <div className="pageactions"><StorageMeter storage={storage} /><button className="btn primary" onClick={() => setStep(1)}><Icon name="plus" size={16} />Clone a voice</button></div></header>
 
-        <div className="section-head"><h2>My voices</h2><span className="mono small">{voices?.clones.length ?? 0}</span>
-          {!!voices?.clones.length && <button className="btn" onClick={() => exportAll()}>Export all</button>}</div>
-        {voices && voices.clones.length === 0 && <p className="empty">You have no cloned voices yet. Create one on the right.</p>}
-        <input ref={imageInput} type="file" accept="image/jpeg,image/png,image/gif,image/webp" hidden onChange={(e) => void chosenImage(e.target.files?.[0])} />
-        <div className="vgrid">
-          {voices?.clones.map((v) => (
-            <article key={v.id} className="vcard">
-              <div className="vhead">
-                <Avatar name={v.name} size={44} square src={v.image_url} />
-                <div className="vwho"><strong className="vname one">{v.name}</strong><VoiceStatus voice={v} /></div>
-                <MoreMenu label={`More actions for ${v.name}`} items={[
-                  { label: "Rename", icon: <Icon name="edit" />, onSelect: () => rename(v.id, v.name) },
-                  { label: v.image_url ? "Change picture" : "Add picture", icon: <Icon name="upload" />, onSelect: () => pickImage(v.id) },
-                  ...(v.image_url ? [{ label: "Remove picture", icon: <Icon name="trash" />, onSelect: () => dropImage(v.id) }] : []),
-                  { label: "Export", icon: <Icon name="download" />, onSelect: () => { exportVoice(v.id, v.name).catch((err) => setError((err as Error).message)); } },
-                  { label: "Delete", icon: <Icon name="trash" />, danger: true, onSelect: () => setPendingDelete({ id: v.id, name: v.name }) },
-                ]} />
-              </div>
-              <div className="vwave">
-                <button className="play ghost" aria-label={`${player.playing === v.id ? "Pause" : "Play"} sample of ${v.name}`}
-                  onClick={() => player.toggle(v.id, v.audio_url)}><Icon name={player.playing === v.id ? "pause" : "play"} size={11} /></button>
-                <Wave seed={v.id} peaks={v.peaks} play={{ player, id: v.id, path: v.audio_url }} count={26} amp={11} big />
-                {!!v.size_bytes && <span className="muted mono small">{fmtBytes(v.size_bytes)}</span>}
-              </div>
-              <p className="clamp">“{v.ref_text}”</p>
-              <div className="vacts">
-                <button className="btn grow" onClick={() => onUse(v.id)}>Use in Studio</button>
-                <button className={`btn quiet vshare ${isShared(v) ? "live" : ""}`} aria-label={`${isShared(v) ? "Sharing settings for" : "Share"} ${v.name}`}
-                  title="Share to the library" onClick={() => setSharing(v)}><Icon name="globe" />{isShared(v) ? "Sharing" : "Share"}</button>
-              </div>
-            </article>
-          ))}
+        <div className="tabs" role="group" aria-label="Voices">
+          <button aria-pressed={shown === "mine"} onClick={() => goTab("mine")}>My voices<span className="count" aria-hidden="true">{voices?.clones.length ?? 0}</span></button>
+          <button aria-pressed={shown === "library"} onClick={() => goTab("library")}>Library</button>
+          <button aria-pressed={shown === "presets"} onClick={() => goTab("presets")}>Presets<span className="count" aria-hidden="true">{voices?.presets.length ?? 0}</span></button>
         </div>
-        {player.error && <p className="error" role="alert">{player.error}</p>}
 
-        <div className="section-head"><h2>Preset voices</h2><span className="mono small">{voices?.presets.length ?? 0}</span></div>
-        <div className="pgrid">
-          {voices?.presets.map((p) => <div key={p.id} className="ptile"><Avatar name={p.name} size={30} />{p.name}</div>)}
-        </div>
+        {shown === "mine" && (
+          <>
+            {!!voices?.clones.length && <div className="section-head"><span className="muted small">Private unless you share them</span><span className="spacer" /><button className="btn small" onClick={() => exportAll()}>Export all</button></div>}
+            <input ref={imageInput} type="file" accept="image/jpeg,image/png,image/gif,image/webp" hidden onChange={(e) => void chosenImage(e.target.files?.[0])} />
+            <div className="vgrid">
+              {voices?.clones.map((v) => (
+                <article key={v.id} className="vcard">
+                  <div className="vhead">
+                    <Avatar name={v.name} size={44} square src={v.image_url} />
+                    <div className="vwho"><strong className="vname one">{v.name}</strong><VoiceStatus voice={v} /></div>
+                    <MoreMenu label={`More actions for ${v.name}`} items={[
+                      { label: "Rename", icon: <Icon name="edit" />, onSelect: () => rename(v.id, v.name) },
+                      { label: v.image_url ? "Change picture" : "Add picture", icon: <Icon name="upload" />, onSelect: () => pickImage(v.id) },
+                      ...(v.image_url ? [{ label: "Remove picture", icon: <Icon name="trash" />, onSelect: () => dropImage(v.id) }] : []),
+                      { label: "Export", icon: <Icon name="download" />, onSelect: () => { exportVoice(v.id, v.name).catch((err) => setError((err as Error).message)); } },
+                      { label: "Delete", icon: <Icon name="trash" />, danger: true, onSelect: () => setPendingDelete({ id: v.id, name: v.name }) },
+                    ]} />
+                  </div>
+                  <div className="vwave">
+                    <button className="play ghost" aria-label={`${player.playing === v.id ? "Pause" : "Play"} sample of ${v.name}`}
+                      onClick={() => player.toggle(v.id, v.audio_url)}><Icon name={player.playing === v.id ? "pause" : "play"} size={11} /></button>
+                    <Wave seed={v.id} peaks={v.peaks} play={{ player, id: v.id, path: v.audio_url }} count={26} amp={11} big />
+                    {!!v.size_bytes && <span className="muted mono small">{fmtBytes(v.size_bytes)}</span>}
+                  </div>
+                  <p className="clamp">“{v.ref_text}”</p>
+                  <div className="vacts">
+                    <button className="btn grow" onClick={() => onUse(v.id)}>Use in Studio</button>
+                    <button className={`btn quiet vshare ${isShared(v) ? "live" : ""}`} aria-label={`${isShared(v) ? "Sharing settings for" : "Share"} ${v.name}`}
+                      title="Share to the library" onClick={() => setSharing(v)}><Icon name="globe" />{isShared(v) ? "Sharing" : "Share"}</button>
+                  </div>
+                </article>
+              ))}
+              {voices && <button className="newtile" onClick={() => setStep(1)}><span className="newtile-icon"><Icon name="plus" size={22} /></span><b>Clone a new voice</b>
+                <span className="muted small">Upload {min} to {max} seconds of clean speech. It takes about a minute.</span></button>}
+            </div>
+            {player.error && <p className="error" role="alert">{player.error}</p>}
+          </>
+        )}
+
+        {shown === "library" && <Library config={config} onUse={onUse} onOpenVoices={() => goTab("mine")} />}
+
+        {shown === "presets" && (
+          <>
+            <p className="muted">Built-in voices, ready to use. They need no recording and no consent.</p>
+            <div className="pgrid">
+              {voices?.presets.map((p) => <div key={p.id} className="ptile"><Avatar name={p.name} size={30} />{p.name}</div>)}
+            </div>
+          </>
+        )}
       </section>
 
-      <Drawer drawer={drawer} label="Clone a voice">
-        <form className="fx" onSubmit={submit}>
-          <div className="fx-head">
-            <div>
-              <h2>Clone a voice</h2>
-              <p className="muted small">One speaker, a clean recording, and the exact words said.</p>
+      {step > 0 && (
+        <div className="modal-scrim" onClick={closeWizard}>
+          <form className="dialog wizard" role="dialog" aria-modal="true" aria-labelledby="clone-title" onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => { e.preventDefault(); if (step === 3) void submit(e); else if (canNext) setStep(step + 1); }}>
+            <div className="wiz-head">
+              <div><h2 id="clone-title">Clone a voice</h2><p className="muted small">{step === 1 ? "One speaker, a clean recording." : step === 2 ? "The exact words said in the recording." : "Name it and confirm you may use this voice."}</p></div>
+              <button type="button" className="icon-btn" aria-label="Close" onClick={closeWizard}><Icon name="x" /></button>
             </div>
-            <button type="button" className="icon-btn fx-close" aria-label="Close clone panel" onClick={drawer.hide}><Icon name="x" /></button>
-          </div>
-          <label className="step"><span className="stephead"><b className="mono">01</b>Name</span>
-            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required />
-          </label>
-          <label className="step"><span className="stephead"><b className="mono">02</b>Recording</span>
-            <span className="dropzone">
-              <span className="dz-icon"><Icon name="upload" size={17} /></span>
-              <span className="ellip">{file ? <><strong>{file.name}</strong><br /><span className="muted small">click to replace</span></>
-                : <><strong>Choose an audio file</strong><br /><span className="muted small">{min} to {max} seconds · one speaker</span></>}</span>
-              <input type="file" accept="audio/*" onChange={(e) => pick(e.target.files?.[0] ?? null)} required />
-            </span>
-          </label>
-          {clipUrl && <audio className="clip" controls src={clipUrl} aria-label="Preview of the recording" />}
-          <label className="step"><span className="stephead"><b className="mono">03</b>Exact words spoken</span>
-            <textarea value={transcript} onChange={(e) => { setTranscript(e.target.value); setChecked(false); }} rows={4} required
-              disabled={transcribing} placeholder={transcribing ? "Waiting for the GPU, then transcribing…" : file ? "Type the words, or use Transcribe automatically" : ""} />
-          </label>
-          {file && (
-            <button type="button" className="btn quiet" disabled={transcribing} onClick={transcribe}>
-              {transcribing ? "Transcribing…" : suggested ? "Transcribe again" : "Transcribe automatically"}
-            </button>
-          )}
-          {note && <p className="muted small" role="status">{note}</p>}
-          {suggested && (
-            <label className="consent">
-              <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
-              <span>Suggested automatically. I listened to the recording and these are the exact words spoken.</span>
-            </label>
-          )}
-          <label className="consent">
-            <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-            <span>{config.consent_text}</span>
-          </label>
-          {error && <p className="error" role="alert">{error}</p>}
-          <button className="btn primary wide" disabled={busy || transcribing || !consent || !file || !name.trim() || !transcript.trim() || (suggested && !checked)}>
-            {busy ? "Uploading…" : "Create voice"}
-          </button>
-        </form>
-      </Drawer>
+            <ol className="wiz-steps" aria-label="Progress">
+              {STEPS.map((l, i) => <li key={l} className={step === i + 1 ? "on" : step > i + 1 ? "done" : ""} aria-current={step === i + 1 ? "step" : undefined}><i />{i + 1}. {l}</li>)}
+            </ol>
+
+            <div className="wiz-body" hidden={step !== 1}>
+              <label className="step"><span className="stephead">Recording</span>
+                <span className="dropzone">
+                  <span className="dz-icon"><Icon name="upload" size={17} /></span>
+                  <span className="ellip">{file ? <><strong>{file.name}</strong><br /><span className="muted small">click to replace</span></>
+                    : <><strong>Choose an audio file</strong><br /><span className="muted small">{min} to {max} seconds · one speaker</span></>}</span>
+                  <input type="file" accept="audio/*" onChange={(e) => pick(e.target.files?.[0] ?? null)} />
+                </span>
+              </label>
+              {clipUrl && <audio className="clip" controls src={clipUrl} aria-label="Preview of the recording" />}
+              <p className="tip"><Icon name="info" size={15} />Use a quiet room and no music. Clear, natural speech clones best.</p>
+            </div>
+
+            <div className="wiz-body" hidden={step !== 2}>
+              {clipUrl && <audio className="clip" controls src={clipUrl} aria-label="Preview of the recording" />}
+              <label className="step"><span className="stephead">Exact words spoken</span>
+                <textarea value={transcript} onChange={(e) => { setTranscript(e.target.value); setChecked(false); }} rows={5}
+                  disabled={transcribing} placeholder={transcribing ? "Waiting for the GPU, then transcribing…" : "Type the words, or use Transcribe automatically"} />
+              </label>
+              <button type="button" className="btn" disabled={transcribing || !file} onClick={transcribe}><Icon name="wand" size={15} />
+                {transcribing ? "Transcribing…" : suggested ? "Transcribe again" : "Transcribe automatically"}
+              </button>
+              {note && <p className="muted small" role="status">{note}</p>}
+              {suggested && (
+                <label className="consent">
+                  <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
+                  <span>Suggested automatically. I listened to the recording and these are the exact words spoken.</span>
+                </label>
+              )}
+            </div>
+
+            <div className="wiz-body" hidden={step !== 3}>
+              <label className="step"><span className="stephead">Name</span>
+                <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="e.g. Narration" />
+              </label>
+              <label className="consent">
+                <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+                <span>{config.consent_text}</span>
+              </label>
+              {error && <p className="error" role="alert">{error}</p>}
+            </div>
+
+            <div className="dialog-actions">
+              <button type="button" className="btn quiet" onClick={() => (step === 1 ? closeWizard() : setStep(step - 1))}>{step === 1 ? "Cancel" : "Back"}</button>
+              <span className="spacer" />
+              {step < 3
+                ? <button type="submit" className="btn primary" disabled={!canNext}>Continue</button>
+                : <button type="submit" className="btn primary" disabled={busy || transcribing || !consent || !file || !name.trim() || !transcript.trim() || (suggested && !checked)}>{busy ? "Uploading…" : "Create voice"}</button>}
+            </div>
+          </form>
+        </div>
+      )}
       {sharing && <ShareVoiceDialog voice={sharing} config={config} onClose={() => setSharing(null)} onDone={() => void refresh()} />}
       {pendingDelete && (
         <ConfirmDialog title="Delete this voice?" onCancel={() => setPendingDelete(null)}

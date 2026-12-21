@@ -63,6 +63,7 @@ export default function Account({ session, onChanged }: { session: Session; onCh
     catch (err) { setNote({ kind: "error", text: (err as Error).message }); }
   }
 
+  const dirty = !!user && (displayName.trim() !== (user.displayName ?? "") || (!!email.trim() && email.trim() !== (user.email ?? "")));
   const shown = displayName.trim() || user?.username || session.username;
   const pic = preview ?? (user?.avatarUpdatedAt ? avatar : null);
   return (
@@ -96,10 +97,15 @@ export default function Account({ session, onChanged }: { session: Session; onCh
             : user.email && !user.emailVerified
               ? <span className="muted small">Not verified. <button type="button" className="textbtn underline" onClick={resend}>Resend the link</button></span>
               : null)}</label>
-        <label className="step"><span className="stephead">Current password</span><input type="password" autoComplete="current-password" value={password} required onChange={(e) => setPassword(e.target.value)} />
-          <span className="muted small">Needed to save changes.</span></label>
         <Notice note={note} />
-        <div><button className="btn primary" disabled={busy || !user || !password}>Save changes</button></div>
+        {dirty && (
+          <div className="savebar" role="region" aria-label="Unsaved changes">
+            <span className="soft">Unsaved changes</span>
+            <input type="password" autoComplete="current-password" aria-label="Current password" placeholder="Current password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <button type="button" className="btn quiet small" onClick={() => { setDisplayName(user?.displayName ?? ""); setEmail(user?.email ?? ""); setPassword(""); }}>Discard</button>
+            <button className="btn primary small" disabled={busy || !user || !password}>Save changes</button>
+          </div>
+        )}
       </form>
     </section>
   );

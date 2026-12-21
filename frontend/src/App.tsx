@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AppConfig, QueueStatus, Session, getConfig, getMe, getQueue, isBackendDown, setUnauthorizedHandler } from "./api";
 import { useProfile } from "./avatar";
 import { clearSession, consumeCallback, loadSession } from "./session";
@@ -7,7 +7,6 @@ import { usePoll } from "./usePoll";
 import Login from "./pages/Login";
 import Studio from "./pages/Studio";
 import Voices from "./pages/Voices";
-import Library from "./pages/Library";
 import Workers from "./pages/Workers";
 import Analytics from "./pages/Analytics";
 import VerifyEmail from "./pages/VerifyEmail";
@@ -32,6 +31,35 @@ const isKnownPath = (path: string) => {
 };
 const pathFor = (p: Page) => (p === "studio" ? "/" : `/${p}`);
 
+// The signed-in person at the foot of the sidebar: one button that opens Account settings and Sign out.
+function UserMenu({ shownName, avatar, admin, onAccount, onSignOut }: { shownName: string; avatar: string | null; admin: boolean; onAccount: () => void; onSignOut: () => void }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", onDown); document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
+  }, [open]);
+  return (
+    <div className="user" ref={root}>
+      <button className="me" aria-haspopup="menu" aria-expanded={open} aria-label={`Account menu for ${shownName}`} onClick={() => setOpen((v) => !v)}>
+        <span className="initial" aria-hidden="true">{avatar ? <img src={avatar} alt="" /> : shownName.slice(0, 1).toUpperCase()}</span>
+        <span className="who-me"><span className="name">{shownName}</span><small>{admin ? "Admin" : "Member"}</small></span>
+        <Icon name="chevron" size={14} />
+      </button>
+      {open && (
+        <div className="menu usermenu" role="menu" aria-label="Account">
+          <button type="button" role="menuitem" onClick={() => { setOpen(false); onAccount(); }}><Icon name="user" />Account settings</button>
+          <hr />
+          <button type="button" role="menuitem" onClick={() => { setOpen(false); onSignOut(); }}><Icon name="logout" />Sign out</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Sidebar({ page, setPage, session, onSignOut, profileVersion }: { page: Page; setPage: (p: Page) => void; session: Session; onSignOut: () => void; profileVersion: number }) {
   const [queue, setQueue] = useState<QueueStatus | null>(null);
   usePoll(async () => setQueue(await getQueue()), 5000);
@@ -47,12 +75,11 @@ function Sidebar({ page, setPage, session, onSignOut, profileVersion }: { page: 
   return (
     <aside className="sidebar">
       <a className="brand" href="/" aria-label="TTS Studio home" onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; e.preventDefault(); setPage("studio"); }}><Mark /><span><b>TTS Studio<em className="beta" title="Beta: still in development, some features may change or be missing">Beta</em></b><small>Text to speech</small></span></a>
-      <div className="navlabel">Workspace</div>
       <nav aria-label="Main">
         <button className={`navlink ${page === "studio" ? "active" : ""}`} onClick={() => setPage("studio")}>
           <Icon name="mic" size={18} />Studio{waiting > 0 && <span className="badge mono" aria-hidden="true">{waiting}</span>}</button>
-        <button className={`navlink ${page === "voices" ? "active" : ""}`} onClick={() => setPage("voices")}><Icon name="users" size={18} />Voices</button>
-        <button className={`navlink ${page === "library" ? "active" : ""}`} onClick={() => setPage("library")}><Icon name="globe" size={18} />Library</button>
+        <button className={`navlink ${page === "voices" || page === "library" ? "active" : ""}`} onClick={() => setPage("voices")}><Icon name="users" size={18} />Voices</button>
+        {canManageGpus && <div className="navlabel admin">Admin</div>}
         {canManageGpus && <button className={`navlink ${page === "analytics" ? "active" : ""}`} onClick={() => setPage("analytics")}><Icon name="chart" size={18} />Analytics</button>}
         {canManageGpus && <button className={`navlink ${page === "gpus" ? "active" : ""}`} onClick={() => setPage("gpus")}><Icon name="server" size={18} />GPUs</button>}
       </nav>
@@ -72,13 +99,7 @@ function Sidebar({ page, setPage, session, onSignOut, profileVersion }: { page: 
           </>
         )}
       </div>
-      <div className="user">
-        <button className="textbtn" onClick={() => setPage("account")} aria-label="Account settings" title="Account settings">
-          <span className="initial" aria-hidden="true">
-            {avatar ? <img src={avatar} alt="" /> : shownName.slice(0, 1).toUpperCase()}</span></button>
-        <div><div className="name">{shownName}{session.roles.includes("ADMIN") ? " (admin)" : ""}</div>
-          <button className="textbtn" onClick={onSignOut}>Sign out</button></div>
-      </div>
+      <UserMenu shownName={shownName} avatar={avatar} admin={session.roles.includes("ADMIN")} onAccount={() => setPage("account")} onSignOut={onSignOut} />
     </aside>
   );
 }
@@ -147,10 +168,9 @@ function Signed() {
         {!config ? <p className="muted pad">Loading…</p> : page === "studio"
           ? <Studio config={config} isAdmin={session.roles.includes("ADMIN")} initialVoice={useVoice} />
           : page === "account" ? <Account session={session} onChanged={() => setProfileVersion((v) => v + 1)} />
-          : page === "library" ? <Library config={config} onUse={(id) => { setUseVoice(`clone:${id}`); setPage("studio"); }} onOpenVoices={() => setPage("voices")} />
           : page === "gpus" && (session.roles.includes("ADMIN") || session.roles.includes("MODERATOR")) ? <Workers />
           : page === "analytics" && (session.roles.includes("ADMIN") || session.roles.includes("MODERATOR")) ? <Analytics isAdmin={session.roles.includes("ADMIN")} />
-          : <Voices config={config} onUse={(id) => { setUseVoice(`clone:${id}`); setPage("studio"); }} />}
+          : <Voices config={config} tab={page === "library" ? "library" : "mine"} onTab={(t) => setPage(t === "library" ? "library" : "voices")} onUse={(id) => { setUseVoice(`clone:${id}`); setPage("studio"); }} />}
       </main>
     </div>
   );
