@@ -648,3 +648,10 @@ table.an-t { width: 100%; border-collapse: collapse; font-size: 13px; }
 .pager .btn[aria-pressed=true] { background: rgba(255,255,255,.1); border-color: var(--line2); }
 .pager .btn { min-width: 36px; }
 .pager .btn:disabled { opacity: .4; cursor: default; }
+.job.skel { pointer-events: none; }
+.sk-dot { width: 30px; height: 30px; border-radius: 50%; flex: none; }
+.sk-bar { height: 12px; border-radius: 6px; flex: none; }
+.sk-bar.grow { flex: 1; }
+.sk-dot, .sk-bar { background: linear-gradient(90deg, rgba(255,255,255,.05) 25%, rgba(255,255,255,.12) 50%, rgba(255,255,255,.05) 75%); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .sk-dot, .sk-bar { animation: none; } }
+@media (max-width: 700px) { .job.skel { display: flex; } }

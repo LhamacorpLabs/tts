@@ -60,7 +60,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const [activeJobs, setActiveJobs] = useState<Job[]>([]);   // every queued or running job, whatever page is shown
   const [page, setPage] = useState(0);
   const [total, setTotal] = useState(0);   // jobs matching the filter, over all pages
-  const [loaded, setLoaded] = useState(false);
+  const [loadedKey, setLoadedKey] = useState("");   // which list (filter, search, page) the rows on screen belong to
   const [storage, setStorage] = useState<Storage | null>(null);
   const [all, setAll] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -90,15 +90,21 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const [busy, setBusy] = useState(false);
   const player = useAudioPlayer();
 
+  const listKey = `${all}|${filter}|${needle}|${page}`;
+  const listKeyRef = useRef(listKey);
+  listKeyRef.current = listKey;
+  const loading = loadedKey !== listKey;   // the list is being switched, as opposed to the quiet refresh every few seconds
   const refresh = useCallback(async () => {
+    const key = `${all}|${filter}|${needle}|${page}`;
     getStorage().then(setStorage).catch(() => {});   // a meter that cannot load is simply not shown
     const state = filter === "active" || filter === "done" ? filter : "all";
     const [{ rows, total }, active] = await Promise.all([
       getJobsPage({ limit: PAGE_SIZE, offset: page * PAGE_SIZE, all, favorite: filter === "favorites", state, q: needle }),
       all ? Promise.resolve([]) : getJobs({ limit: 50, state: "active" }),
     ]);
+    if (key !== listKeyRef.current) return;   // the filter changed while this was loading; its rows are not wanted
     if (rows.length === 0 && page > 0) { setPage(Math.max(0, Math.ceil(total / PAGE_SIZE) - 1)); return; }   // the last page emptied out
-    setTotal(total); setJobs(rows); setActiveJobs(active); setLoaded(true);
+    setTotal(total); setJobs(rows); setActiveJobs(active); setLoadedKey(key);
   }, [all, filter, needle, page]);
   usePoll(refresh, 5000);
   usePoll(async () => { const v = await getVoices(); setVoices(v); setVoice((cur) => cur || `preset:${v.presets[0]?.id ?? ""}`); }, 30000);
@@ -188,7 +194,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
           {isAdmin && <label className="inline"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Everyone's jobs</label>}
           <span className="mono small">{total} {total === 1 ? "job" : "jobs"}</span>
         </div>
-        {!loaded ? null
+        {loading ? <div className="list" role="status" aria-label="Loading jobs">{[0, 1, 2, 3].map((i) => <div key={i} className="job skel" aria-hidden="true"><i className="sk-dot" /><i className="sk-bar" style={{ width: 90 }} /><i className="sk-bar grow" /><i className="sk-bar" style={{ width: 60 }} /></div>)}</div>
           : jobs.length === 0 && filter === "all" && !needle ? <p className="empty">Nothing yet. Your generated audio will show up here.</p>
           : shownJobs.length === 0 ? <p className="empty">No jobs match{needle ? " your search" : " this filter"}.</p> : (
           <div className="list">
