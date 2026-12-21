@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { LibraryVoice, addLibraryVoice, getLibrary, getLibraryVoice, removeLibraryVoice } from "../api";
+import { AppConfig, LibraryVoice, addLibraryVoice, getLibrary, getLibraryVoice, removeLibraryVoice } from "../api";
+import SharePicker from "../components/SharePicker";
 import { Avatar, Icon } from "../ui";
 
 type Sort = "uses" | "new" | "name";
 const SORTS: { id: Sort; label: string }[] = [{ id: "uses", label: "Most used" }, { id: "new", label: "Newest" }, { id: "name", label: "Name A–Z" }];
 
 // Voices other people shared. Adding one puts it in your Studio; unsharing by its owner takes it away again.
-export default function Library({ onUse, onOpenVoices }: { onUse: (voiceId: string) => void; onOpenVoices: () => void }) {
+export default function Library({ config, onUse, onOpenVoices }: { config: AppConfig; onUse: (voiceId: string) => void; onOpenVoices: () => void }) {
   const [voices, setVoices] = useState<LibraryVoice[] | null>(null);
   const [linked, setLinked] = useState<LibraryVoice | null>(null);     // a voice opened by its link, which the list may not show
   const [q, setQ] = useState("");
   const [error, setError] = useState("");
+  const [sharing, setSharing] = useState(false);
   const [scope, setScope] = useState<"all" | "mine">("all");
   const [lang, setLang] = useState("");                                 // "" = every language
   const [sort, setSort] = useState<Sort>("uses");
@@ -46,7 +48,7 @@ export default function Library({ onUse, onOpenVoices }: { onUse: (voiceId: stri
     <div className="studio">
       <section className="center">
         <header className="pagehead"><div><h1>Library</h1><p className="muted">Voices shared by other people. Add one to use it in Studio.</p></div>
-          <button className="btn" onClick={onOpenVoices}>Share one of yours</button></header>
+          <button className="btn" onClick={() => setSharing(true)}>Share one of yours</button></header>
         <div className="ltools">
           <input type="search" className="lsearch" aria-label="Search the library" placeholder="Search by name, description, creator or language" value={q} onChange={(e) => setQ(e.target.value)} />
           <div className="seg" role="group" aria-label="Show">
@@ -88,6 +90,7 @@ export default function Library({ onUse, onOpenVoices }: { onUse: (voiceId: stri
           ))}
         </div>
       </section>
+      {sharing && <SharePicker config={config} onClose={() => setSharing(false)} onDone={() => void refresh()} onOpenVoices={onOpenVoices} />}
     </div>
   );
 }

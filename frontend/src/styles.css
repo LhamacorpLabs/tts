@@ -633,3 +633,12 @@ table.an-t { width: 100%; border-collapse: collapse; font-size: 13px; }
 .chip span { color: var(--muted); }
 .chip[aria-pressed=true] { border-color: rgba(200,241,105,.5); background: rgba(200,241,105,.1); color: var(--accent); font-weight: 600; }
 .chip[aria-pressed=true] span { color: inherit; opacity: .75; font-weight: 400; }
+
+/* Share picker */
+.sharepick { gap: 16px; }
+.sharepick .dialog-head p { margin: 2px 0 0; }
+.pickrows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.pickrows li { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+.pickrows .btn { min-height: 44px; flex: none; }
+.pickfoot { display: block !important; }
+.linkbtn { background: none; border: 0; padding: 0; color: var(--text); text-decoration: underline; font: inherit; }

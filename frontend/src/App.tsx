@@ -147,7 +147,7 @@ function Signed() {
         {!config ? <p className="muted pad">Loading…</p> : page === "studio"
           ? <Studio config={config} isAdmin={session.roles.includes("ADMIN")} initialVoice={useVoice} />
           : page === "account" ? <Account session={session} onChanged={() => setProfileVersion((v) => v + 1)} />
-          : page === "library" ? <Library onUse={(id) => { setUseVoice(`clone:${id}`); setPage("studio"); }} onOpenVoices={() => setPage("voices")} />
+          : page === "library" ? <Library config={config} onUse={(id) => { setUseVoice(`clone:${id}`); setPage("studio"); }} onOpenVoices={() => setPage("voices")} />
           : page === "gpus" && (session.roles.includes("ADMIN") || session.roles.includes("MODERATOR")) ? <Workers />
           : page === "analytics" && (session.roles.includes("ADMIN") || session.roles.includes("MODERATOR")) ? <Analytics isAdmin={session.roles.includes("ADMIN")} />
           : <Voices config={config} onUse={(id) => { setUseVoice(`clone:${id}`); setPage("studio"); }} />}
