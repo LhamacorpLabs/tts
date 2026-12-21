@@ -259,3 +259,35 @@ def test_without_a_gpu_to_measure_nothing_is_unloaded_early(client, app):
 def test_info_reports_the_vram_when_it_can_be_read(clock):
     client, manager, gpu = budget_app(clock, other_gb=2)
     assert client.get("/v1/info", headers=AUTH).json()["vram"] == {"total_gb": 8.0, "free_gb": 6.0, "reserve_gb": 3.0}
+
+def test_a_clip_is_decoded_to_16k_mono_samples_for_whisper(tmp_path):
+    from app.engines import load_audio_16k
+    path = tmp_path / "clip.wav"
+    path.write_bytes(wav_bytes(seconds=1.5, rate=24000))
+    audio = load_audio_16k(str(path))
+    assert audio.dtype == np.float32 and audio.ndim == 1 and len(audio) == 24000 and audio.max() > 0.05
+    path.write_bytes(wav_bytes(seconds=1.0, rate=16000))
+    assert len(load_audio_16k(str(path))) == 16000
+
+
+def test_whisper_gets_samples_not_a_file_path_so_pyav_is_never_called(monkeypatch, tmp_path):
+    """faster-whisper decodes a path with av.open(..., metadata_errors=...), which PyAV 19 no longer accepts."""
+    import sys, types
+    from app.engines import WhisperTranscriber
+    seen = []
+
+    class Model:
+        def __init__(self, *args, **kwargs): ...
+
+        def transcribe(self, audio, **kwargs):
+            seen.append(audio)
+            return [types.SimpleNamespace(text=" hello "), types.SimpleNamespace(text="there ")], types.SimpleNamespace(language="en")
+
+    monkeypatch.setitem(sys.modules, "faster_whisper", types.SimpleNamespace(WhisperModel=Model))
+    path = tmp_path / "clip.wav"
+    path.write_bytes(wav_bytes(seconds=1.0, rate=22050))
+    transcriber = WhisperTranscriber({})
+    transcriber.load()
+    text, language = transcriber.transcribe(str(path))
+    assert (text, language) == ("hello there", "en")
+    assert isinstance(seen[0], np.ndarray) and seen[0].dtype == np.float32 and len(seen[0]) == 16000
