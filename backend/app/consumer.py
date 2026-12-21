@@ -11,6 +11,7 @@ import logging
 import threading
 import time
 import uuid
+from pathlib import Path
 
 import soundfile as sf
 
@@ -106,7 +107,11 @@ class Consumer:
         receipt = message["receiptHandle"]
         try:
             try:
-                job_id = json.loads(message["body"])["jobId"]
+                body = json.loads(message["body"])
+                if "transcriptionId" in body:
+                    self._transcribe(body["transcriptionId"])
+                    return
+                job_id = body["jobId"]
             except (ValueError, KeyError, TypeError):
                 log.warning("dropping malformed message %s", message.get("id"))
                 return
@@ -154,6 +159,24 @@ class Consumer:
         except Exception as exc:
             log.exception("job %s failed", job_id)
             self.store.fail(job_id, f"{type(exc).__name__}: {exc}"[:500])
+
+    def _transcribe(self, row_id: str) -> None:
+        """A suggested transcript for a clip someone is cloning. It waits in the same queue as the jobs and runs on the
+        same GPU, one at a time with them. The clip is deleted afterwards; the person sees the text or the reason."""
+        row = self.store.claim_transcription(row_id, self.instance_id)
+        if row is None:
+            return  # already handled (a duplicate message) or unknown
+        path = Path(row["audio_path"])
+        try:
+            self.store.finish_transcription(row_id, self.manager.transcribe(path.read_bytes()))
+        except (WorkerUnavailable, WorkerError) as exc:
+            log.error("transcription %s failed in the worker: %s", row_id, exc)
+            self.store.fail_transcription(row_id, str(exc)[:500])
+        except Exception as exc:
+            log.exception("transcription %s failed", row_id)
+            self.store.fail_transcription(row_id, f"{type(exc).__name__}: {exc}"[:500])
+        finally:
+            path.unlink(missing_ok=True)
 
     def _request_for(self, job: dict) -> SpeechRequest:
         if job["kind"] == "preset":

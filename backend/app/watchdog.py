@@ -8,12 +8,15 @@ Failing is always safe: the person sees the reason and can retry the job.
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
 from .config import Settings
 from .db import Store
 
 log = logging.getLogger("watchdog")
+
+TRANSCRIPTION_MAX_SECONDS = 600
 
 
 def _human(seconds: float) -> str:
@@ -41,4 +44,14 @@ def reap(store: Store, settings: Settings, now: datetime | None = None) -> int:
                                   "Retry it.")
             log.warning("job %s ran too long: failed", job["id"])
             failed += 1
+    # Suggested transcripts are only useful for a few minutes: fail the ones nobody served, drop old finished ones.
+    stale = (now - timedelta(seconds=TRANSCRIPTION_MAX_SECONDS)).isoformat(timespec="microseconds")
+    for row in store.stale_transcriptions("queued", stale) + store.stale_transcriptions("running", stale):
+        store.fail_transcription(row["id"], "It waited too long for the GPU. Type the words instead.")
+        if row["audio_path"]:
+            Path(row["audio_path"]).unlink(missing_ok=True)
+        failed += 1
+    for row in store.purge_transcriptions((now - timedelta(hours=1)).isoformat(timespec="microseconds")):
+        if row["audio_path"]:
+            Path(row["audio_path"]).unlink(missing_ok=True)
     return failed

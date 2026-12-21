@@ -7,3 +7,6 @@ engines:
     engine: fake
   clone:
     engine: fake
+
+transcriber:
+  engine: fake

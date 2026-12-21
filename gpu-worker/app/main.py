@@ -4,6 +4,7 @@ audio storage, no users. The backend sends one chunk of text and gets a WAV back
     GET  /health            no auth; {"status": "ok", "loaded": "preset" | "clone" | null}
     GET  /v1/info           kinds, preset voices and languages this worker serves
     POST /v1/synthesize     multipart form -> audio/wav (one chunk of text)
+    POST /v1/transcribe     multipart form (ref_audio) -> {"text", "language"}; the model is freed right after
 """
 from __future__ import annotations
 
@@ -36,7 +37,7 @@ MAX_CACHED_REFS = 50
 
 def create_app(config: dict | None = None, *, token: str | None = None, idle_unload_seconds: float | None = None,
                max_chunk_chars: int | None = None, clock=time.monotonic, start_unloader: bool = True,
-               synthesis_timeout_seconds: float | None = None, exit_fn=None, restart_delay: float = 1.0) -> FastAPI:
+               synthesis_timeout_seconds: float | None = None, transcribe_timeout_seconds: float | None = None, exit_fn=None, restart_delay: float = 1.0) -> FastAPI:
     if not logging.getLogger().handlers:
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     token = token if token is not None else os.environ.get("WORKER_TOKEN", "")
@@ -50,6 +51,11 @@ def create_app(config: dict | None = None, *, token: str | None = None, idle_unl
     # A synthesis (or a model load) that runs longer than its limit is treated as stuck. 0 turns a limit off.
     synth_limit = (synthesis_timeout_seconds if synthesis_timeout_seconds is not None
                    else float(os.environ.get("SYNTHESIS_TIMEOUT_SECONDS", "120")))
+    # Whisper must finish within this, or the transcription is answered with an error (and the worker restarts, as
+    # for a stuck synthesis, because a thread stuck in a GPU call cannot be killed). A first run also downloads the
+    # model, so raise TRANSCRIBE_TIMEOUT_SECONDS for that one time if the connection is slow.
+    transcribe_limit = (transcribe_timeout_seconds if transcribe_timeout_seconds is not None
+                        else float(os.environ.get("TRANSCRIBE_TIMEOUT_SECONDS", "60")))
     load_limit = float(os.environ.get("MODEL_LOAD_TIMEOUT_SECONDS", "1800"))   # a first download can be slow
     exit_fn = exit_fn or os._exit
     stuck = threading.Event()                    # set once a synthesis was abandoned: the process is about to restart
@@ -151,7 +157,7 @@ def create_app(config: dict | None = None, *, token: str | None = None, idle_unl
 
     @app.get("/v1/info", dependencies=[Depends(require_token)])
     def info():
-        return {"kinds": manager.kinds, "presets": manager.presets, "languages": manager.languages,
+        return {"kinds": manager.kinds, "transcribe": manager.transcriber is not None, "presets": manager.presets, "languages": manager.languages,
                 "loaded": manager.loaded_kind, "max_chunk_chars": max_chars}
 
     @app.post("/v1/synthesize", dependencies=[Depends(require_token)])
@@ -208,5 +214,36 @@ def create_app(config: dict | None = None, *, token: str | None = None, idle_unl
         buffer = io.BytesIO()
         sf.write(buffer, audio, rate, format="WAV", subtype="PCM_16")
         return Response(buffer.getvalue(), media_type="audio/wav", headers={"X-Loaded-Kind": loaded or ""})
+
+    @app.post("/v1/transcribe", dependencies=[Depends(require_token)])
+    def transcribe(ref_audio: UploadFile = File(...)):
+        """The words spoken in a clip. Whisper is loaded for this request only and freed again afterwards (even when
+        it fails), so it never sits in GPU memory next to the speech model."""
+        if manager.transcriber is None:
+            raise HTTPException(501, "This worker has no transcriber configured.")
+        data = ref_audio.file.read(MAX_REF_BYTES + 1)
+        if len(data) > MAX_REF_BYTES:
+            raise HTTPException(413, "The audio is too large.")
+        try:
+            sf.info(io.BytesIO(data))
+        except Exception:
+            raise HTTPException(422, "Could not read the audio.")
+        path = ref_path(data)
+        with gpu:
+            if stuck.is_set():
+                raise HTTPException(503, "The worker is restarting after a stuck job. Try again shortly.")
+            try:
+                state, value = limited(lambda: manager.transcriber.transcribe(path), transcribe_limit)
+                if state == "timeout":
+                    return abandon(f"The transcription took longer than {transcribe_limit:g} s")
+                if state == "error":
+                    raise value
+                text, language = value
+            except Exception as exc:
+                log.exception("transcription failed")
+                return JSONResponse({"detail": describe(exc)}, status_code=500)
+            finally:
+                manager.touch(clock())
+        return {"text": text, "language": language}
 
     return app

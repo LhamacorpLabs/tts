@@ -132,6 +132,58 @@ class QwenCloneEngine(_QwenBase):
         return _to_numpy(wavs[0]), rate
 
 
+class Transcriber:
+    """Speech to text. Unlike the speech engines it is not kept loaded: transcribe() loads the model, runs it and
+    frees the GPU again, so it only holds memory while a clip is being transcribed."""
+
+    def __init__(self, cfg: dict):
+        self.cfg = cfg
+
+    def transcribe(self, path: str) -> tuple[str, str]:
+        """(text, detected language code) of the audio file at path."""
+        raise NotImplementedError
+
+
+class FakeTranscriber(Transcriber):
+    """Returns a fixed sentence (or the one in the config). For development and tests."""
+    loads = 0
+    loaded = False
+
+    def transcribe(self, path):
+        if self.cfg.get("fail"):
+            raise RuntimeError("fake transcriber failure")
+        FakeTranscriber.loads += 1
+        self.loaded = True
+        if self.cfg.get("sleep"):
+            time.sleep(self.cfg["sleep"])          # a slow transcription, for testing the time limit
+        try:
+            return self.cfg.get("text", "This is a fake transcript."), "en"
+        finally:
+            self.loaded = False                    # offloaded again as soon as the clip is done
+
+
+class WhisperTranscriber(Transcriber):
+    def transcribe(self, path):
+        from faster_whisper import WhisperModel
+
+        model = WhisperModel(self.cfg.get("model", "small"), device=self.cfg.get("device", "cuda"),
+                             compute_type=self.cfg.get("compute_type", "int8"))
+        try:
+            segments, info = model.transcribe(path, vad_filter=True, beam_size=int(self.cfg.get("beam_size", 5)))
+            text = " ".join(segment.text.strip() for segment in segments).strip()
+            return text, info.language
+        finally:
+            del model                              # offload: drop the weights from the GPU right away
+            gc.collect()
+            try:
+                import torch
+                torch.cuda.empty_cache()
+            except Exception:                      # torch missing or no CUDA: nothing more to free
+                pass
+
+
+TRANSCRIBER_CLASSES = {"fake": FakeTranscriber, "whisper": WhisperTranscriber}
+
 ENGINE_CLASSES = {"fake": FakeEngine, "qwen_preset": QwenPresetEngine, "qwen_clone": QwenCloneEngine}
 
 
@@ -141,6 +193,8 @@ class ModelManager:
         self.presets: list[str] = list(config.get("presets", []))
         self.languages: list[str] = list(config.get("languages", ["English"]))
         self._engines = {kind: ENGINE_CLASSES[spec["engine"]](spec) for kind, spec in config["engines"].items()}
+        spec = config.get("transcriber")
+        self.transcriber: Transcriber | None = TRANSCRIBER_CLASSES[spec["engine"]](spec) if spec else None
         self.loaded_kind: str | None = None
         self.last_used = 0.0            # monotonic time of the last job; used by unload_if_idle
         self.load_log: list[str] = []   # every load, in order; handy for tests and for spotting thrashing

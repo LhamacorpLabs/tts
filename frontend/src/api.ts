@@ -128,6 +128,16 @@ export function uploadVoice(form: { name: string; transcript: string; consent: b
   return json<CloneVoice>("/api/voices", { method: "POST", body });
 }
 
+// A suggested transcript for a clip. It is queued like a job (same GPUs, one at a time), so asking returns an id and
+// the answer is polled for. It is only a suggestion: the person reviews and edits it before creating the voice.
+export interface Transcription { id: string; state: "queued" | "running" | "done" | "failed"; text: string | null; error: string | null }
+export function transcribeVoice(file: File) {
+  const body = new FormData();
+  body.set("file", file);
+  return json<Transcription>("/api/voices/transcribe", { method: "POST", body });
+}
+export const getTranscription = (id: string) => json<Transcription>(`/api/voices/transcribe/${id}`);
+
 // --- effects ----------------------------------------------------------------------------------------------
 
 export interface Effects {

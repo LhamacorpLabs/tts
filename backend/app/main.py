@@ -393,6 +393,48 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
                                 peaks=waveform.dumps(waveform.compute_peaks(audio)), size_bytes=path.stat().st_size)
         return vview(voice)
 
+    MAX_PENDING_TRANSCRIPTIONS = 3
+
+    @app.post("/api/voices/transcribe", status_code=202)
+    def transcribe_voice(file: UploadFile = File(...), user: User = Depends(get_user)):
+        """Ask for a suggested transcript of a clip. It is queued like a job (same queue, same GPUs, one at a time), so
+        this answers at once with an id to poll. It is only a suggestion: the form shows it for review, and the voice
+        is created from whatever text the person confirms."""
+        data = file.file.read(settings.max_ref_bytes + 1)
+        if len(data) > settings.max_ref_bytes:
+            raise HTTPException(413, "The audio file is too large.")
+        try:
+            audio, rate = sf.read(io.BytesIO(data), dtype="float32", always_2d=True)
+        except Exception:
+            raise HTTPException(422, "Could not read the audio. Send a WAV, FLAC or OGG file.")
+        if len(audio) / rate > settings.max_ref_seconds:
+            raise HTTPException(422, f"The clip is longer than {settings.max_ref_seconds:g} seconds.")
+        if store.count_pending_transcriptions(user.id) >= MAX_PENDING_TRANSCRIPTIONS:
+            raise HTTPException(429, "Wait for your earlier transcriptions to finish.")
+        path = settings.data_dir / "transcriptions" / f"{new_id()}.wav"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        sf.write(path, audio.mean(axis=1), rate, subtype="PCM_16")
+        row = store.create_transcription(user.id, str(path))
+        try:
+            smq.send(settings.queue, json.dumps({"transcriptionId": row["id"]}))
+            pool.wake()
+        except SmqError as exc:
+            log.error("could not queue transcription %s: %s", row["id"], exc)
+            store.fail_transcription(row["id"], "Could not put the transcription in the queue")
+            path.unlink(missing_ok=True)
+            raise HTTPException(503, "The queue is unavailable. Try again shortly.")
+        return tview(row)
+
+    def tview(row: dict) -> dict:
+        return {"id": row["id"], "state": row["state"], "text": row["text"], "error": row["error"]}
+
+    @app.get("/api/voices/transcribe/{transcription_id}")
+    def get_transcription(transcription_id: str, user: User = Depends(get_user)):
+        row = store.get_transcription(transcription_id)
+        if row is None or row["owner_id"] != user.id:
+            raise HTTPException(404, "Transcription not found")
+        return tview(row)
+
     @app.get("/api/voices/{voice_id}/audio")
     def voice_audio(voice_id: str, user: User = Depends(get_user)):
         voice = voice_for(user, voice_id)

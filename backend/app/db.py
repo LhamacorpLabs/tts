@@ -60,6 +60,20 @@ CREATE TABLE IF NOT EXISTS jobs (
 );
 CREATE INDEX IF NOT EXISTS jobs_owner ON jobs(owner_id, created_at);
 
+-- A suggested transcript for a clip someone is about to clone. It rides the same queue as the jobs (so it waits its
+-- turn for the GPU) but is kept apart from them: it is not history, not analytics and not quota.
+CREATE TABLE IF NOT EXISTS transcriptions (
+    id          TEXT PRIMARY KEY,
+    owner_id    TEXT NOT NULL,
+    state       TEXT NOT NULL DEFAULT 'queued',   -- queued | running | done | failed
+    audio_path  TEXT,
+    text        TEXT,
+    error       TEXT,
+    claimed_by  TEXT,
+    created_at  TEXT NOT NULL,
+    finished_at TEXT
+);
+
 CREATE TABLE IF NOT EXISTS gpu_workers (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -300,6 +314,43 @@ class Store:
             "UPDATE jobs SET state='queued', error=NULL, claimed_by=NULL, worker_name=NULL, progress_done=0, progress_total=0, raw_path=NULL,"
             " size_bytes=NULL, duration_seconds=NULL, peaks=NULL, started_at=NULL, finished_at=NULL, created_at=?, queued_at=?"
             " WHERE id=? AND state IN ('failed','cancelled')", (now, now, job_id)) > 0
+
+    # --- suggested transcripts ------------------------------------------------------------------------------
+
+    def create_transcription(self, owner_id: str, audio_path: str) -> dict:
+        row_id = new_id()
+        self._exec("INSERT INTO transcriptions (id, owner_id, audio_path, created_at) VALUES (?,?,?,?)",
+                   (row_id, owner_id, audio_path, now_iso()))
+        return self.get_transcription(row_id)
+
+    def get_transcription(self, row_id: str) -> dict | None:
+        return self._one("SELECT * FROM transcriptions WHERE id=?", (row_id,))
+
+    def count_pending_transcriptions(self, owner_id: str) -> int:
+        return self._one("SELECT COUNT(*) AS n FROM transcriptions WHERE owner_id=? AND state IN ('queued','running')",
+                         (owner_id,))["n"]
+
+    def claim_transcription(self, row_id: str, instance_id: str) -> dict | None:
+        changed = self._exec("UPDATE transcriptions SET state='running', claimed_by=? WHERE id=? AND state='queued'",
+                             (instance_id, row_id))
+        return self.get_transcription(row_id) if changed else None
+
+    def finish_transcription(self, row_id: str, text: str) -> None:
+        self._exec("UPDATE transcriptions SET state='done', text=?, finished_at=? WHERE id=? AND state='running'",
+                   (text, now_iso(), row_id))
+
+    def fail_transcription(self, row_id: str, error: str) -> None:
+        self._exec("UPDATE transcriptions SET state='failed', error=?, finished_at=? WHERE id=? AND state IN ('queued','running')",
+                   (error, now_iso(), row_id))
+
+    def stale_transcriptions(self, state: str, cutoff: str) -> list[dict]:
+        return self._all("SELECT * FROM transcriptions WHERE state=? AND created_at < ?", (state, cutoff))
+
+    def purge_transcriptions(self, cutoff: str) -> list[dict]:
+        """Delete finished suggestions older than cutoff; returns them so the caller can remove any audio left."""
+        old = self._all("SELECT * FROM transcriptions WHERE state IN ('done','failed') AND created_at < ?", (cutoff,))
+        self._exec("DELETE FROM transcriptions WHERE state IN ('done','failed') AND created_at < ?", (cutoff,))
+        return old
 
     def claim(self, job_id: str, instance_id: str, process_id: str | None = None,
               worker_name: str | None = None) -> dict | None:
