@@ -301,7 +301,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
         )}
       </section>
 
-      <aside className="inspector" data-open={fxOpen} data-hidden={fxHidden} aria-label="Effects">
+      <aside className="inspector drawer" data-open={fxOpen} data-hidden={fxHidden} aria-label="Effects">
         <button className="fx-edge" aria-expanded={!fxHidden} aria-label={fxHidden ? "Show effects" : "Hide effects"} onClick={() => (fxHidden ? setFxHidden(false) : closeFx())}><Icon name="chevron" /></button>
         <div className="inspector-clip"><div className="inspector-body">
           <div className="sheet-handle" aria-hidden="true" />
