@@ -85,7 +85,7 @@ function Listen({ share }: { share: PublicShare }) {
   const playing = player.playing !== null;
   return (
     <div className="share-listen">
-      <div className="share-who"><Avatar name={name} size={30} /><div><b>{name}</b>
+      <div className="share-who"><Avatar name={name} size={30} src={share.image_url} /><div><b>{name}</b>
         <div className="muted small">{share.language} · {fmtDuration(share.duration_seconds ?? null)}</div></div></div>
       {share.text && <p className="share-quote">{share.text}</p>}
       <div className="share-player">

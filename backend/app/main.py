@@ -672,7 +672,9 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         else:
             duration, peaks = job["duration_seconds"], stored_peaks("jobs", job, path)
         url = f"/api/public/{share['id']}/audio" + (f"?access={access}" if access else "")
-        return {"requires_pin": False, "voice_label": job["voice_label"], "language": job["language"],
+        voice = store.get_voice(job["voice"]) if job["kind"] == "clone" else None
+        image = images.thumb_url(voice["image_id"]) if voice and voice["image_id"] else None
+        return {"requires_pin": False, "voice_label": job["voice_label"], "image_url": image, "language": job["language"],
                 "duration_seconds": duration, "peaks": peaks, "allow_download": bool(share["allow_download"]),
                 "text": job["text"] if share["show_text"] else None, "audio_url": url}
 
