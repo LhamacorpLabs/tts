@@ -4,8 +4,12 @@
 # VRAM the worker always leaves free for other services on the same card (an Ollama model, say). It is enforced twice:
 # PyTorch is capped to the rest of the card, and before a model loads, idle models are unloaded until the new one fits
 # with this much to spare. Override with the GPU_RESERVE_GB environment variable. 0 turns it off.
+# hard_cap: false (or GPU_HARD_CAP=false) keeps only the check before each load: a running model may then use memory
+# the other services are not using, instead of failing with an out-of-memory error at the cap. Use it when the cap
+# leaves a model too little room (an 8 GB card with the clone model in fp32 needs about 5 GB at its peak).
 gpu:
   reserve_gb: 3
+  hard_cap: true
 
 presets: [aiden, dylan, eric, ono_anna, ryan, serena, sohee, uncle_fu, vivian]
 languages: [English, Chinese, Japanese, Korean, German, French, Russian, Portuguese, Spanish, Italian]
@@ -23,7 +27,7 @@ engines:
   clone:
     engine: qwen_clone
     model: Qwen/Qwen3-TTS-12Hz-0.6B-Base
-    vram_gb: 3.5
+    vram_gb: 5          # measured on a GTX 1070 in fp32: 4.4 to 4.7 GB allocated and still growing during decoding
     # fp16 produced inf/nan during sampling on the GTX 1070, so this stays in fp32.
     dtype: float32
     attn: sdpa

@@ -38,7 +38,7 @@ MAX_CACHED_REFS = 50
 def create_app(config: dict | None = None, *, token: str | None = None, idle_unload_seconds: float | None = None,
                max_chunk_chars: int | None = None, clock=time.monotonic, start_unloader: bool = True,
                synthesis_timeout_seconds: float | None = None, transcribe_timeout_seconds: float | None = None, exit_fn=None, restart_delay: float = 1.0,
-               gpu_memory: GpuMemory | None = None, gpu_reserve_gb: float | None = None) -> FastAPI:
+               gpu_memory: GpuMemory | None = None, gpu_reserve_gb: float | None = None, gpu_hard_cap: bool | None = None) -> FastAPI:
     if not logging.getLogger().handlers:
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     token = token if token is not None else os.environ.get("WORKER_TOKEN", "")
@@ -63,7 +63,10 @@ def create_app(config: dict | None = None, *, token: str | None = None, idle_unl
 
     if gpu_reserve_gb is None and os.environ.get("GPU_RESERVE_GB"):
         gpu_reserve_gb = float(os.environ["GPU_RESERVE_GB"])
-    manager = ModelManager(config, default_idle=idle, clock=clock, gpu=gpu_memory or TorchGpu(), reserve_gb=gpu_reserve_gb)
+    if gpu_hard_cap is None and os.environ.get("GPU_HARD_CAP"):
+        gpu_hard_cap = os.environ["GPU_HARD_CAP"].strip().lower() not in ("0", "false", "no", "off")
+    manager = ModelManager(config, default_idle=idle, clock=clock, gpu=gpu_memory or TorchGpu(), reserve_gb=gpu_reserve_gb,
+                           hard_cap=gpu_hard_cap)
     gpu = threading.Lock()                       # one synthesis at a time; others wait their turn
     refs_dir = Path(tempfile.mkdtemp(prefix="tts-refs-"))
     stop = threading.Event()

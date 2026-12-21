@@ -207,6 +207,27 @@ def budget_app(clock, other_gb=0.0, reserve=3.0, **vram):
     return TestClient(app), app.state.manager, gpu
 
 
+def test_the_hard_cap_can_be_turned_off_and_the_fit_check_still_works(clock):
+    config = {**CONFIG, "gpu": {"reserve_gb": 3, "hard_cap": False}, "engines": {"preset": {"engine": "fake", "vram_gb": 5},
+              "clone": {"engine": "fake", "vram_gb": 5}}, "transcriber": {"engine": "fake", "vram_gb": 1}}
+    gpu = FakeGpu()
+    app = create_app(config, token="secret", idle_unload_seconds=300, clock=lambda: clock["now"], start_unloader=False,
+                     gpu_memory=gpu)
+    gpu.manager = app.state.manager
+    client = TestClient(app)
+    assert preset(client).status_code == 200 and transcribe(client).status_code == 200
+    assert gpu.capped is None                                       # PyTorch was not capped...
+    assert app.state.manager.loaded_models == ["transcribe"]        # ...but Whisper still made the speech model give way
+    assert client.get("/v1/info", headers=AUTH).json()["vram"]["hard_cap"] is False
+
+
+def test_the_clone_model_is_assumed_to_need_5_gb():
+    """Measured on a GTX 1070 in fp32: 4.4 to 4.7 GB allocated and still growing while decoding."""
+    from app.engines import DEFAULT_VRAM_GB
+    real = yaml.safe_load((Path(__file__).resolve().parent.parent / "models.yaml").read_text())
+    assert real["engines"]["clone"]["vram_gb"] == 5 and DEFAULT_VRAM_GB["qwen_clone"] == 5.0
+
+
 def test_pytorch_is_capped_to_the_card_minus_the_reserve(clock):
     client, manager, gpu = budget_app(clock)
     transcribe(client)
@@ -258,7 +279,8 @@ def test_without_a_gpu_to_measure_nothing_is_unloaded_early(client, app):
 
 def test_info_reports_the_vram_when_it_can_be_read(clock):
     client, manager, gpu = budget_app(clock, other_gb=2)
-    assert client.get("/v1/info", headers=AUTH).json()["vram"] == {"total_gb": 8.0, "free_gb": 6.0, "reserve_gb": 3.0}
+    assert client.get("/v1/info", headers=AUTH).json()["vram"] == {"total_gb": 8.0, "free_gb": 6.0, "reserve_gb": 3.0,
+                                                                         "hard_cap": True}
 
 def test_a_clip_is_decoded_to_16k_mono_samples_for_whisper(tmp_path):
     from app.engines import load_audio_16k

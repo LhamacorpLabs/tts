@@ -223,7 +223,7 @@ ENGINE_CLASSES = {"fake": FakeEngine, "qwen_preset": QwenPresetEngine, "qwen_clo
 GB = 1024 ** 3
 # Rough VRAM each model needs once loaded, used to decide whether it fits next to what is already there. They are
 # estimates: set `vram_gb` per model in models.yaml after reading the "GB free" log line that follows each load.
-DEFAULT_VRAM_GB = {"qwen_preset": 5.0, "qwen_clone": 3.5, "whisper": 1.0, "fake": 0.0}
+DEFAULT_VRAM_GB = {"qwen_preset": 5.0, "qwen_clone": 5.0, "whisper": 1.0, "fake": 0.0}
 TRANSCRIBE = "transcribe"                  # the manager's name for the speech-to-text model
 DEFAULT_TRANSCRIBE_IDLE = 60.0
 
@@ -268,13 +268,14 @@ class ModelManager:
     """Loads the models on demand and frees each one after its own idle time. Three models: the preset and clone
     speech engines (never both at once) and the transcriber, which can sit next to one of them.
 
-    `reserve_gb` is the VRAM always left to other services on the card. It is enforced twice: PyTorch is capped to
+    `reserve_gb` is the VRAM always left to other services on the card. It is enforced twice (the cap can be turned
+    off with `hard_cap: false`, which leaves only the fit check): PyTorch is capped to
     the rest of the card, and before a model loads, idle models are unloaded (least recently used first) until the
     new one fits with the reserve to spare. A model that is still too big is loaded anyway and may fail with an
     out-of-memory error, which the worker reports in plain words."""
 
     def __init__(self, config: dict, *, default_idle: float = 300.0, clock: Callable[[], float] = time.monotonic,
-                 gpu: GpuMemory | None = None, reserve_gb: float | None = None):
+                 gpu: GpuMemory | None = None, reserve_gb: float | None = None, hard_cap: bool | None = None):
         self.config = config
         self.presets: list[str] = list(config.get("presets", []))
         self.languages: list[str] = list(config.get("languages", ["English"]))
@@ -292,6 +293,10 @@ class ModelManager:
         self.clock = clock
         self.gpu = gpu or GpuMemory()
         self.reserve_gb = float(reserve_gb if reserve_gb is not None else (config.get("gpu") or {}).get("reserve_gb", 0))
+        gpu_cfg = config.get("gpu") or {}
+        # Without the hard cap, only the fit check at load time protects the reserve: a running model may use the free
+        # memory (and grow into another service's) instead of failing with an out-of-memory error at the cap.
+        self.hard_cap = bool(hard_cap if hard_cap is not None else gpu_cfg.get("hard_cap", True))
         self._used: dict[str, float] = {}      # loaded model -> time it was last used (self.clock)
         self._capped = False
         self.load_log: list[str] = []          # every load, in order; handy for tests and for spotting thrashing
@@ -319,7 +324,8 @@ class ModelManager:
         total, free = self.gpu.total_bytes(), self.gpu.free_bytes()
         if total is None or free is None:
             return None
-        return {"total_gb": round(total / GB, 2), "free_gb": round(free / GB, 2), "reserve_gb": self.reserve_gb}
+        return {"total_gb": round(total / GB, 2), "free_gb": round(free / GB, 2), "reserve_gb": self.reserve_gb,
+                "hard_cap": self.hard_cap}
 
     def touch(self, name: str, now: float | None = None) -> None:
         if name in self._used:
@@ -361,7 +367,8 @@ class ModelManager:
                 log.info("unloading %s to make room for %s", other, name)
                 self._unload(other)
         if self.reserve_gb > 0:
-            self._cap_once()
+            if self.hard_cap:
+                self._cap_once()
             need = self.vram_gb[name] + self.reserve_gb
             while self._used and (free := self._free_gb()) is not None and free < need:
                 victim = min(self._used, key=self._used.get)       # least recently used
