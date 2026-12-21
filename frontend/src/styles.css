@@ -657,3 +657,5 @@ table.an-t { width: 100%; border-collapse: collapse; font-size: 13px; }
 .sk-dot, .sk-bar { background: linear-gradient(90deg, rgba(255,255,255,.05) 25%, rgba(255,255,255,.12) 50%, rgba(255,255,255,.05) 75%); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .sk-dot, .sk-bar { animation: none; } }
 @media (max-width: 700px) { .job.skel { display: flex; } }
+.pager-jump select { appearance: none; -webkit-appearance: none; text-align: center; text-align-last: center; min-width: 150px; min-height: 44px; padding: 0 14px; border: 1px solid var(--line2); border-radius: 11px; background: var(--panel); color: var(--text); font: inherit; }
+@media (max-width: 700px) { .pager { gap: 10px; } .pager > .btn { flex: 0 0 56px; } }
