@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { AppConfig, CloneVoice, Voices as VoiceList, deleteVoice, exportAllVoices, exportVoice, getVoices, removeVoiceImage, renameVoice, getTranscription, transcribeVoice, uploadVoice, uploadVoiceImage } from "../api";
+import { AppConfig, CloneVoice, Voices as VoiceList, deleteVoice, exportAllVoices, exportVoice, getLibrary, getVoices, removeVoiceImage, renameVoice, getTranscription, transcribeVoice, uploadVoice, uploadVoiceImage } from "../api";
 import Library from "./Library";
 import ConfirmDialog from "../components/ConfirmDialog";
 import MoreMenu from "../components/MoreMenu";
@@ -41,9 +41,11 @@ export default function Voices({ config, tab, onTab, onUse }: { config: AppConfi
   const [sharing, setSharing] = useState<CloneVoice | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
   const player = useAudioPlayer();
+  const [libraryCount, setLibraryCount] = useState<number | null>(null);   // voices others shared, for the tab
   const [step, setStep] = useState(0);   // the clone dialog: 0 closed, then 1 recording, 2 words, 3 details
 
   const refresh = useCallback(async () => {
+    getLibrary("").then((l) => setLibraryCount(l.length)).catch(() => {});   // a count that cannot load is simply left off
     setVoices(await getVoices());
   }, []);
   usePoll(refresh, 60000);
@@ -148,7 +150,7 @@ export default function Voices({ config, tab, onTab, onUse }: { config: AppConfi
 
         <div className="tabs" role="group" aria-label="Voices">
           <button aria-pressed={shown === "mine"} onClick={() => goTab("mine")}>My voices<span className="count" aria-hidden="true">{voices?.clones.length ?? 0}</span></button>
-          <button aria-pressed={shown === "library"} onClick={() => goTab("library")}>Library</button>
+          <button aria-pressed={shown === "library"} onClick={() => goTab("library")}>Library{libraryCount !== null && <span className="count" aria-hidden="true">{libraryCount}</span>}</button>
           <button aria-pressed={shown === "presets"} onClick={() => goTab("presets")}>Presets<span className="count" aria-hidden="true">{voices?.presets.length ?? 0}</span></button>
         </div>
 

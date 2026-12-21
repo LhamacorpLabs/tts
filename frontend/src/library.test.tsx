@@ -172,3 +172,9 @@ test("Escape closes the voice menu", async () => {
   await user.keyboard("{Escape}");
   expect(screen.queryByRole("menu")).not.toBeInTheDocument();
 });
+
+test("the Library tab counts the voices others shared", async () => {
+  const user = await signIn();
+  await user.click(await screen.findByRole("button", { name: "Voices" }));
+  await waitFor(() => expect([...document.querySelectorAll(".tabs .count")].map((n) => n.textContent)).toEqual(["0", String(library.length), "1"]));
+});
