@@ -344,3 +344,18 @@ def test_favoriting_a_job_marks_it_and_filters_the_list_for_its_owner_only(clien
 
     assert client.delete(f"/api/jobs/{first}/favorite", headers=tokens["alice"]).json()["favorite"] is False
     assert client.get("/api/jobs?favorite=true", headers=tokens["alice"]).json() == []
+
+
+def test_job_list_pages_and_filters_by_state_and_search(client, tokens, drain):
+    for i in range(3):
+        assert make_job(client, tokens["alice"], text=f"Line number {i}").status_code == 201
+    everything = client.get("/api/jobs", headers=tokens["alice"]).json()
+    assert [j["id"] for j in client.get("/api/jobs?limit=2&offset=0", headers=tokens["alice"]).json()] == [j["id"] for j in everything[:2]]
+    assert [j["id"] for j in client.get("/api/jobs?limit=2&offset=2", headers=tokens["alice"]).json()] == [j["id"] for j in everything[2:]]
+    assert len(client.get("/api/jobs?state=active", headers=tokens["alice"]).json()) == 3
+    drain()
+    assert client.get("/api/jobs?state=active", headers=tokens["alice"]).json() == []
+    assert len(client.get("/api/jobs?state=done", headers=tokens["alice"]).json()) == 3
+    assert [j["text"] for j in client.get("/api/jobs?q=number%202", headers=tokens["alice"]).json()] == ["Line number 2"]
+    assert client.get("/api/jobs?q=%25", headers=tokens["alice"]).json() == []   # a literal percent sign, not a wildcard
+    assert client.get("/api/jobs?state=bogus", headers=tokens["alice"]).status_code == 422

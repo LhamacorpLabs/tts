@@ -85,8 +85,9 @@ export const getConfig = () => json<AppConfig>("/api/config");
 export const getStorage = () => json<Storage>("/api/storage");
 export const getVoices = () => json<Voices>("/api/voices");
 export const getQueue = () => json<QueueStatus>("/api/queue");
-export const getJobs = (limit = 50, all = false, favorite = false) =>
-  json<Job[]>(`/api/jobs?limit=${limit}${all ? "&all=true" : ""}${favorite ? "&favorite=true" : ""}`);
+export interface JobQuery { limit?: number; offset?: number; all?: boolean; favorite?: boolean; state?: "all" | "active" | "done"; q?: string }
+export const getJobs = ({ limit = 50, offset = 0, all = false, favorite = false, state = "all", q = "" }: JobQuery = {}) =>
+  json<Job[]>(`/api/jobs?limit=${limit}&offset=${offset}${all ? "&all=true" : ""}${favorite ? "&favorite=true" : ""}${state !== "all" ? `&state=${state}` : ""}${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}`);
 export const setFavorite = (id: string, favorite: boolean) => json<Job>(`/api/jobs/${id}/favorite`, { method: favorite ? "PUT" : "DELETE" });
 export const createJob = (body: { kind: string; voice: string; text: string; language: string; instruct?: string }) =>
   json<Job>("/api/jobs", { method: "POST", body: JSON.stringify(body) });
