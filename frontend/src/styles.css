@@ -127,7 +127,7 @@ nav { display: flex; flex-direction: column; gap: 4px; }
 .vtabs { display: flex; gap: 6px; padding: 0 14px 8px; }
 .vtabs button { border: 1px solid var(--line2); background: transparent; border-radius: 999px; padding: 4px 12px; font-size: 12px; color: var(--soft); }
 .vtabs button[aria-pressed=true] { background: var(--accent); color: var(--bg); border-color: var(--accent); }
-.vrows { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 8px; overscroll-behavior: contain; }
+.vrows { flex: 1; overflow-y: auto; padding: 0 8px 8px; overscroll-behavior: contain; }
 .vgroup { padding: 10px 10px 4px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .vrow { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 2px 6px 2px 8px; border-radius: 10px; } .vrow:hover { background: rgba(255,255,255,.05); } .vrow.sel { background: rgba(200,241,105,.1); }
 .vpick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0; border: 0; background: none; color: var(--text); font-weight: 500; text-align: left; }
@@ -643,5 +643,6 @@ table.an-t { width: 100%; border-collapse: collapse; font-size: 13px; }
 .pickfoot { display: block !important; }
 .linkbtn { background: none; border: 0; padding: 0; color: var(--text); text-decoration: underline; font: inherit; }
 
-.pager { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 14px 0 4px; }
+.pager { flex-direction: row; display: flex; align-items: center; justify-content: center; gap: 16px; padding: 4px 0; }
+.pager .btn { padding: 6px 14px; font-size: 13px; }
 .pager .btn:disabled { opacity: .4; cursor: default; }
