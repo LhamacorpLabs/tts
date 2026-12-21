@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Effects panel, proposed</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.p{width:400px;height:780px;box-sizing:border-box;display:flex;flex-direction:column;background:#0E1013;color:#F3F4F6;font:14px/1.4 Inter,system-ui,sans-serif}
+.p *{box-sizing:border-box}
+.p :where(button){font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.p :focus-visible{outline:2px solid #C8F169;outline-offset:2px}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12px}
+.sec{padding:0 20px}.lbl{display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#9BA1AD;height:28px}
+.ib{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;flex:none}
+.ch{height:36px;border-radius:10px;background:#181B20;color:#C9CCD4;font-weight:500;font-size:13px}
+.p .ch{background:#181B20}.p .ch.on{background:#C8F169;color:#12160A;font-weight:600}
+.row{display:grid;grid-template-columns:78px 1fr 52px;align-items:center;gap:10px;height:36px;font-size:13px;color:#C9CCD4}
+.row input{-webkit-appearance:none;appearance:none;width:100%;height:4px;border-radius:2px;margin:0;cursor:pointer}
+.row input::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#F3F4F6;border:0;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+.row input::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:#F3F4F6;border:0}
+.seg{display:flex;gap:2px;padding:3px;border-radius:10px;background:#0E1013}
+.p .seg button{flex:1;height:30px;border-radius:8px;font-size:13px;font-weight:500;color:#9BA1AD}
+.p .seg button.on{background:#2A2F37;color:#F3F4F6}
+.wv{flex:1;display:flex;align-items:center;gap:2px;height:36px}.wv i{flex:1;border-radius:2px;background:#3A404A}.wv i.o{background:#C8F169}
+.tg{height:32px;padding:0 12px;border-radius:16px;border:1px solid rgba(255,255,255,.15);font-size:13px;color:#C9CCD4}
+.p .tg.on{border-color:transparent;background:rgba(200,241,105,.14);color:#C8F169}
+.p .primary{flex:1;height:44px;border-radius:12px;background:#C8F169;color:#12160A;font-weight:600}
+.p .primary[disabled]{background:#242A1B;color:#8B9472;cursor:not-allowed}
+</style>
+</helmet>
+<div class="p">
+  <header style="display:flex;align-items:center;gap:12px;padding:14px 12px 12px 20px">
+    <span style="width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#F59A62,#B8D64A);flex:none"></span>
+    <div style="flex:1;min-width:0"><div style="font-weight:600">Capim (PDK)</div><div style="font-size:12px;color:#9BA1AD;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Quando eu morava no Rio de Janeiro, minha rotina era simples</div></div>
+    <button class="ib" aria-label="Close effects"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
+  </header>
+
+  <section class="sec" aria-label="Preview">
+    <div style="background:#181B20;border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:10px">
+      <div style="display:flex;align-items:center;gap:12px">
+        <button class="ib" style="border-radius:50%;background:#C8F169;color:#12160A" aria-label="{{ playLabel }}" onClick="{{ toggle }}">
+          <sc-if value="{{ playing }}"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#12160A" d="M7 5h4v14H7zM13 5h4v14h-4z"></path></svg></sc-if>
+          <sc-if value="{{ paused }}"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#12160A" d="M8 5v14l11-7z"></path></svg></sc-if>
+        </button>
+        <div class="wv" aria-hidden="true"><sc-for list="{{ bars }}" as="b" hint-placeholder-count="48"><i class="{{ b.c }}" style="height:{{ b.h }}"></i></sc-for></div>
+        <span class="mono" style="color:#9BA1AD">{{ time }}</span>
+      </div>
+      <div class="seg" role="group" aria-label="Compare">
+        <button class="{{ origCls }}" aria-pressed="{{ isOrig }}" onClick="{{ hearOrig }}">Original</button>
+        <button class="{{ editCls }}" aria-pressed="{{ isEdit }}" onClick="{{ hearEdit }}">{{ editLabel }}</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" style="padding-top:12px" aria-label="Presets">
+    <div class="lbl">Style</div>
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">
+      <sc-for list="{{ presets }}" as="x" hint-placeholder-count="5"><button class="ch {{ x.c }}" aria-pressed="{{ x.on }}" onClick="{{ x.set }}">{{ x.name }}</button></sc-for>
+      <button style="height:36px;border-radius:10px;border:1px dashed rgba(255,255,255,.2);font-size:13px;color:#9BA1AD" onClick="{{ savePreset }}">{{ presetBtn }}</button>
+    </div>
+  </section>
+
+  <section class="sec" style="padding-top:10px;flex:1" aria-label="Fine tune">
+    <div class="lbl"><span>Fine-tune</span><button style="text-transform:none;letter-spacing:0;font-size:12px;color:#C8F169;height:28px" onClick="{{ reset }}">{{ resetLabel }}</button></div>
+    <sc-for list="{{ sliders }}" as="s" hint-placeholder-count="7"><div class="row"><label for="{{ s.id }}">{{ s.label }}</label><input id="{{ s.id }}" type="range" min="{{ s.min }}" max="{{ s.max }}" step="{{ s.step }}" value="{{ s.val }}" onInput="{{ s.set }}" style="background:{{ s.track }}"><span class="mono" style="text-align:right;color:{{ s.color }}">{{ s.show }}</span></div></sc-for>
+    <div style="display:flex;gap:8px;padding-top:10px">
+      <button class="tg {{ telCls }}" aria-pressed="{{ tel }}" onClick="{{ toggleTel }}">Telephone filter</button>
+      <button class="tg {{ compCls }}" aria-pressed="{{ comp }}" onClick="{{ toggleComp }}">Compressor</button>
+    </div>
+  </section>
+
+  <footer style="display:flex;gap:10px;padding:14px 20px 18px;border-top:1px solid rgba(255,255,255,.08)">
+    <button class="primary" disabled="{{ unchanged }}" onClick="{{ save }}">{{ saveLabel }}</button>
+    <button class="ib" style="border:1px solid rgba(255,255,255,.15)" aria-label="Download what you are hearing"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12m0 0-4.5-4.5M12 16l4.5-4.5M5 20h14"></path></svg></button>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":400,"height":780}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { fx: { speed: 1, pitch: 0, bass: 0, treble: 0, reverb: 0, room: 0.5, volume: 0 }, tel: false, comp: false,
+      playing: false, pos: 2, hear: 'edit', busy: false, saved: false, preset: false };
+  }
+  componentWillUnmount() { clearInterval(this.tick); clearTimeout(this.wait); }
+  change(patch) {
+    clearTimeout(this.wait);
+    this.setState(Object.assign({ busy: true, hear: 'edit', saved: false, preset: false }, patch));
+    this.wait = setTimeout(() => this.setState({ busy: false }), 600);
+  }
+  toggle() {
+    clearInterval(this.tick);
+    if (!this.state.playing) this.tick = setInterval(() => this.setState({ pos: this.state.pos >= 31 ? 0 : this.state.pos + 0.25 }), 250);
+    this.setState({ playing: !this.state.playing });
+  }
+  renderVals() {
+    const S = this.state, F = S.fx;
+    const base = { speed: 1, pitch: 0, bass: 0, treble: 0, reverb: 0, room: 0.5, volume: 0 };
+    const P = {
+      Original: { fx: base },
+      Warm: { fx: { speed: 0.95, pitch: -1, bass: 4, treble: -2, reverb: 0.1, room: 0.3, volume: 0 } },
+      Broadcast: { fx: { speed: 1, pitch: -2, bass: 5, treble: 3, reverb: 0, room: 0.2, volume: 2 }, comp: true },
+      Telephone: { fx: { speed: 1, pitch: 0, bass: -6, treble: -2, reverb: 0, room: 0.1, volume: 0 }, tel: true },
+      Cathedral: { fx: { speed: 0.9, pitch: -1, bass: 1, treble: 0, reverb: 0.8, room: 0.95, volume: -2 } }
+    };
+    const same = (a) => Object.keys(base).every((k) => F[k] === a.fx[k]) && S.tel === !!a.tel && S.comp === !!a.comp;
+    const unchanged = same(P.Original);
+    const sign = (n, u) => (n > 0 ? '+' : '') + n + u;
+    const defs = [['speed', 'Speed', 0.5, 2, 0.05, (n) => n.toFixed(2) + '×'], ['pitch', 'Pitch', -12, 12, 1, (n) => sign(n, ' st')],
+      ['bass', 'Bass', -12, 12, 1, (n) => sign(n, ' dB')], ['treble', 'Treble', -12, 12, 1, (n) => sign(n, ' dB')],
+      ['reverb', 'Reverb', 0, 1, 0.05, (n) => Math.round(n * 100) + '%'], ['room', 'Room size', 0, 1, 0.05, (n) => Math.round(n * 100) + '%'],
+      ['volume', 'Volume', -20, 10, 1, (n) => sign(n, ' dB')]];
+    const sliders = defs.map(([k, label, min, max, step, fmt]) => {
+      const at = (v) => ((v - min) / (max - min)) * 100;
+      const a = Math.min(at(F[k]), at(base[k])).toFixed(1), b = Math.max(at(F[k]), at(base[k])).toFixed(1);
+      return { id: 'fx-' + k, label, min, max, step, val: F[k], show: fmt(F[k]), color: F[k] === base[k] ? '#9BA1AD' : '#C8F169',
+        track: 'linear-gradient(90deg,#2A2F37 ' + a + '%,#C8F169 ' + a + '%,#C8F169 ' + b + '%,#2A2F37 ' + b + '%)',
+        set: (e) => this.change({ fx: Object.assign({}, this.state.fx, { [k]: parseFloat(e.target.value) }) }) };
+    });
+    const bars = [];
+    for (let i = 0; i < 48; i++) {
+      const x = Math.sin(i * 12.9898 + (S.hear === 'edit' && !unchanged ? 9 : 2)) * 43758.5453;
+      bars.push({ h: Math.round(6 + 28 * (x - Math.floor(x))) + 'px', c: i / 48 < S.pos / 31 ? 'o' : '' });
+    }
+    const edit = S.hear === 'edit';
+    return {
+      playing: S.playing, paused: !S.playing, playLabel: S.playing ? 'Pause' : 'Play', toggle: () => this.toggle(), bars,
+      time: '0:' + String(Math.floor(S.pos)).padStart(2, '0') + ' / 0:31',
+      isOrig: !edit, isEdit: edit, origCls: edit ? '' : 'on', editCls: edit ? 'on' : '',
+      editLabel: S.busy ? 'Updating…' : 'With effects', hearOrig: () => this.setState({ hear: 'orig' }), hearEdit: () => this.setState({ hear: 'edit' }),
+      presets: Object.keys(P).map((name) => ({ name, on: same(P[name]), c: same(P[name]) ? 'on' : '',
+        set: () => this.change({ fx: P[name].fx, tel: !!P[name].tel, comp: !!P[name].comp }) })),
+      savePreset: () => this.setState({ preset: true }), presetBtn: S.preset ? 'Saved' : '+ Save mine',
+      reset: () => this.change({ fx: base, tel: false, comp: false }), resetLabel: unchanged ? '' : 'Reset', sliders,
+      tel: S.tel, telCls: S.tel ? 'on' : '', toggleTel: () => this.change({ tel: !this.state.tel }),
+      comp: S.comp, compCls: S.comp ? 'on' : '', toggleComp: () => this.change({ comp: !this.state.comp }),
+      unchanged, save: () => this.setState({ saved: true }), saveLabel: S.saved ? 'Saved to history' : 'Save as new clip'
+    };
+  }
+}
+</script>
+</body>
+</html>
