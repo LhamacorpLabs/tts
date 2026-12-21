@@ -183,16 +183,20 @@ class FakeGpu:
 
     def __init__(self, other_gb=0.0, total_gb=8.0):
         self.total, self.other_gb, self.capped, self.manager = total_gb, other_gb, None, None
+        self.cached_gb, self.trims = 0.0, 0          # memory PyTorch keeps after a job: used on the card, free for us
 
     def total_bytes(self):
         return int(self.total * 1024 ** 3)
 
     def free_bytes(self):
-        used = self.other_gb + sum(self.manager.vram_gb[n] for n in self.manager.loaded_models)
+        used = self.other_gb + self.cached_gb + sum(self.manager.vram_gb[n] for n in self.manager.loaded_models)
         return int((self.total - used) * 1024 ** 3)
 
     def cap_share(self, fraction):
         self.capped = fraction
+
+    def trim(self):
+        self.trims, self.cached_gb = self.trims + 1, 0.0
 
 
 def budget_app(clock, other_gb=0.0, reserve=3.0, **vram):
@@ -313,3 +317,28 @@ def test_whisper_gets_samples_not_a_file_path_so_pyav_is_never_called(monkeypatc
     text, language = transcriber.transcribe(str(path))
     assert (text, language) == ("hello there", "en")
     assert isinstance(seen[0], np.ndarray) and seen[0].dtype == np.float32 and len(seen[0]) == 16000
+
+
+def test_cached_memory_is_given_back_before_a_model_is_evicted(clock):
+    """The clone job left 1 GB cached by PyTorch: the card shows 2 GB free, but Whisper (0.8 + 2 reserve) fits once the
+    cache is released, so the clone model must stay loaded."""
+    client, manager, gpu = budget_app(clock, reserve=2, clone=5, transcribe=0.8)
+    assert client.post("/v1/synthesize", data={"kind": "clone", "text": "hi", "language": "English", "ref_text": "x"},
+                       files={"ref_audio": ("a.wav", wav_bytes(), "audio/wav")}, headers=AUTH).status_code == 200
+    gpu.cached_gb = 1.0                                           # what the job left behind
+    assert gpu.free_bytes() / 1024 ** 3 == pytest.approx(2.0)     # 8 - 5 - 1: looks too small for Whisper
+    assert transcribe(client).status_code == 200
+    assert gpu.trims == 1 and manager.loaded_models == ["clone", "transcribe"]
+
+
+def test_a_model_is_still_evicted_when_trimming_does_not_free_enough(clock):
+    client, manager, gpu = budget_app(clock, reserve=3, preset=5, transcribe=1)
+    assert preset(client).status_code == 200
+    gpu.cached_gb = 0.5
+    assert transcribe(client).status_code == 200
+    assert gpu.trims == 1 and manager.loaded_models == ["transcribe"]
+
+
+def test_the_shipped_defaults_match_what_was_measured_on_the_8_gb_card():
+    real = yaml.safe_load((Path(__file__).resolve().parent.parent / "models.yaml").read_text())
+    assert real["gpu"]["reserve_gb"] == 2 and real["transcriber"]["vram_gb"] == 0.8

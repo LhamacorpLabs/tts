@@ -2,6 +2,10 @@ services:
   tts-gpu-worker:
     build: .
     env_file: .env
+    environment:
+      # Less memory wasted to fragmentation (the allocator hands pages back instead of keeping unusable gaps).
+      # Set PYTORCH_CUDA_ALLOC_CONF in .env to override.
+      PYTORCH_CUDA_ALLOC_CONF: ${PYTORCH_CUDA_ALLOC_CONF:-expandable_segments:True}
     ports:
       - "9000:9000"
     volumes:

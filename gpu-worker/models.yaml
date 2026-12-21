@@ -8,7 +8,7 @@
 # the other services are not using, instead of failing with an out-of-memory error at the cap. Use it when the cap
 # leaves a model too little room (an 8 GB card with the clone model in fp32 needs about 5 GB at its peak).
 gpu:
-  reserve_gb: 3
+  reserve_gb: 2
   hard_cap: true
 
 presets: [aiden, dylan, eric, ono_anna, ryan, serena, sohee, uncle_fu, vivian]
@@ -39,7 +39,7 @@ engines:
 transcriber:
   engine: whisper
   idle_seconds: 60
-  vram_gb: 1
+  vram_gb: 0.8        # measured on a GTX 1070: about 0.4 GB resident plus working memory while it transcribes
   model: small
   device: cuda
   compute_type: int8

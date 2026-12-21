@@ -223,7 +223,7 @@ ENGINE_CLASSES = {"fake": FakeEngine, "qwen_preset": QwenPresetEngine, "qwen_clo
 GB = 1024 ** 3
 # Rough VRAM each model needs once loaded, used to decide whether it fits next to what is already there. They are
 # estimates: set `vram_gb` per model in models.yaml after reading the "GB free" log line that follows each load.
-DEFAULT_VRAM_GB = {"qwen_preset": 5.0, "qwen_clone": 5.0, "whisper": 1.0, "fake": 0.0}
+DEFAULT_VRAM_GB = {"qwen_preset": 5.0, "qwen_clone": 5.0, "whisper": 0.8, "fake": 0.0}
 TRANSCRIBE = "transcribe"                  # the manager's name for the speech-to-text model
 DEFAULT_TRANSCRIBE_IDLE = 60.0
 
@@ -240,6 +240,10 @@ class GpuMemory:
 
     def cap_share(self, fraction: float) -> None:
         """Never let this process's PyTorch allocations grow past this share of the card."""
+
+    def trim(self) -> None:
+        """Hand back the memory PyTorch keeps cached after a job: it is free for this process, but the card reports it
+        as used."""
 
 
 class TorchGpu(GpuMemory):
@@ -262,6 +266,11 @@ class TorchGpu(GpuMemory):
         torch = self._cuda()
         if torch:
             torch.cuda.set_per_process_memory_fraction(max(0.05, min(1.0, fraction)))
+
+    def trim(self):
+        torch = self._cuda()
+        if torch:
+            torch.cuda.empty_cache()
 
 
 class ModelManager:
@@ -370,7 +379,14 @@ class ModelManager:
             if self.hard_cap:
                 self._cap_once()
             need = self.vram_gb[name] + self.reserve_gb
+            trimmed = False
             while self._used and (free := self._free_gb()) is not None and free < need:
+                if not trimmed:
+                    # What PyTorch caches after a job counts as used on the card but is free for us: give it back and
+                    # look again before evicting a model that may fit after all.
+                    trimmed = True
+                    self.gpu.trim()
+                    continue
                 victim = min(self._used, key=self._used.get)       # least recently used
                 log.info("only %.1f GB free and %s needs %.1f with the %.1f GB reserve: unloading %s",
                          free, name, need, self.reserve_gb, victim)
