@@ -46,6 +46,7 @@ async function signIn() {
 
 test("the Library lists shared voices with their creator, and lets you add one", async () => {
   const user = await signIn();
+  await user.click(await screen.findByRole("button", { name: "Voices" }));
   await user.click(await screen.findByRole("button", { name: "Library" }));
   expect(window.location.pathname).toBe("/library");
   const card = (await screen.findByText("Marlowe")).closest("article")!;
@@ -60,6 +61,7 @@ test("the Library lists shared voices with their creator, and lets you add one",
 test("searching asks the server and says when nothing matches", async () => {
   window.history.replaceState(null, "", "/");
   const user = await signIn();
+  await user.click(await screen.findByRole("button", { name: "Voices" }));
   await user.click(await screen.findByRole("button", { name: "Library" }));
   library = [];
   await user.type(await screen.findByLabelText("Search the library"), "zzz");
@@ -75,6 +77,7 @@ test("the Library filters to your voices and by language, and sorts", async () =
   ];
   window.history.replaceState(null, "", "/");
   const user = await signIn();
+  await user.click(await screen.findByRole("button", { name: "Voices" }));
   await user.click(await screen.findByRole("button", { name: "Library" }));
   const names = () => screen.getAllByRole("article").map((a) => within(a).getAllByText(/^(Zed|Abe|Mia)$/)[0].textContent);
   await screen.findByText("Zed");
@@ -96,9 +99,10 @@ test("Share one of yours picks a voice, shares it, and refreshes the Library", a
   ];
   window.history.replaceState(null, "", "/");
   const user = await signIn();
+  await user.click(await screen.findByRole("button", { name: "Voices" }));
   await user.click(await screen.findByRole("button", { name: "Library" }));
   await user.click(await screen.findByRole("button", { name: "Share one of yours" }));
-  const dialog = await screen.findByRole("complementary", { name: "Share a voice" });
+  const dialog = await screen.findByRole("dialog", { name: "Share a voice" });
   expect(within(dialog).getByRole("button", { name: "Settings: Already out" })).toBeInTheDocument();
   await user.click(within(dialog).getByRole("button", { name: "Share: My narration" }));
   await user.click(await screen.findByRole("checkbox", { name: /permission/ }));

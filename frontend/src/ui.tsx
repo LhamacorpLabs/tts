@@ -82,7 +82,7 @@ export function Mark({ size = 32 }: { size?: number }) {
   return <span className="mark" style={{ width: size, height: size }} aria-hidden="true"><i /><i /><i /><i /><i /></span>;
 }
 
-type IconName = "retry" | "chevron" | "mic" | "users" | "play" | "pause" | "download" | "trash" | "edit" | "clock" | "x" | "upload" | "sliders" | "globe" | "spark" | "lock" | "mail" | "server" | "plus" | "link" | "chart" | "copy" | "check" | "star" | "more";
+type IconName = "retry" | "chevron" | "mic" | "users" | "play" | "pause" | "download" | "trash" | "edit" | "clock" | "x" | "upload" | "sliders" | "globe" | "spark" | "lock" | "mail" | "server" | "plus" | "link" | "chart" | "copy" | "check" | "star" | "more" | "user" | "logout" | "info" | "wand";
 const PATHS: Record<IconName, ReactNode> = {
   plus: <path d="M12 5v14M5 12h14" />,
   copy: <><rect x="9" y="9" width="11" height="11" rx="2.5" /><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15" /></>,
@@ -108,6 +108,10 @@ const PATHS: Record<IconName, ReactNode> = {
   mail: <><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="m4 7.5 8 6 8-6" /></>,
   sliders: <path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6" />,
   more: <><circle cx="5" cy="12" r="1.4" fill="currentColor" /><circle cx="12" cy="12" r="1.4" fill="currentColor" /><circle cx="19" cy="12" r="1.4" fill="currentColor" /></>,
+  user: <><circle cx="12" cy="8" r="3.5" /><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6" /></>,
+  logout: <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 8l-4 4 4 4M6 12h10" />,
+  info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 7.8v.01" /></>,
+  wand: <path d="M5 19 16 8M14 5l1-2 1 2 2 1-2 1-1 2-1-2-2-1zM18 13l.7-1.4L20 11l-1.3-.6L18 9l-.7 1.4L16 11l1.3.6z" />,
   server: <><rect x="3" y="4" width="18" height="6.5" rx="2" /><rect x="3" y="13.5" width="18" height="6.5" rx="2" /><path d="M7 7.25h.01M7 16.75h.01" /></>,
 };
 

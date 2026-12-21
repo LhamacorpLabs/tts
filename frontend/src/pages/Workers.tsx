@@ -75,6 +75,11 @@ export default function Workers() {
         <header className="pagehead"><div><h1>GPU workers</h1>
           <p className="muted">Every enabled worker takes jobs from the same queue. Add a server with its own GPU to work through a backlog faster.</p></div></header>
 
+        <div className="wstats">
+          <div className="wstat"><span>Workers online</span><b>{online}<small className="muted"> / {workers?.length ?? 0}</small></b></div>
+          <div className="wstat"><span>Running now</span><b>{workers?.filter((w) => w.job).length ?? 0}</b></div>
+          <div className="wstat"><span>Enabled</span><b>{workers?.filter((w) => w.enabled).length ?? 0}</b></div>
+        </div>
         <div className="section-head"><h2>Workers</h2><span className="mono small">{workers ? `${online} of ${workers.length} online` : ""}</span>
           <button className="btn primary addbtn" onClick={() => setDialog("add")}><Icon name="plus" size={16} />Add worker</button></div>
         {workers && workers.length === 0 && (

@@ -75,16 +75,27 @@ test("the page is kept in the URL, so a refresh stays on it", async () => {
   expect(window.location.pathname).toBe("/voices");
   cleanup();
   render(<App />);   // a reload on /voices
-  expect(await screen.findByLabelText(/Name$/)).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Clone a voice" })).toBeInTheDocument();
 });
+
+// The clone dialog: Recording, then the words, then the name and consent.
+async function openClone(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole("button", { name: "Voices" }));
+  await user.click(await screen.findByRole("button", { name: "Clone a voice" }));
+}
+const next = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole("button", { name: "Continue" }));
+const wav = () => new File(["x"], "a.wav", { type: "audio/wav" });
 
 test("creating a voice needs the consent box ticked", async () => {
   transcript = null;                                   // transcription fails: the person types the words
   const user = await signIn();
-  await user.click(await screen.findByRole("button", { name: "Voices" }));
-  await user.type(await screen.findByLabelText(/Name$/), "Mine");
-  await user.upload(screen.getByLabelText(/Recording/), new File(["x"], "a.wav", { type: "audio/wav" }));
+  await openClone(user);
+  expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();   // no recording yet
+  await user.upload(screen.getByLabelText(/Recording/), wav());
+  await next(user);
   await user.type(screen.getByLabelText(/Exact words/), "hello");
+  await next(user);
+  await user.type(screen.getByLabelText(/Name$/), "Mine");
   const create = screen.getByRole("button", { name: "Create voice" });
   expect(create).toBeDisabled();
   await user.click(screen.getByRole("checkbox"));
@@ -93,9 +104,9 @@ test("creating a voice needs the consent box ticked", async () => {
 
 test("choosing a recording does not transcribe it; a button appears to ask for it", async () => {
   const user = await signIn();
-  await user.click(await screen.findByRole("button", { name: "Voices" }));
-  expect(screen.queryByRole("button", { name: "Transcribe automatically" })).not.toBeInTheDocument();   // no recording yet
-  await user.upload(await screen.findByLabelText(/Recording/), new File(["x"], "a.wav", { type: "audio/wav" }));
+  await openClone(user);
+  await user.upload(await screen.findByLabelText(/Recording/), wav());
+  await next(user);
   expect(await screen.findByRole("button", { name: "Transcribe automatically" })).toBeInTheDocument();
   const asked = (globalThis.fetch as unknown as { mock: { calls: [unknown, RequestInit?][] } }).mock.calls
     .filter(([url, init]) => String(url) === "/api/voices/transcribe" && init?.method === "POST");
@@ -106,8 +117,9 @@ test("choosing a recording does not transcribe it; a button appears to ask for i
 
 test("words the person typed are only replaced after they agree", async () => {
   const user = await signIn();
-  await user.click(await screen.findByRole("button", { name: "Voices" }));
-  await user.upload(await screen.findByLabelText(/Recording/), new File(["x"], "a.wav", { type: "audio/wav" }));
+  await openClone(user);
+  await user.upload(await screen.findByLabelText(/Recording/), wav());
+  await next(user);
   const words = screen.getByLabelText(/Exact words/);
   await user.type(words, "my own words");
   const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
@@ -121,28 +133,31 @@ test("words the person typed are only replaced after they agree", async () => {
 
 test("a transcript is suggested on request and must be confirmed before the voice is created", async () => {
   const user = await signIn();
-  await user.click(await screen.findByRole("button", { name: "Voices" }));
-  await user.type(await screen.findByLabelText(/Name$/), "Mine");
-  await user.upload(screen.getByLabelText(/Recording/), new File(["x"], "a.wav", { type: "audio/wav" }));
+  await openClone(user);
+  await user.upload(await screen.findByLabelText(/Recording/), wav());
+  await next(user);
   await user.click(await screen.findByRole("button", { name: "Transcribe automatically" }));
   const words = screen.getByLabelText(/Exact words/);
   await waitFor(() => expect(words).toHaveValue("hello there"));        // filled in, but still editable
-  const create = screen.getByRole("button", { name: "Create voice" });
-  await user.click(screen.getByLabelText(/I have permission/));
-  expect(create).toBeDisabled();                                         // not confirmed yet
+  const cont = screen.getByRole("button", { name: "Continue" });
+  expect(cont).toBeDisabled();                                           // not confirmed yet
   await user.click(screen.getByLabelText(/I listened to the recording/));
-  expect(create).toBeEnabled();
+  expect(cont).toBeEnabled();
   await user.type(words, "!");                                           // editing asks for a new confirmation
-  expect(create).toBeDisabled();
+  expect(cont).toBeDisabled();
   await user.click(screen.getByLabelText(/I listened to the recording/));
-  expect(create).toBeEnabled();
+  await next(user);
+  await user.type(screen.getByLabelText(/Name$/), "Mine");
+  await user.click(screen.getByLabelText(/I have permission/));
+  expect(screen.getByRole("button", { name: "Create voice" })).toBeEnabled();
 });
 
 test("when transcription is unavailable the reason is shown and the person types the words", async () => {
   transcript = null;
   const user = await signIn();
-  await user.click(await screen.findByRole("button", { name: "Voices" }));
-  await user.upload(await screen.findByLabelText(/Recording/), new File(["x"], "a.wav", { type: "audio/wav" }));
+  await openClone(user);
+  await user.upload(await screen.findByLabelText(/Recording/), wav());
+  await next(user);
   await user.click(await screen.findByRole("button", { name: "Transcribe automatically" }));
   expect(await screen.findByText("The transcription took longer than 60 seconds.")).toBeInTheDocument();
   expect(screen.queryByLabelText(/I listened to the recording/)).not.toBeInTheDocument();
