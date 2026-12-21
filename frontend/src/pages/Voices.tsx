@@ -1,5 +1,6 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { AppConfig, CloneVoice, Voices as VoiceList, deleteVoice, exportAllVoices, exportVoice, getStorage, getVoices, removeVoiceImage, renameVoice, getTranscription, transcribeVoice, uploadVoice, uploadVoiceImage, Storage } from "../api";
+import Drawer, { useDrawer } from "../components/Drawer";
 import ConfirmDialog from "../components/ConfirmDialog";
 import MoreMenu from "../components/MoreMenu";
 import ShareVoiceDialog from "../components/ShareVoiceDialog";
@@ -36,6 +37,7 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
   const [sharing, setSharing] = useState<CloneVoice | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
   const player = useAudioPlayer();
+  const drawer = useDrawer("tts.cloneHidden");
 
   const refresh = useCallback(async () => {
     getStorage().then(setStorage).catch(() => {});   // a meter that cannot load is simply not shown
@@ -134,7 +136,7 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
   return (
     <div className="studio">
       <section className="center">
-        <header className="pagehead"><div><h1>Voices</h1><p className="muted">Your cloned voices are private until you share them.</p></div><StorageMeter storage={storage} /></header>
+        <header className="pagehead"><div><h1>Voices</h1><p className="muted">Your cloned voices are private until you share them.</p></div><div className="pageactions"><StorageMeter storage={storage} /><button className="btn" onClick={drawer.show}>New voice</button></div></header>
 
         <div className="section-head"><h2>My voices</h2><span className="mono small">{voices?.clones.length ?? 0}</span>
           {!!voices?.clones.length && <button className="btn" onClick={() => exportAll()}>Export all</button>}</div>
@@ -177,11 +179,14 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
         </div>
       </section>
 
-      <aside className="inspector">
+      <Drawer drawer={drawer} label="Clone a voice">
         <form className="fx" onSubmit={submit}>
-          <div>
-            <h2>Clone a voice</h2>
-            <p className="muted small">One speaker, a clean recording, and the exact words said.</p>
+          <div className="fx-head">
+            <div>
+              <h2>Clone a voice</h2>
+              <p className="muted small">One speaker, a clean recording, and the exact words said.</p>
+            </div>
+            <button type="button" className="icon-btn fx-close" aria-label="Close clone panel" onClick={drawer.hide}><Icon name="x" /></button>
           </div>
           <label className="step"><span className="stephead"><b className="mono">01</b>Name</span>
             <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required />
@@ -220,7 +225,7 @@ export default function Voices({ config, onUse }: { config: AppConfig; onUse: (v
             {busy ? "Uploading…" : "Create voice"}
           </button>
         </form>
-      </aside>
+      </Drawer>
       {sharing && <ShareVoiceDialog voice={sharing} config={config} onClose={() => setSharing(null)} onDone={() => void refresh()} />}
       {pendingDelete && (
         <ConfirmDialog title="Delete this voice?" onCancel={() => setPendingDelete(null)}

@@ -98,7 +98,7 @@ test("Share one of yours picks a voice, shares it, and refreshes the Library", a
   const user = await signIn();
   await user.click(await screen.findByRole("button", { name: "Library" }));
   await user.click(await screen.findByRole("button", { name: "Share one of yours" }));
-  const dialog = await screen.findByRole("dialog", { name: "Share a voice" });
+  const dialog = await screen.findByRole("complementary", { name: "Share a voice" });
   expect(within(dialog).getByRole("button", { name: "Settings: Already out" })).toBeInTheDocument();
   await user.click(within(dialog).getByRole("button", { name: "Share: My narration" }));
   await user.click(await screen.findByRole("checkbox", { name: /permission/ }));

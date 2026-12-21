@@ -7,6 +7,7 @@ import ShareDialog from "../components/ShareDialog";
 import MoreMenu, { MenuItem } from "../components/MoreMenu";
 import StorageMeter, { fmtBytes, storageLevel } from "../components/StorageMeter";
 import VoiceBar, { VoiceOption } from "../components/VoiceBar";
+import Drawer, { useDrawer } from "../components/Drawer";
 import EffectsPanel from "../components/EffectsPanel";
 import { GenRing, GenWave } from "../components/GenProgress";
 import { Avatar, Icon, Wave, fmtDuration } from "../ui";
@@ -54,7 +55,6 @@ function pageList(page: number, count: number): (number | null)[] {
   return out;
 }
 
-const FX_HIDDEN_KEY = "tts.fxHidden";
 export default function Studio({ config, isAdmin, initialVoice }: { config: AppConfig; isAdmin: boolean; initialVoice: string | null }) {
   const [voices, setVoices] = useState<Voices | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);        // the current page of the list
@@ -68,11 +68,8 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const [filter, setFilter] = useState<"all" | "active" | "done" | "favorites">("all");
   const [pendingDelete, setPendingDelete] = useState<Job | null>(null);
   const phone = useIsPhone();   // on a phone the row actions collapse into a "more" menu
-  const [fxOpen, setFxOpen] = useState(false);   // the effects sheet, on a narrow screen
-  const [fxHidden, setFxHidden] = useState(() => { try { return localStorage.getItem(FX_HIDDEN_KEY) === "1"; } catch { return false; } });   // the effects column, on a wide screen; remembered
-  useEffect(() => { try { localStorage.setItem(FX_HIDDEN_KEY, fxHidden ? "1" : "0"); } catch { /* storage unavailable */ } }, [fxHidden]);
-  const openFx = (id: string) => { setSelectedId(id); setFxOpen(true); setFxHidden(false); };
-  const closeFx = () => { setFxOpen(false); setFxHidden(true); };
+  const drawer = useDrawer("tts.fxHidden");   // the effects panel: a drawer on a wide screen, a sheet on a narrow one
+  const openFx = (id: string) => { setSelectedId(id); drawer.show(); };
   const [sharing, setSharing] = useState<Job | null>(null);
   const [downloading, setDownloading] = useState<Job | null>(null);   // the job whose download format is being chosen
   const [liveFx, setLiveFx] = useState<{ id: string | null; fx: Effects }>({ id: null, fx: NEUTRAL_EFFECTS });   // the sliders, for the clip they are set on
@@ -301,13 +298,9 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
         )}
       </section>
 
-      <aside className="inspector drawer" data-open={fxOpen} data-hidden={fxHidden} aria-label="Effects">
-        <button className="fx-edge" aria-expanded={!fxHidden} aria-label={fxHidden ? "Show effects" : "Hide effects"} onClick={() => (fxHidden ? setFxHidden(false) : closeFx())}><Icon name="chevron" /></button>
-        <div className="inspector-clip"><div className="inspector-body">
-          <div className="sheet-handle" aria-hidden="true" />
-          <EffectsPanel key={selected?.id ?? "none"} job={selected} onClose={closeFx} onChange={onFxChange} />
-        </div></div>
-      </aside>
+      <Drawer drawer={drawer} label="Effects">
+        <EffectsPanel key={selected?.id ?? "none"} job={selected} onClose={drawer.hide} onChange={onFxChange} />
+      </Drawer>
       {pendingDelete && (
         <ConfirmDialog title="Delete this generation?" onCancel={() => setPendingDelete(null)}
           onConfirm={() => { const id = pendingDelete.id; setPendingDelete(null); act(() => deleteJob(id)); }}>
@@ -326,7 +319,6 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
         <ShareDialog job={sharing} fx={liveFx.id === sharing.id ? liveFx.fx : NEUTRAL_EFFECTS}
           onClose={() => setSharing(null)} onChanged={() => void refresh()} />
       )}
-      {fxOpen && <div className="scrim" aria-hidden="true" onClick={closeFx} />}
     </div>
   );
 }
