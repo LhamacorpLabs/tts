@@ -79,7 +79,7 @@ class RemoteManager:
         self._owns_http = http is None
         self.http = http or httpx.Client(base_url=url.rstrip("/"))
         self.headers = {"Authorization": f"Bearer {token}"}
-        self.transcribe_timeout = 75.0  # the worker stops Whisper after 60 s and says so; this only backs that up
+        self.transcribe_timeout = 300.0  # loading Whisper (a first download is slow) plus its own 60 s limit, which the worker reports itself
         self.timeout = timeout          # the first request after an idle spell includes loading a model
         self.health_ttl, self.clock = health_ttl, clock
         self.loaded_kind: str | None = None    # best effort: the worker may have unloaded since
@@ -180,7 +180,7 @@ class RemoteManager:
             res = self.http.post("/v1/transcribe", files={"ref_audio": ("ref.wav", audio, "audio/wav")},
                                  headers=self.headers, timeout=self.transcribe_timeout)
         except httpx.TimeoutException:
-            raise WorkerError("The transcription took longer than 60 seconds.")
+            raise WorkerError("The GPU worker did not answer the transcription in time.")
         except httpx.HTTPError as exc:
             self._up = False
             raise WorkerUnavailable(f"The GPU worker is unreachable ({type(exc).__name__})") from exc

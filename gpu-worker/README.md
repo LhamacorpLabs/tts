@@ -4,7 +4,7 @@ A thin HTTP service that runs the speech models on the GPU server. It has no dat
 
 ## Requirements
 
-- **An NVIDIA GPU** with a current driver. `nvidia-smi` must work on the host. Tested on an RTX 4070 (12 GB); only one model is on the GPU at a time.
+- **An NVIDIA GPU** with a current driver. `nvidia-smi` must work on the host. Tested on an RTX 4070 (12 GB). Only one speech model is on the GPU at a time; Whisper can sit next to it when the card has room (see [GPU memory](#gpu-memory)).
 - **Docker** with the Compose plugin, and the **NVIDIA Container Toolkit**, so containers can use the GPU. The compose file reserves one GPU, and without the toolkit `docker compose up` fails with `could not select device driver "nvidia" with capabilities: [[gpu]]`.
 - **Disk space and internet** for the PyTorch base image and the models, which download to `~/.cache/huggingface` on first use.
 - `git` and `curl` (used by `deploy.sh`).
@@ -37,9 +37,18 @@ The image is built in two layers so that everyday builds take seconds. `Dockerfi
     docker build -f Dockerfile.base -t lhamacorp/tts-gpu-worker:base .
     docker compose up -d --build
 
-Models download to `~/.cache/huggingface` on first use. They are set in `models.yaml`; to use a bigger cloning model, edit it and restart. Only one model is on the GPU at a time: a request for the other kind swaps them. After `IDLE_UNLOAD_SECONDS` (default 300) without requests the model is freed from GPU memory, and the next request loads it again, which makes that request slower.
+Models download to `~/.cache/huggingface` on first use. They are set in `models.yaml`; to use a bigger cloning model, edit it and restart. Every model is loaded on demand and freed after its own idle time: `IDLE_UNLOAD_SECONDS` (default 300) for the speech models, and `idle_seconds` in `models.yaml` for Whisper (60). The next request loads it again, which makes that request slower. The preset and clone models never share the GPU: a request for the other kind swaps them.
 
 Keep port 9000 on a private network (LAN, VPN or tunnel). The token protects it, but there is no reason to expose it.
+
+## GPU memory
+
+If other services use the same card (an Ollama model, say), the worker leaves them room. `gpu.reserve_gb` in `models.yaml` (or `GPU_RESERVE_GB`; default 3) is the VRAM that is always kept free, and it is enforced twice:
+
+- PyTorch is capped to the rest of the card, so the speech models can never grow into the reserve, even when they loaded first.
+- Before a model loads, the worker reads the card's free memory (the whole device, so other services count) and unloads idle models, least recently used first, until the new one fits with the reserve to spare. That is what lets Whisper stay loaded next to a speech model when there is room and makes it swap when there is not.
+
+Each model's `vram_gb` in `models.yaml` is an estimate for this decision. After every load the log says how much VRAM is free (`loaded clone: 2.8 GB free on the GPU (reserve 3.0 GB)`, with a warning when it is below the reserve), and `GET /v1/info` shows `vram` and the loaded `models`; adjust the estimates from those. The cap only covers PyTorch (the Qwen models); Whisper's own memory is not capped, but it is small and counted in the fit check. If a model is still too big once everything else is unloaded it loads anyway and may fail with an out-of-memory error, which is reported in plain words. A service that grabs memory after the worker has loaded is not stopped: keep its own idle time short (for Ollama, `OLLAMA_KEEP_ALIVE=30s`, since it keeps a model for 5 minutes by default).
 
 ## Stuck syntheses
 
@@ -75,9 +84,9 @@ An interactive page with every field is at `http://localhost:9000/docs`.
 
 | Endpoint | Auth | |
 | --- | --- | --- |
-| `GET /health` | none | `{"status": "ok", "loaded": "preset" \| "clone" \| null}` |
+| `GET /health` | none | `{"status": "ok", "loaded": "preset" \| "clone" \| null, "models": [...]}` (`models` includes `transcribe` while Whisper is loaded) |
 | `GET /v1/info` | token | kinds, preset voices, languages, `max_chunk_chars` |
-| `POST /v1/transcribe` | token | form field `ref_audio`. Returns `{"text", "language"}`: the words spoken in the clip (faster-whisper, `small`, int8, set under `transcriber:` in `models.yaml`). The model is loaded for the request and freed from the GPU as soon as it finishes, even on errors. It must finish within `TRANSCRIBE_TIMEOUT_SECONDS` (default 60), otherwise it is answered with a 504 and the worker restarts like for a stuck synthesis. The first run also downloads the model, so raise the limit for that one time on a slow connection |
+| `POST /v1/transcribe` | token | form field `ref_audio`. Returns `{"text", "language"}`: the words spoken in the clip (faster-whisper, `small`, int8, set under `transcriber:` in `models.yaml`). Whisper is loaded on demand and freed after 60 s idle. The transcription itself must finish within `TRANSCRIBE_TIMEOUT_SECONDS` (default 60), otherwise it is answered with a 504 and the worker restarts like for a stuck synthesis. Loading the model (including a first download) has its own, longer limit and does not count against the 60 s |
 | `POST /v1/synthesize` | token | form fields `kind`, `text`, `language`, plus `speaker` and optional `instruct` (preset) or `ref_audio` and `ref_text` (clone). Returns `audio/wav`; header `X-Loaded-Kind` says which model is loaded |
 
 Errors carry `{"detail": "..."}`: 401 bad token, 413 reference clip too large, 422 invalid request (unknown voice or language, text over `MAX_CHUNK_CHARS`, unreadable clip), 500 the model failed, 503 the worker is restarting after a stuck job, 504 a synthesis or model load ran past its time limit (below). Requests are served one at a time; others wait their turn.

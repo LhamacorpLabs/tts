@@ -1,6 +1,12 @@
 # Which model serves each kind of job. Each kind gets its own SMQ queue: <QUEUE_PREFIX>/<kind>.
 # To use a bigger cloning model later, change `model` (and `dtype` if needed) and restart.
 
+# VRAM the worker always leaves free for other services on the same card (an Ollama model, say). It is enforced twice:
+# PyTorch is capped to the rest of the card, and before a model loads, idle models are unloaded until the new one fits
+# with this much to spare. Override with the GPU_RESERVE_GB environment variable. 0 turns it off.
+gpu:
+  reserve_gb: 3
+
 presets: [aiden, dylan, eric, ono_anna, ryan, serena, sohee, uncle_fu, vivian]
 languages: [English, Chinese, Japanese, Korean, German, French, Russian, Portuguese, Spanish, Italian]
 
@@ -8,6 +14,7 @@ engines:
   preset:
     engine: qwen_preset
     model: Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice
+    vram_gb: 5
     dtype: float16
     attn: sdpa
     # Name of the generate_custom_voice() argument that takes an emotion/style instruction.
@@ -16,14 +23,19 @@ engines:
   clone:
     engine: qwen_clone
     model: Qwen/Qwen3-TTS-12Hz-0.6B-Base
+    vram_gb: 3.5
     # fp16 produced inf/nan during sampling on the GTX 1070, so this stays in fp32.
     dtype: float32
     attn: sdpa
 
-# Speech to text, used to pre-fill the transcript when someone clones a voice. It is loaded for each request and
-# freed from the GPU as soon as the clip is done, so it never stays in memory next to the speech model.
+# Speech to text, used to pre-fill the transcript when someone clones a voice. Every model is loaded on demand and freed
+# after its own idle_seconds (the speech models default to IDLE_UNLOAD_SECONDS, 300). `vram_gb` is an estimate of what
+# a model needs, used to decide whether it fits next to the others; the worker logs the real free VRAM after each load,
+# so adjust it from that. The preset and clone models never share the GPU; Whisper can sit next to either one.
 transcriber:
   engine: whisper
+  idle_seconds: 60
+  vram_gb: 1
   model: small
   device: cuda
   compute_type: int8
