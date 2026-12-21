@@ -21,9 +21,8 @@ engines:
     vram_gb: 5
     dtype: float16
     attn: sdpa
-    # Name of the generate_custom_voice() argument that takes an emotion/style instruction.
-    # Check it with: inspect.signature(model.generate_custom_voice). Empty = instructions are ignored.
-    instruct_arg: ""
+    # Name of the generate_custom_voice() argument that takes the tone instruction. Empty = instructions are ignored.
+    instruct_arg: instruct
   clone:
     engine: qwen_clone
     model: Qwen/Qwen3-TTS-12Hz-0.6B-Base

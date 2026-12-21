@@ -123,6 +123,6 @@ Listeners use the open routes `GET /api/public/{token}`, `POST /api/public/{toke
 
 ## Known gaps
 
-- Emotion instructions are ignored until `instruct_arg` in the worker's `models.yaml` is set.
+- Tone instructions (`instruct`) work with preset voices only; the worker passes them to the model under the name set in `instruct_arg` in its `models.yaml`.
 - The fp32 0.6B cloning model is untested on the GTX 1070.
 - SMQ and IAM images are arm64-only.

@@ -30,12 +30,12 @@ Goal: a self-hosted, ElevenLabs-like text-to-speech service for several users, r
 Verified end to end on the real servers: sign in through the login page, a preset job through the queue and the GPU worker, playback in the browser.
 
 1. Check the rest on the real setup: a clone job (the fp32 0.6B model on the 1070), the Effects panel, and the idle unload (GPU memory drops after 5 minutes).
-2. Fix what breaks. The likely spot left is the `instruct_arg` name for emotions.
+2. Fix what breaks.
 3. Start Phase 4.
 
 ## Open questions and known gaps
 
-- Emotion instructions are ignored until `instruct_arg` in `models.yaml` is set to the real argument name.
+- Tone instructions for preset voices are wired up but not yet confirmed by ear on the real GPU.
 - The fp32 0.6B cloning model has not been confirmed on the GTX 1070.
 - SMQ and IAM images are arm64-only.
 - The login page only redirects back to hosts on its allowlist (`localhost`, `*.lhamacorp.com`, ...), so the frontend must be opened on such a hostname, not a bare IP.
