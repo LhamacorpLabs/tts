@@ -68,7 +68,8 @@ def test_bad_conversations_are_refused(client, tokens):
     assert talk(client, alice, [line("nobody")]).status_code == 404
     assert talk(client, alice, [line(kind="conversation")]).status_code == 422
     assert talk(client, alice, [line()] * 41).status_code == 422
-    assert talk(client, alice, [line(text="a" * 1600), line(text="b" * 1500)]).status_code == 422
+    assert talk(client, alice, [line(text="a" * 300), line(text="b" * 301)]).status_code == 422
+    assert talk(client, alice, [line(text="a" * 300), line(text="b" * 300)]).status_code == 201
     assert talk(client, alice, [line()], gap_seconds=9).status_code == 422
     theirs = add_voice(client, tokens["bob"]).json()
     assert talk(client, alice, [line(), line(theirs["id"], "Hi", "clone")]).status_code == 404
@@ -140,3 +141,13 @@ def test_losing_the_role_stops_retries(settings, world, tokens):
     world.users["tester"]["roles"] = ["USER"]
     headers = {"Authorization": f"Bearer {world.issue_token('tester')}"}
     assert client.post(f"/api/jobs/{job['id']}/retry", headers=headers).status_code == 403
+
+
+def test_a_shared_conversation_lists_each_speaker_once_in_speaking_order(client, tokens, drain):
+    alice = tokens["alice"]
+    voice = add_voice(client, alice, name="Mine").json()
+    job = talk(client, alice, [line("ryan"), line(voice["id"], "Hi.", "clone"), line("ryan")]).json()
+    drain()
+    link = client.post(f"/api/jobs/{job['id']}/shares", json={}, headers=alice).json()
+    shared = client.get(f"/api/public/{link['id']}").json()
+    assert shared["speakers"] == [{"name": "ryan", "image_url": None}, {"name": "Mine", "image_url": None}]

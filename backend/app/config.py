@@ -68,7 +68,7 @@ class Settings:
     text_extended_roles: tuple[str, ...] = ("TESTER", "MODERATOR", "ADMIN")
     chunk_chars: int = 300
     conversation_roles: tuple[str, ...] = ("TESTER",)   # who gets conversations (higher roles too); empty turns it off
-    max_conversation_chars: int = 3000    # all lines of a conversation together, the same for everyone
+    max_conversation_chars: int = 600     # all lines of a conversation together, the same for everyone
     max_conversation_lines: int = 40
     max_queued_per_user: int = 5
     token_cache_seconds: int = 60
@@ -112,7 +112,7 @@ class Settings:
             max_text_chars_extended=int(env.get("MAX_TEXT_CHARS_EXTENDED", "500")),
             text_extended_roles=tuple(r.strip().upper() for r in env.get("TEXT_EXTENDED_ROLES", "TESTER,MODERATOR,ADMIN").split(",") if r.strip()),
             conversation_roles=tuple(r.strip().upper() for r in env.get("CONVERSATION_ROLES", "TESTER").split(",") if r.strip()),
-            max_conversation_chars=int(env.get("MAX_CONVERSATION_CHARS", "3000")),
+            max_conversation_chars=int(env.get("MAX_CONVERSATION_CHARS", "600")),
             max_conversation_lines=int(env.get("MAX_CONVERSATION_LINES", "40")),
             max_queued_per_user=int(env.get("MAX_QUEUED_PER_USER", "5")),
             storage_quota_bytes=int(float(env.get("STORAGE_QUOTA_MB", "100")) * 1_000_000),

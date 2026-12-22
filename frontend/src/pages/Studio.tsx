@@ -11,7 +11,7 @@ import Drawer, { useDrawer } from "../components/Drawer";
 import EffectsPanel from "../components/EffectsPanel";
 import ConversationEditor, { ScriptDraft, draftFromJob, loadScript, saveScript } from "../components/ConversationEditor";
 import { GenRing, GenWave } from "../components/GenProgress";
-import { Avatar, Icon, Wave, fmtDuration, speakerColors } from "../ui";
+import { Avatar, AvatarStack, Icon, Wave, fmtDuration, speakerColors, speakersOf } from "../ui";
 import { useAudioPlayer } from "../useAudioPlayer";
 import { usePoll } from "../usePoll";
 
@@ -272,7 +272,9 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
                       onClick={() => player.toggle(j.id, j.audio_url!)}><Icon name={player.playing === j.id ? "pause" : "play"} size={12} /></button>
                   ) : j.state === "running" ? <GenRing done={j.progress.done} total={j.progress.total} />
                     : <span className="lead-icon" aria-hidden="true"><Icon name={j.state === "queued" ? "clock" : "x"} size={15} /></span>}
-                  <span className="who"><Avatar name={j.voice_label} src={j.kind === "clone" ? imageFor(j.voice) : null} /><span className="ellip">{j.voice_label}</span></span>
+                  <span className="who">{j.lines
+                    ? <AvatarStack speakers={speakersOf(j.lines, imageFor)} />
+                    : <Avatar name={j.voice_label} src={j.kind === "clone" ? imageFor(j.voice) : null} />}<span className="ellip">{j.voice_label}</span></span>
                   {j.state === "done"
                     ? <button className="excerpt" title={j.text} aria-pressed={selected?.id === j.id} onClick={() => setSelectedId(j.id)}>{j.text}</button>
                     : <span className="excerpt" title={j.text}>{j.state === "failed" ? j.error : j.text}</span>}
@@ -319,7 +321,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
       </section>
 
       <Drawer drawer={drawer} label="Effects">
-        <EffectsPanel key={selected?.id ?? "none"} job={selected} onClose={drawer.hide} onChange={onFxChange} onSaved={(clip) => { setSelectedId(clip.id); void refresh(); }} />
+        <EffectsPanel key={selected?.id ?? "none"} job={selected} imageFor={imageFor} onClose={drawer.hide} onChange={onFxChange} onSaved={(clip) => { setSelectedId(clip.id); void refresh(); }} />
       </Drawer>
       {pendingDelete && (
         <ConfirmDialog title="Delete this generation?" onCancel={() => setPendingDelete(null)}

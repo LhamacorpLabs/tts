@@ -31,6 +31,13 @@ test("a public link shows the player with no sign-in and no login token", async 
   expect(new Headers((init as RequestInit | undefined)?.headers).get("Authorization")).toBeNull();
 });
 
+test("a shared conversation shows the avatars of everyone in it", async () => {
+  openShare(() => json({ ...READY, voice_label: "Anna, Ben", speakers: [{ name: "Anna", image_url: "https://img.test/a.png" }, { name: "Ben", image_url: null }] }));
+  const stack = await screen.findByRole("img", { name: "Anna, Ben" });
+  expect(stack.children).toHaveLength(2);
+  expect(stack.querySelector("img")).toHaveAttribute("src", "https://img.test/a.png");
+});
+
 test("the download button appears only when the owner allowed it", async () => {
   openShare(() => json(READY));
   const link = await screen.findByRole("link", { name: /Download WAV/ });
