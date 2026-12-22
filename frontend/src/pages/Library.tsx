@@ -99,14 +99,15 @@ export default function Library({ config, onUse, onOpenVoices }: { config: AppCo
                   <span className="mmeta">{v.uses.toLocaleString("en-US")} {v.uses === 1 ? "use" : "uses"}{v.visibility === "link" && " · Link only"}</span>
                   {v.description && <span className="mdesc" tabIndex={0} title={v.description}>{v.description}</span>}
                 </div>
+                {/* The menu comes first, so the mic or add button lines up on every card. */}
+                {v.added && !v.mine && !justAdded.includes(v.id) && <MoreMenu label={`More actions for ${v.name}`} items={[
+                  { label: "Remove", icon: <Icon name="trash" />, onSelect: () => void toggle(v) },
+                ]} />}
                 {justAdded.includes(v.id)
                   ? <button key="added" className="madd done" aria-label={`${v.name} added`} aria-disabled="true"><Icon name="check" size={16} /></button>
                   : v.mine || v.added
                     ? <UseVoiceButton name={v.name} onUse={() => onUse(v.id)} />
                     : <button key="add" className="madd" aria-label={`Add ${v.name} to my voices`} title="Add to my voices" onClick={() => toggle(v)}><Icon name="plus" size={16} /></button>}
-                {v.added && !v.mine && !justAdded.includes(v.id) && <MoreMenu label={`More actions for ${v.name}`} items={[
-                  { label: "Remove", icon: <Icon name="trash" />, onSelect: () => void toggle(v) },
-                ]} />}
               </article>
             );
           })}
