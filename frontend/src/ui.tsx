@@ -17,30 +17,27 @@ function usePlayhead(player: Player | undefined, id: string | undefined): number
   return value;
 }
 
-function voiceHue(name: string): number {
+// A stable colour per name, so a voice looks the same everywhere.
+export function voiceGradient(name: string): string {
   let h = 0;
   for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) % 360;
-  return h;
+  return `linear-gradient(135deg, hsl(${h} 80% 68%), hsl(${(h + 60) % 360} 70% 52%))`;
 }
 
-/** The one colour a voice is drawn in where a gradient will not do, such as its stretch of a conversation's waveform. */
-export function voiceColor(name: string): string {
-  return `hsl(${voiceHue(name)} 75% 62%)`;
+// Colours that tell the speakers of one conversation apart (--spk-1 to --spk-8 in styles.css). They go by who speaks
+// first, not by name: colours taken from names can come out nearly the same. Keys are "preset:ryan" or "clone:<id>".
+export function speakerPalette(keys: string[]): Map<string, string> {
+  return new Map([...new Set(keys)].map((key, i) => [key, `var(--spk-${(i % 8) + 1})`]));
 }
 
 // A colour for each of `count` waveform bars: the voice speaking at that point of the clip, or none during a pause.
-export function speakerColors(lines: { label: string; span?: [number, number] }[], count: number): (string | undefined)[] {
+export function speakerColors(lines: { kind: string; voice: string; span?: [number, number] }[], count: number): (string | undefined)[] {
+  const palette = speakerPalette(lines.map((l) => `${l.kind}:${l.voice}`));
   return Array.from({ length: count }, (_, i) => {
     const at = (i + 0.5) / count;
     const line = lines.find((l) => l.span && at >= l.span[0] && at < l.span[1]);
-    return line && voiceColor(line.label);
+    return line && palette.get(`${line.kind}:${line.voice}`);
   });
-}
-
-// A stable colour per name, so a voice looks the same everywhere.
-export function voiceGradient(name: string): string {
-  const h = voiceHue(name);
-  return `linear-gradient(135deg, hsl(${h} 80% 68%), hsl(${(h + 60) % 360} 70% 52%))`;
 }
 
 /** A voice's picture when it has one, otherwise its gradient. */

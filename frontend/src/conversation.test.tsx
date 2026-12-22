@@ -78,9 +78,16 @@ test("parseScript keeps unnamed rows with the speaker above and ignores times li
   expect(parseScript("Ana: We meet at\n10:30 sharp.\n\nBen: Fine.")).toEqual([{ name: "Ana", text: "We meet at 10:30 sharp." }, { name: "Ben", text: "Fine." }]);
 });
 
-test("each waveform bar takes the colour of whoever speaks there", () => {
-  const colors = speakerColors([{ label: "a", span: [0, 0.4] }, { label: "b", span: [0.6, 1] }], 10);
-  expect(new Set(colors.slice(0, 4)).size).toBe(1);
-  expect(colors[4]).toBeUndefined();
-  expect(colors[9]).not.toBe(colors[0]);
+test("waveform colours go by who speaks first, so speakers never look alike", () => {
+  const line = (voice: string, span: [number, number]) => ({ kind: "preset", voice, span });
+  // dylan and eric would get nearly the same colour if it came from their names.
+  const colors = speakerColors([line("dylan", [0, 0.3]), line("eric", [0.4, 0.6]), line("dylan", [0.7, 1])], 10);
+  expect(colors).toEqual(["var(--spk-1)", "var(--spk-1)", "var(--spk-1)", undefined, "var(--spk-2)", "var(--spk-2)", undefined, "var(--spk-1)", "var(--spk-1)", "var(--spk-1)"]);
+});
+
+test("each line of the script carries its speaker's colour", async () => {
+  const user = await open();
+  await user.click(await screen.findByRole("button", { name: "Add line" }));
+  const color = (n: number) => screen.getByRole("textbox", { name: `Text of line ${n}` }).parentElement!.style.getPropertyValue("--spk");
+  await waitFor(() => expect([color(1), color(2), color(3)]).toEqual(["var(--spk-1)", "var(--spk-2)", "var(--spk-1)"]));
 });

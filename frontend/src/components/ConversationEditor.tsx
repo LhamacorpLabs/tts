@@ -1,6 +1,6 @@
-import { KeyboardEvent, useState } from "react";
+import { CSSProperties, KeyboardEvent, useState } from "react";
 import { AppConfig, Job, NewConversation } from "../api";
-import { Icon } from "../ui";
+import { Icon, speakerPalette } from "../ui";
 import VoiceBar, { VoiceOption } from "./VoiceBar";
 
 // `voice` is "preset:aiden" or "clone:<id>", as in the single-voice editor; empty until one is picked.
@@ -60,6 +60,8 @@ export default function ConversationEditor({ config, draft, onChange, options, r
   const filled = lines.map((line, i) => ({ ...line, voice: voiceOf(line, i), text: line.text.trim() })).filter((l) => l.text);
   const chars = filled.reduce((sum, l) => sum + l.text.length, 0);
   const voices = new Set(lines.map(voiceOf)).size;
+  // The same colours the finished waveform will have. Only lines with text are sent, so they decide the order.
+  const palette = speakerPalette([...filled.map((l) => l.voice), ...lines.map(voiceOf)]);
   const missing = ready && filled.some((l) => !known(l.voice));
   const tooLong = chars > config.max_conversation_chars;
   const canGenerate = canSubmit && ready && filled.length > 0 && !missing && !tooLong && filled.length <= config.max_conversation_lines;
@@ -109,7 +111,7 @@ export default function ConversationEditor({ config, draft, onChange, options, r
       {lines.map((line, i) => {
         const voice = voiceOf(line, i);
         return (
-          <div className="script-line" key={line.id}>
+          <div className="script-line" key={line.id} style={{ "--spk": palette.get(voice) } as CSSProperties}>
             <div className="script-voice"><VoiceBar compact label={`Voice of line ${i + 1}`} value={voice} options={options} onChange={(v) => patch(line.id, { voice: v })} /></div>
             <textarea className="script-text" rows={1} value={line.text} placeholder="What do they say?" aria-label={`Text of line ${i + 1}`}
               onChange={(e) => patch(line.id, { text: e.target.value })} />
