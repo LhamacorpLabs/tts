@@ -156,7 +156,7 @@ export default function Analytics({ isAdmin }: { isAdmin: boolean }) {
   const { totals: t, previous: p } = s;
   const rate = successRate(t), prevRate = successRate(p);
   const series = (f: (d: Stats["daily"][number]) => number) => s.daily.map(f);
-  const clones = s.kinds.clone, presets = s.kinds.preset, all = Math.max(t.jobs, 1);
+  const clones = s.kinds.clone, presets = s.kinds.preset, talks = s.kinds.conversation ?? 0, all = Math.max(t.jobs, 1);
   const langMax = Math.max(...s.languages.map((l) => l.count), 1), voiceMax = Math.max(...s.voices.map((v) => v.count), 1);
   const w = s.wait;
 
@@ -179,8 +179,8 @@ export default function Analytics({ isAdmin }: { isAdmin: boolean }) {
         </section>
         <section className="an-card an-s4">
           <div><h2>Preset vs cloned voices</h2><p className="sub">Share of generations</p></div>
-          <div className="an-split" aria-hidden="true"><i style={{ width: `${(presets / all) * 100}%`, background: "var(--accent)" }} /><i style={{ width: `${(clones / all) * 100}%`, background: "#8FB4FF" }} /></div>
-          <div className="an-nums"><div><b>{pct(presets, all)}%</b><span>Preset · {n0(presets)}</span></div><div><b style={{ color: "#8FB4FF" }}>{pct(clones, all)}%</b><span>Cloned · {n0(clones)}</span></div></div>
+          <div className="an-split" aria-hidden="true"><i style={{ width: `${(presets / all) * 100}%`, background: "var(--accent)" }} /><i style={{ width: `${(clones / all) * 100}%`, background: "#8FB4FF" }} /><i style={{ width: `${(talks / all) * 100}%`, background: "#E3A6FF" }} /></div>
+          <div className="an-nums"><div><b>{pct(presets, all)}%</b><span>Preset · {n0(presets)}</span></div><div><b style={{ color: "#8FB4FF" }}>{pct(clones, all)}%</b><span>Cloned · {n0(clones)}</span></div>{talks > 0 && <div><b style={{ color: "#E3A6FF" }}>{pct(talks, all)}%</b><span>Conversations · {n0(talks)}</span></div>}</div>
           <div><h2 style={{ marginBottom: 12 }}>Languages</h2><Bars rows={s.languages} max={langMax} label={(c) => `${pct(c, all)}%`} /></div>
         </section>
 

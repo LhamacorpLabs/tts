@@ -35,7 +35,7 @@ def test_breakdowns_heatmap_and_queue_wait():
     rows = [row(voice_label="Anna", kind="clone", language="German"), row(), row(),
             row(started_at="2026-12-20T10:03:00+00:00")]      # waited 180 s
     s = build_stats(rows, 7, NOW)
-    assert s["kinds"] == {"preset": 3, "clone": 1}
+    assert s["kinds"] == {"preset": 3, "clone": 1, "conversation": 0}
     assert s["voices"][0] == {"name": "aiden", "kind": "preset", "count": 3}
     assert s["languages"][0] == {"name": "English", "count": 3}
     assert s["heatmap"][6][10] == 4                            # Sunday 10:00 UTC

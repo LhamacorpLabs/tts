@@ -16,6 +16,9 @@ class AuthUnavailable(Exception):
     pass
 
 
+ROLE_RANK = {"TESTER": 1, "MODERATOR": 2, "ADMIN": 3}
+
+
 @dataclass(frozen=True)
 class User:
     id: str
@@ -38,6 +41,18 @@ class User:
         if any(role in settings.text_extended_roles for role in self.roles):
             return max(settings.max_text_chars, settings.max_text_chars_extended)
         return settings.max_text_chars
+
+    def has_at_least(self, allowed: tuple[str, ...]) -> bool:
+        """True with one of these roles or a higher one: ADMIN > MODERATOR > TESTER. So whatever testers can see,
+        moderators and admins can too. An empty list allows nobody."""
+        if not allowed:
+            return False
+        lowest = min((ROLE_RANK[role] for role in allowed if role in ROLE_RANK), default=None)
+        return any(role in allowed or (lowest is not None and ROLE_RANK.get(role, 0) > lowest) for role in self.roles)
+
+    def can_converse(self, settings) -> bool:
+        """Conversation mode is behind a toggle: settings.conversation_roles, and every role above those."""
+        return self.has_at_least(settings.conversation_roles)
 
     @property
     def can_manage_workers(self) -> bool:

@@ -24,6 +24,22 @@ export function voiceGradient(name: string): string {
   return `linear-gradient(135deg, hsl(${h} 80% 68%), hsl(${(h + 60) % 360} 70% 52%))`;
 }
 
+// Colours that tell the speakers of one conversation apart (--spk-1 to --spk-8 in styles.css). They go by who speaks
+// first, not by name: colours taken from names can come out nearly the same. Keys are "preset:ryan" or "clone:<id>".
+export function speakerPalette(keys: string[]): Map<string, string> {
+  return new Map([...new Set(keys)].map((key, i) => [key, `var(--spk-${(i % 8) + 1})`]));
+}
+
+// A colour for each of `count` waveform bars: the voice speaking at that point of the clip, or none during a pause.
+export function speakerColors(lines: { kind: string; voice: string; span?: [number, number] }[], count: number): (string | undefined)[] {
+  const palette = speakerPalette(lines.map((l) => `${l.kind}:${l.voice}`));
+  return Array.from({ length: count }, (_, i) => {
+    const at = (i + 0.5) / count;
+    const line = lines.find((l) => l.span && at >= l.span[0] && at < l.span[1]);
+    return line && palette.get(`${line.kind}:${line.voice}`);
+  });
+}
+
 /** A voice's picture when it has one, otherwise its gradient. */
 export function Avatar({ name, size = 20, square = false, src }: { name: string; size?: number; square?: boolean; src?: string | null }) {
   const style = { width: size, height: size, ...(square ? { borderRadius: size * 0.3 } : {}) };
@@ -62,8 +78,8 @@ export function waveHeights(seed: string, peaks: number[] | null | undefined, co
 }
 
 // With `play`, the bars fill as the clip plays and a click on the waveform jumps to that point.
-export function Wave({ seed, peaks, count = 18, amp = 7.5, big = false, play }:
-  { seed: string; peaks?: number[] | null; count?: number; amp?: number; big?: boolean; play?: { player: Player; id: string; path: string } }) {
+export function Wave({ seed, peaks, count = 18, amp = 7.5, big = false, play, colors }:
+  { seed: string; peaks?: number[] | null; count?: number; amp?: number; big?: boolean; play?: { player: Player; id: string; path: string }; colors?: (string | undefined)[] }) {
   const real = !!peaks && peaks.length > 0;
   const bars = waveHeights(seed, peaks, count, amp);
   const played = playedBars(count, usePlayhead(play?.player, play?.id));
@@ -73,7 +89,8 @@ export function Wave({ seed, peaks, count = 18, amp = 7.5, big = false, play }:
   });
   return (
     <span className={`wave${big ? " big" : ""}${real ? " real" : ""}${seek ? " seek" : ""}`} aria-hidden="true" onClick={seek}>
-      {bars.map((b, i) => <i key={i} className={i < played ? "played" : undefined} style={{ height: b }} />)}
+      {bars.map((b, i) => <i key={i} className={i < played ? "played" : undefined}
+        style={{ height: b, ...(colors?.[i] ? { background: colors[i], opacity: i < played ? 1 : 0.55 } : {}) }} />)}
     </span>
   );
 }

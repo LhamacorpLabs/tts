@@ -2,8 +2,11 @@
 // Signing in happens on the shared login page (see session.ts).
 
 export interface Session { token: string; username: string; roles: string[]; expires: string }
+// One line of a conversation. `span` is where it sits in the finished clip, as fractions of its length.
+export interface ScriptLine { kind: "preset" | "clone"; voice: string; label: string; text: string; instruct: string | null; span?: [number, number] }
 export interface Job {
-  id: string; kind: "preset" | "clone"; voice: string; voice_label: string; text: string; language: string
+  lines?: ScriptLine[]; gap_seconds?: number
+  id: string; kind: "preset" | "clone" | "conversation"; voice: string; voice_label: string; text: string; language: string
   instruct: string | null; state: "queued" | "running" | "done" | "failed" | "cancelled"; error: string | null
   duration_seconds: number | null; created_at: string; owner: string
   favorite?: boolean; size_bytes?: number | null; progress: { done: number; total: number }; audio_url?: string; peaks?: number[] | null; shares?: number
@@ -23,7 +26,7 @@ export interface LibraryVoice {
 export interface Voices { presets: { id: string; name: string }[]; clones: CloneVoice[]; library?: LibraryVoice[] }
 export interface AppConfig {
   kinds: string[]; presets: string[]; languages: string[]; consent_text: string
-  max_text_chars: number; max_queued_per_user: number; reference_seconds: { min: number; max: number }
+  max_text_chars: number; max_queued_per_user: number; conversation_enabled?: boolean; max_conversation_chars: number; max_conversation_lines: number; reference_seconds: { min: number; max: number }
 }
 export interface Storage { used_bytes: number; quota_bytes: number; breakdown?: { audio: number; voices: number; share_copies: number } }   // quota_bytes 0: no limit
 export interface QueueStatus {
@@ -98,6 +101,8 @@ export const getJobsPage = async (query: JobQuery): Promise<{ rows: Job[]; total
 export const setFavorite = (id: string, favorite: boolean) => json<Job>(`/api/jobs/${id}/favorite`, { method: favorite ? "PUT" : "DELETE" });
 export const createJob = (body: { kind: string; voice: string; text: string; language: string; instruct?: string }) =>
   json<Job>("/api/jobs", { method: "POST", body: JSON.stringify(body) });
+export interface NewConversation { kind: "conversation"; language: string; gap_seconds: number; lines: { kind: string; voice: string; text: string; instruct?: string }[] }
+export const createConversation = (body: NewConversation) => json<Job>("/api/jobs", { method: "POST", body: JSON.stringify(body) });
 export const retryJob = (id: string) => json<Job>(`/api/jobs/${id}/retry`, { method: "POST" });
 export const cancelJob = (id: string) => json<Job>(`/api/jobs/${id}/cancel`, { method: "POST" });
 export const deleteJob = async (id: string) => { await call(`/api/jobs/${id}`, { method: "DELETE" }); };
@@ -229,7 +234,7 @@ export interface StatTotals { jobs: number; done: number; failed: number; cancel
 export interface Stats {
   days: number; generated_at: string; totals: StatTotals; previous: StatTotals
   daily: ({ date: string } & Omit<StatTotals, "users">)[]
-  kinds: { preset: number; clone: number }
+  kinds: { preset: number; clone: number; conversation?: number }
   languages: { name: string; count: number }[]
   voices: { name: string; kind: "preset" | "clone"; count: number }[]
   heatmap: number[][]

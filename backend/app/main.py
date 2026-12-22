@@ -27,6 +27,7 @@ from . import peaks as waveform
 from .images import ALLOWED_TYPES, MAX_BYTES as MAX_IMAGE_BYTES, ImageClient, ImageError
 from .effects import Effects, render_wav, to_mp3
 from .remote import RemoteManager
+from . import conversation
 from . import shares as sharing
 from .workers import ManagerFactory, WorkerPool, check_worker_url
 from .smq import SmqClient, SmqError
@@ -39,12 +40,21 @@ JOB_FIELDS = ("id", "kind", "voice", "voice_label", "text", "language", "instruc
               "duration_seconds", "created_at", "started_at", "finished_at")
 
 
-class JobCreate(BaseModel):
+class ScriptLine(BaseModel):
     kind: str          # "preset" or "clone"
-    voice: str         # preset speaker name, or the id of one of your cloned voices
+    voice: str
     text: str
+    instruct: str | None = None
+
+
+class JobCreate(BaseModel):
+    kind: str          # "preset", "clone" or "conversation"
+    voice: str = ""    # preset speaker name, or the id of one of your cloned voices
+    text: str = ""
     language: str = "English"
     instruct: str | None = None
+    lines: list[ScriptLine] = []       # conversation only: it replaces voice, text and instruct
+    gap_seconds: float = Field(default=0.4, ge=0, le=conversation.MAX_GAP_SECONDS)   # conversation only
 
 
 class VoiceRename(BaseModel):
@@ -119,6 +129,9 @@ def job_view(job: dict, peaks: list[int] | None = None) -> dict:
     view["owner"] = job["owner_name"]
     view["favorite"] = bool(job["favorite"])
     view["progress"] = {"done": job["progress_done"], "total": job["progress_total"]}
+    if job["kind"] == "conversation":
+        script = json.loads(job["script"])
+        view["lines"], view["gap_seconds"] = script["lines"], script["gap"]
     if job["state"] == "done":
         view["audio_url"] = f"/api/jobs/{job['id']}/audio"
         view["size_bytes"] = job["size_bytes"]
@@ -337,6 +350,9 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         return {"kinds": catalog["kinds"], "presets": catalog["presets"], "languages": catalog["languages"],
                 "consent_text": settings.consent_text, "max_text_chars": user.max_text_chars(settings),
                 "max_queued_per_user": settings.max_queued_per_user,
+                "conversation_enabled": user.can_converse(settings),
+                "max_conversation_chars": settings.max_conversation_chars,
+                "max_conversation_lines": settings.max_conversation_lines,
                 "reference_seconds": {"min": settings.min_ref_seconds, "max": settings.max_ref_seconds}}
 
     @app.get("/api/storage")
@@ -546,29 +562,59 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
 
     # --- jobs -----------------------------------------------------------------------------------------------
 
+    def voice_label_for(user_id: str, kind: str, voice: str, instruct: str | None) -> str:
+        """Check that this user may speak with this voice, and return the name to show for it."""
+        if kind not in ("preset", "clone") or kind not in catalog["kinds"]:
+            raise HTTPException(422, f"Unknown kind '{kind}'.")
+        if kind == "preset":
+            if voice not in catalog["presets"]:
+                raise HTTPException(404, f"Unknown preset voice '{voice}'.")
+            return voice
+        if instruct:
+            raise HTTPException(422, "Style instructions only work with preset voices.")
+        return voice_for_use(user_id, voice)["name"]
+
+    def check_conversation_access(user: User) -> None:
+        if not user.can_converse(settings):
+            raise HTTPException(403, "Conversations are not available for your account yet.")
+
+    def script_for(user: User, body: JobCreate) -> list[dict]:
+        check_conversation_access(user)
+        if not body.lines:
+            raise HTTPException(422, "Add at least one line.")
+        if len(body.lines) > settings.max_conversation_lines:
+            raise HTTPException(422, f"A conversation can have at most {settings.max_conversation_lines} lines.")
+        texts = [line.text.strip() for line in body.lines]
+        if not all(texts):
+            raise HTTPException(422, "Every line needs some text.")
+        if sum(map(len, texts)) > settings.max_conversation_chars:
+            raise HTTPException(422, f"The conversation is longer than {settings.max_conversation_chars} characters.")
+        return [{"kind": line.kind, "voice": line.voice, "label": voice_label_for(user.id, line.kind, line.voice, line.instruct),
+                 "text": text, "instruct": line.instruct or None} for line, text in zip(body.lines, texts)]
+
     @app.post("/api/jobs", status_code=201)
     def create_job(body: JobCreate, user: User = Depends(get_user)):
-        if body.kind not in ("preset", "clone") or body.kind not in catalog["kinds"]:
+        if body.kind not in ("preset", "clone", "conversation"):
             raise HTTPException(422, f"Unknown kind '{body.kind}'.")
-        text = body.text.strip()
-        if not text:
-            raise HTTPException(422, "The text is empty.")
-        limit = user.max_text_chars(settings)
-        if len(text) > limit:
-            raise HTTPException(422, f"The text is longer than {limit} characters.")
         if body.language not in catalog["languages"]:
             raise HTTPException(422, f"Unsupported language '{body.language}'.")
-        if body.kind == "preset":
-            if body.voice not in catalog["presets"]:
-                raise HTTPException(404, f"Unknown preset voice '{body.voice}'.")
-            label = body.voice
+        script = None
+        if body.kind == "conversation":
+            lines = script_for(user, body)
+            voice, instruct = "", None
+            label, text = conversation.label(lines), conversation.transcript(lines)
+            script = json.dumps({"gap": body.gap_seconds, "lines": lines})
         else:
-            if body.instruct:
-                raise HTTPException(422, "Style instructions only work with preset voices.")
-            label = voice_for_use(user.id, body.voice)["name"]
+            text, voice, instruct = body.text.strip(), body.voice, body.instruct or None
+            if not text:
+                raise HTTPException(422, "The text is empty.")
+            limit = user.max_text_chars(settings)
+            if len(text) > limit:
+                raise HTTPException(422, f"The text is longer than {limit} characters.")
+            label = voice_label_for(user.id, body.kind, voice, instruct)
         check_job_quota(user)
-        job = store.create_job(owner_id=user.id, owner_name=user.username, kind=body.kind, voice=body.voice,
-                               voice_label=label, text=text, language=body.language, instruct=body.instruct or None)
+        job = store.create_job(owner_id=user.id, owner_name=user.username, kind=body.kind, voice=voice,
+                               voice_label=label, text=text, language=body.language, instruct=instruct, script=script)
         return jview(enqueue(job))
 
     def enqueue(job: dict) -> dict:
@@ -587,9 +633,14 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         job = job_for(user, job_id)
         if job["state"] not in ("failed", "cancelled"):
             raise HTTPException(409, "Only a failed or cancelled job can be retried.")
-        if job["kind"] == "clone":
+        if job["kind"] == "conversation":
+            check_conversation_access(user)
+        used = json.loads(job["script"])["lines"] if job["kind"] == "conversation" else [job]
+        for line in used:
+            if line["kind"] != "clone":
+                continue
             try:
-                voice_for_use(job["owner_id"], job["voice"])
+                voice_for_use(job["owner_id"], line["voice"])
             except HTTPException:
                 raise HTTPException(404, "The cloned voice for this job no longer exists or is no longer shared with you.")
         check_job_quota(user)
@@ -653,7 +704,8 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         job = store.create_finished_job(
             owner_id=user.id, owner_name=user.username, kind=source["kind"], voice=source["voice"], voice_label=source["voice_label"],
             text=source["text"], language=source["language"], instruct=source["instruct"], raw_path=str(target),
-            duration=sf.info(target).duration, peaks=waveform.dumps(waveform.peaks_for_file(str(target))), size_bytes=len(rendered), job_id=clip_id)
+            duration=sf.info(target).duration, peaks=waveform.dumps(waveform.peaks_for_file(str(target))), size_bytes=len(rendered), job_id=clip_id,
+            script=source["script"])
         return jview(job)
 
     # --- share links ----------------------------------------------------------------------------------------
