@@ -289,9 +289,11 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
             raise HTTPException(404, "Voice not found")
         return voice
 
-    def lview(voice: dict, user: User, uses: int | None = None) -> dict:
+    def lview(voice: dict, user: User, uses: int | None = None, added: bool | None = None) -> dict:
+        """Lists pass `uses` and `added`, looked up once for all their voices."""
         n = store.voice_uses([voice["id"]]).get(voice["id"], 0) if uses is None else uses
-        view = library_view(voice, uses=n, added=store.has_added(user.id, voice["id"]), mine=voice["owner_id"] == user.id)
+        has = store.has_added(user.id, voice["id"]) if added is None else added
+        view = library_view(voice, uses=n, added=has, mine=voice["owner_id"] == user.id)
         view["image_url"] = images.thumb_url(voice["image_id"]) if voice["image_id"] else None
         return view
 
@@ -373,10 +375,11 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
     @app.get("/api/voices")
     def list_voices(user: User = Depends(get_user)):
         mine = store.list_voices(user.id)
-        uses = store.voice_uses([v["id"] for v in mine])
+        added = store.list_added_voices(user.id)
+        uses = store.voice_uses([v["id"] for v in mine + added])
         return {"presets": [{"id": name, "name": name} for name in catalog["presets"]],
                 "clones": [vview(v, uses.get(v["id"], 0)) for v in mine],
-                "library": [lview(v, user) for v in store.list_added_voices(user.id)],
+                "library": [lview(v, user, uses.get(v["id"], 0), True) for v in added],
                 "favorites": store.list_favorite_voices(user.id)}
 
     @app.put("/api/favorite-voices/{kind}/{voice_id}", status_code=204)
@@ -521,7 +524,8 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         if needle:
             voices = [v for v in voices if needle in f"{v['name']} {v['description'] or ''} {v['shared_by'] or v['owner_name']} {v['language'] or ''}".lower()]
         uses = store.voice_uses([v["id"] for v in voices])
-        return sorted((lview(v, user, uses.get(v["id"], 0)) for v in voices), key=lambda v: -v["uses"])
+        added = store.added_ids(user.id)
+        return sorted((lview(v, user, uses.get(v["id"], 0), v["id"] in added) for v in voices), key=lambda v: -v["uses"])
 
     @app.get("/api/library/{voice_id}")
     def library_voice(voice_id: str, user: User = Depends(get_user)):
