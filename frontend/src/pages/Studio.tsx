@@ -49,14 +49,10 @@ function useIsPhone(): boolean {
   return m;
 }
 
-const PAGE_SIZE = 10;
-
-// The page numbers to show: the first, the last and the ones around the current page, with null where some are skipped.
-function pageList(page: number, count: number): (number | null)[] {
-  const keep = new Set([0, count - 1, page - 1, page, page + 1].filter((n) => n >= 0 && n < count));
-  const out: (number | null)[] = [];
-  [...keep].sort((a, b) => a - b).forEach((n, i, all) => { if (i > 0 && n - all[i - 1] > 1) out.push(null); out.push(n); });
-  return out;
+const PAGE_SIZES = [10, 25, 50];
+const PAGE_SIZE_KEY = "tts.pageSize";
+function loadPageSize(): number {
+  try { const n = Number(localStorage.getItem(PAGE_SIZE_KEY)); return PAGE_SIZES.includes(n) ? n : PAGE_SIZES[0]; } catch { return PAGE_SIZES[0]; }
 }
 
 export default function Studio({ config, isAdmin, initialVoice }: { config: AppConfig; isAdmin: boolean; initialVoice: string | null }) {
@@ -64,6 +60,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const [jobs, setJobs] = useState<Job[]>([]);        // the current page of the list
   const [activeJobs, setActiveJobs] = useState<Job[]>([]);   // every queued or running job, whatever page is shown
   const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(loadPageSize);   // audios per page, remembered on this browser
   const [total, setTotal] = useState(0);   // jobs matching the filter, over all pages
   const [loadedKey, setLoadedKey] = useState("");   // which list (filter, search, page) the rows on screen belong to
   const [storage, setStorage] = useState<Storage | null>(null);
@@ -123,22 +120,22 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const [busy, setBusy] = useState(false);
   const player = useAudioPlayer();
 
-  const listKey = `${all}|${filter}|${needle}|${page}`;
+  const listKey = `${all}|${filter}|${needle}|${page}|${pageSize}`;
   const listKeyRef = useRef(listKey);
   listKeyRef.current = listKey;
   const loading = loadedKey !== listKey;   // the list is being switched, as opposed to the quiet refresh every few seconds
   const refresh = useCallback(async () => {
-    const key = `${all}|${filter}|${needle}|${page}`;
+    const key = `${all}|${filter}|${needle}|${page}|${pageSize}`;
     getStorage().then(setStorage).catch(() => {});   // a meter that cannot load is simply not shown
     const state = filter === "active" || filter === "done" ? filter : "all";
     const [{ rows, total }, active] = await Promise.all([
-      getJobsPage({ limit: PAGE_SIZE, offset: page * PAGE_SIZE, all, favorite: filter === "favorites", state, q: needle }),
+      getJobsPage({ limit: pageSize, offset: page * pageSize, all, favorite: filter === "favorites", state, q: needle }),
       all ? Promise.resolve([]) : getJobs({ limit: 50, state: "active" }),
     ]);
     if (key !== listKeyRef.current) return;   // the filter changed while this was loading; its rows are not wanted
-    if (rows.length === 0 && page > 0) { setPage(Math.max(0, Math.ceil(total / PAGE_SIZE) - 1)); return; }   // the last page emptied out
+    if (rows.length === 0 && page > 0) { setPage(Math.max(0, Math.ceil(total / pageSize) - 1)); return; }   // the last page emptied out
     setTotal(total); setJobs(rows); setActiveJobs(active); setLoadedKey(key);
-  }, [all, filter, needle, page]);
+  }, [all, filter, needle, page, pageSize]);
   usePoll(refresh, 5000);
   // usePoll only ticks on its timer, so a new filter, search or page would wait up to 5s; fetch it straight away.
   const firstFetch = useRef(true);
@@ -161,7 +158,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
     ...(voices?.library?.map((c) => ({ value: `clone:${c.id}`, name: c.name, group: "Shared with you", note: `by ${c.owner}`, image: c.image_url })) ?? []),
     ...(voices?.presets.map((p) => ({ value: `preset:${p.id}`, name: p.name, group: "Presets" })) ?? []),
   ].map((o) => ({ ...o, favorite: voices?.favorites?.includes(o.value) }));
-  const pageCount = Math.ceil(total / PAGE_SIZE);
+  const pageCount = Math.ceil(total / pageSize);
   // The pager sits under the list, so a short last page would pull it up. Reserve room for the rows it lacks, as tall as
   // the ones it has (rows differ in height, so a full page is never used as the yardstick). The loading rows take the height
   // of the list they replace, so nothing jumps while a page loads.
@@ -173,13 +170,18 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
     if (loading || !el) return;
     const rows = [...el.children] as HTMLElement[];
     const content = rows.reduce((sum, r) => sum + r.offsetHeight, 0);
-    setReserve(pageCount > 1 && rows.length > 0 && rows.length < PAGE_SIZE ? Math.round((content / rows.length) * PAGE_SIZE) : 0);
+    setReserve(pageCount > 1 && rows.length > 0 && rows.length < pageSize ? Math.round((content / rows.length) * pageSize) : 0);
     setLastH(el.offsetHeight);
-  }, [loading, jobs, pageCount, phone]);
+  }, [loading, jobs, pageCount, pageSize, phone]);
   const listHead = useRef<HTMLDivElement>(null);
   function goToPage(n: number) {
     setPage(n);
     if (phone) listHead.current?.scrollIntoView({ block: "start", behavior: "smooth" });   // the list is long on a phone; start the new page at its top
+  }
+  function changePageSize(n: number) {
+    setPage(Math.floor((page * pageSize) / n));   // stay where the first audio on screen is
+    setPageSize(n);
+    try { localStorage.setItem(PAGE_SIZE_KEY, String(n)); } catch { /* storage unavailable */ }
   }
   const atLimit = activeJobs.length >= config.max_queued_per_user;
   const shownJobs = jobs;
@@ -347,19 +349,24 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
             })}
           </div>
         )}
-        {pageCount > 1 && (
-          <nav className="pager" aria-label="Pages">
-            <button className="btn" disabled={page === 0} aria-label="Previous page" onClick={() => goToPage(page - 1)}>←</button>
-            {phone ? (   // too many numbers for a narrow screen: one control that also jumps to any page
-              <label className="pager-jump mono small">
-                <select value={page} aria-label="Page" onChange={(e) => goToPage(Number(e.target.value))}>
+        {total > PAGE_SIZES[0] && (   // with fewer than the smallest page there is nothing to page or to choose
+          <div className="pager">
+            <span className="pager-range mono small">{page * pageSize + 1}–{Math.min(total, (page + 1) * pageSize)} of {total}</span>
+            {pageCount > 1 && (
+              <nav className="pager-nav" aria-label="Pages">
+                <button className="btn" disabled={page === 0} aria-label="Previous page" onClick={() => goToPage(page - 1)}>←</button>
+                <select className="mono small" value={page} aria-label="Page" onChange={(e) => goToPage(Number(e.target.value))}>
                   {Array.from({ length: pageCount }, (_, n) => <option key={n} value={n}>Page {n + 1} of {pageCount}</option>)}
                 </select>
-              </label>
-            ) : pageList(page, pageCount).map((n, i) => n === null ? <span key={`gap${i}`} className="mono small" aria-hidden="true">…</span>
-              : <button key={n} className="btn" aria-pressed={n === page} aria-label={`Page ${n + 1}`} aria-current={n === page ? "page" : undefined} onClick={() => goToPage(n)}>{n + 1}</button>)}
-            <button className="btn" disabled={page >= pageCount - 1} aria-label="Next page" onClick={() => goToPage(page + 1)}>→</button>
-          </nav>
+                <button className="btn" disabled={page >= pageCount - 1} aria-label="Next page" onClick={() => goToPage(page + 1)}>→</button>
+              </nav>
+            )}
+            <label className="pager-size mono small">Per page
+              <select className="mono small" value={pageSize} onChange={(e) => changePageSize(Number(e.target.value))}>
+                {PAGE_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
+              </select>
+            </label>
+          </div>
         )}
       </section>
 

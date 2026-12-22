@@ -30,11 +30,15 @@ test("changing page or filter fetches straight away instead of waiting for the n
   const user = userEvent.setup();
 
   expect((await screen.findAllByText("Line 1")).length).toBeGreaterThan(0);
-  expect(screen.getByRole("button", { name: "Page 3" })).toBeInTheDocument();     // the page count comes from X-Total-Count
+  expect(screen.getByRole("option", { name: "Page 3 of 3" })).toBeInTheDocument();     // the page count comes from X-Total-Count
 
-  await user.click(screen.getByRole("button", { name: "Page 2" }));
+  await user.selectOptions(screen.getByRole("combobox", { name: "Page" }), "Page 2 of 3");
   expect((await screen.findAllByText("Line 11")).length).toBeGreaterThan(0);                // well inside the 5 second poll interval
   expect(jobUrls.some((u) => u.includes("offset=10"))).toBe(true);
+
+  await user.selectOptions(screen.getByRole("combobox", { name: "Per page" }), "25");
+  await waitFor(() => expect(jobUrls.some((u) => u.includes("limit=25") && u.includes("offset=0"))).toBe(true));
+  expect(localStorage.getItem("tts.pageSize")).toBe("25");
 
   await user.click(screen.getByRole("button", { name: "★ Favorites" }));
   await waitFor(() => expect(jobUrls.some((u) => u.includes("favorite=true") && u.includes("offset=0"))).toBe(true));   // and back on page 1
