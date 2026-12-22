@@ -159,20 +159,14 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
     ...(voices?.presets.map((p) => ({ value: `preset:${p.id}`, name: p.name, group: "Presets" })) ?? []),
   ].map((o) => ({ ...o, favorite: voices?.favorites?.includes(o.value) }));
   const pageCount = Math.ceil(total / pageSize);
-  // The pager sits under the list, so a short last page would pull it up. Reserve room for the rows it lacks, as tall as
-  // the ones it has (rows differ in height, so a full page is never used as the yardstick). The loading rows take the height
-  // of the list they replace, so nothing jumps while a page loads.
+  // The loading rows take the height of the list they replace, so the pager doesn't jump while a page loads.
+  // A short page is left short: padding it to a full one left a large empty box at 25 or 50 per page.
   const listRef = useRef<HTMLDivElement>(null);
-  const [reserve, setReserve] = useState(0);
   const [lastH, setLastH] = useState(0);
   useLayoutEffect(() => {
     const el = listRef.current;
-    if (loading || !el) return;
-    const rows = [...el.children] as HTMLElement[];
-    const content = rows.reduce((sum, r) => sum + r.offsetHeight, 0);
-    setReserve(pageCount > 1 && rows.length > 0 && rows.length < pageSize ? Math.round((content / rows.length) * pageSize) : 0);
-    setLastH(el.offsetHeight);
-  }, [loading, jobs, pageCount, pageSize, phone]);
+    if (!loading && el) setLastH(el.offsetHeight);
+  }, [loading, jobs, phone]);
   const listHead = useRef<HTMLDivElement>(null);
   function goToPage(n: number) {
     setPage(n);
@@ -296,7 +290,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
         {loading ? <div className="list" role="status" aria-label="Loading jobs" style={{ minHeight: pageCount > 1 ? lastH : undefined }}>{[0, 1, 2, 3].map((i) => <div key={i} className="job skel" aria-hidden="true"><i className="sk-dot" /><i className="sk-bar" style={{ width: 90 }} /><i className="sk-bar grow" /><i className="sk-bar" style={{ width: 60 }} /></div>)}</div>
           : jobs.length === 0 && filter === "all" && !needle ? <p className="empty">Nothing yet. Your generated audio will show up here.</p>
           : shownJobs.length === 0 ? <p className="empty">No jobs match{needle ? " your search" : " this filter"}.</p> : (
-          <div className="list" ref={listRef} style={{ minHeight: reserve || undefined }}>
+          <div className="list" ref={listRef}>
             {shownJobs.map((j) => {
               const active = j.state === "queued" || j.state === "running";
               const rowItems = (j: Job): MenuItem[] => [
