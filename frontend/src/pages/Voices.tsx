@@ -4,6 +4,7 @@ import Library from "./Library";
 import ConfirmDialog from "../components/ConfirmDialog";
 import MoreMenu from "../components/MoreMenu";
 import ShareVoiceDialog from "../components/ShareVoiceDialog";
+import UseVoiceButton from "../components/UseVoiceButton";
 import { Avatar, Icon } from "../ui";
 import { useAudioPlayer } from "../useAudioPlayer";
 import { usePoll } from "../usePoll";
@@ -189,7 +190,7 @@ export default function Voices({ config, tab, onTab, onUse }: { config: AppConfi
                       <span className="mplay-icon"><Icon name={playing ? "pause" : "play"} size={14} /></span>
                     </button>
                     <div className="vwho"><strong className="vname one">{v.name}</strong><VoiceStatus voice={v} /></div>
-                    <button className="muse" aria-label={`Use ${v.name} in Studio`} onClick={() => onUse(v.id)}>Use</button>
+                    <UseVoiceButton name={v.name} onUse={() => onUse(v.id)} />
                     <MoreMenu label={`More actions for ${v.name}`} items={[
                       { label: isShared(v) ? "Sharing settings" : "Share", icon: <Icon name="globe" />, onSelect: () => setSharing(v) },
                       { label: "Rename", icon: <Icon name="edit" />, onSelect: () => rename(v.id, v.name) },

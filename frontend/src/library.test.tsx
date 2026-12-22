@@ -181,6 +181,14 @@ test("your voices can be searched and filtered", async () => {
   expect(screen.getByRole("button", { name: "Use Anna in Studio" })).toBeInTheDocument();
 });
 
+test("the mic on a voice card opens the Studio with that voice", async () => {
+  clones = [{ id: "c1", name: "Studio take", ref_text: "hello", created_at: "2026-12-01T00:00:00Z", audio_url: "/x", peaks: null, visibility: "private" }];
+  const user = await signIn();
+  await user.click(await screen.findByRole("button", { name: "Voices" }));
+  await user.click(await screen.findByRole("button", { name: "Use Studio take in Studio" }));
+  expect(await screen.findByRole("button", { name: /^Voice .*Studio take/ })).toBeInTheDocument();
+});
+
 test("Escape closes the voice menu", async () => {
   clones = [{ id: "c1", name: "Studio take", ref_text: "hello", created_at: "2026-12-01T00:00:00Z", audio_url: "/x", peaks: null, visibility: "private" }];
   const user = await signIn();
