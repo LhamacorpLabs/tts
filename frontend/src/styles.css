@@ -671,7 +671,7 @@ table.an-t { width: 100%; border-collapse: collapse; font-size: 13px; }
 @media (max-width: 700px) {
   .pager { grid-template-columns: 1fr auto; }
   .pager-nav { grid-column: 1 / -1; grid-row: 1; justify-self: center; }
-  .pager-nav .btn { flex: 0 0 56px; min-height: 44px; }
+  .pager-nav .btn { flex: none; width: 56px; min-height: 44px; }   /* a width, not a flex-basis: Safari leaves a basis out when sizing the control, and the last arrow was cut off */
   .pager-range { grid-row: 2; }
   .pager-size { grid-column: 2; grid-row: 2; }
   .pager select { height: 44px; }
