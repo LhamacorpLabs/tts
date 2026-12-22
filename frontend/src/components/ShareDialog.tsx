@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
+import { useModal } from "../a11y";
 import { Effects, Job, Share, createShare, getShares, isNeutral, revokeShare, shareUrl } from "../api";
 import { Icon } from "../ui";
 
@@ -89,11 +90,8 @@ export default function ShareDialog({ job, fx, onClose, onChanged }: { job: Job;
   const [showText, setShowText] = useState(false);
   const [confirming, setConfirming] = useState<string | null>(null);
 
-  useEffect(() => {
-    const onEsc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", onEsc);
-    return () => window.removeEventListener("keydown", onEsc);
-  }, [onClose]);
+  const box = useRef<HTMLDivElement>(null);
+  useModal(box, onClose);
 
   const reload = () => getShares(job.id).then(setShares).catch((e) => setError(e.message));
   useEffect(() => { if (step.kind === "manage") void reload(); }, [step.kind]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -120,7 +118,7 @@ export default function ShareDialog({ job, fx, onClose, onChanged }: { job: Job;
   const active = shares?.filter((s) => !s.expired).length ?? 0;
   return (
     <div className="modal-scrim" onClick={onClose}>
-      <div className="dialog sharedlg" role="dialog" aria-modal="true" aria-labelledby="share-title" onClick={(e) => e.stopPropagation()}>
+      <div className="dialog sharedlg" ref={box} role="dialog" aria-modal="true" aria-labelledby="share-title" onClick={(e) => e.stopPropagation()}>
         <div className="dialog-head">
           <div>
             <h2 id="share-title">{title}</h2>

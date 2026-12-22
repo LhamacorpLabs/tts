@@ -146,7 +146,9 @@ export default function ConversationEditor({ config, draft, onChange, options, r
         <span className="spacer" />
         {slots && <span className="slots mono small" title="Jobs you can have waiting at once">{slots}</span>}
         <span className={`counter mono${tooLong ? " error" : ""}`}>{chars.toLocaleString()} / {config.max_conversation_chars.toLocaleString()}</span>
-        <button type="button" className="btn primary" disabled={!canGenerate} onClick={generate}>Generate</button>
+        <button type="button" className="btn primary" disabled={!canGenerate} onClick={generate}>
+          Generate<kbd className="mono" aria-hidden="true">{/mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent) ? "⌘ ↵" : "Ctrl ↵"}</kbd>
+        </button>
       </div>
     </div>
   );

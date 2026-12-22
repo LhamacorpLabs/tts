@@ -1,4 +1,5 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useState, useRef } from "react";
+import { useModal } from "../a11y";
 import { GpuWorker, ProbeResult, addWorker, probeWorker, updateWorker } from "../api";
 import { Icon } from "../ui";
 
@@ -12,11 +13,8 @@ export default function WorkerDialog({ worker, onClose, onSaved }:
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    const onEsc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", onEsc);
-    return () => window.removeEventListener("keydown", onEsc);
-  }, [onClose]);
+  const box = useRef<HTMLFormElement>(null);
+  useModal(box, onClose);
 
   async function run(action: () => Promise<void>) {
     setBusy(true); setError("");
@@ -38,12 +36,12 @@ export default function WorkerDialog({ worker, onClose, onSaved }:
   const title = worker ? "Edit worker" : "Add a worker";
   return (
     <div className="modal-scrim" onClick={onClose}>
-      <form className="dialog wdialog" role="dialog" aria-modal="true" aria-labelledby="wdlg-title" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
+      <form className="dialog wdialog" ref={box} role="dialog" aria-modal="true" aria-labelledby="wdlg-title" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
         <div className="dialog-head">
           <h2 id="wdlg-title">{title}</h2>
           <button type="button" className="iconbtn" aria-label="Close" onClick={onClose}><Icon name="x" size={16} /></button>
         </div>
-        <label>Name<input autoFocus value={name} onChange={(e) => setName(e.target.value)} required maxLength={60} placeholder="gpu-2" /></label>
+        <label>Name<input data-autofocus value={name} onChange={(e) => setName(e.target.value)} required maxLength={60} placeholder="gpu-2" /></label>
         <label>Address<input value={url} onChange={(e) => setUrl(e.target.value)} required placeholder="http://192.168.178.165:9000" /></label>
         <label>Token<input type="password" value={token} onChange={(e) => setToken(e.target.value)} required={!worker} autoComplete="off"
           placeholder={worker ? "Leave empty to keep the saved token" : ""} /></label>

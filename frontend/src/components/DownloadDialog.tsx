@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useState, useRef } from "react";
+import { useModal } from "../a11y";
 import { Job } from "../api";
 import { Icon, fmtDuration } from "../ui";
 import { fmtBytes } from "./StorageMeter";
@@ -7,11 +8,8 @@ export type DownloadFormat = "wav" | "mp3";
 
 export default function DownloadDialog({ job, onPick, onCancel }: { job: Job; onPick: (format: DownloadFormat) => void; onCancel: () => void }) {
   const [format, setFormat] = useState<DownloadFormat>("wav");
-  useEffect(() => {
-    const onEsc = (e: KeyboardEvent) => { if (e.key === "Escape") onCancel(); };
-    window.addEventListener("keydown", onEsc);
-    return () => window.removeEventListener("keydown", onEsc);
-  }, [onCancel]);
+  const box = useRef<HTMLDivElement>(null);
+  useModal(box, onCancel);
 
   const hint = format === "wav"
     ? `Lossless, studio quality${job.size_bytes ? ` · ${fmtBytes(job.size_bytes)}` : ""}`
@@ -19,7 +17,7 @@ export default function DownloadDialog({ job, onPick, onCancel }: { job: Job; on
 
   return (
     <div className="modal-scrim" onClick={onCancel}>
-      <div className="dialog dldlg" role="dialog" aria-modal="true" aria-labelledby="dl-title" onClick={(e) => e.stopPropagation()}>
+      <div className="dialog dldlg" ref={box} role="dialog" aria-modal="true" aria-labelledby="dl-title" onClick={(e) => e.stopPropagation()}>
         <div className="dialog-head">
           <div>
             <h2 id="dl-title">Download audio</h2>
@@ -35,7 +33,7 @@ export default function DownloadDialog({ job, onPick, onCancel }: { job: Job; on
         <p className="muted small hint">{hint}</p>
         <div className="dialog-actions">
           <button className="btn" onClick={onCancel}>Cancel</button>
-          <button className="btn primary" autoFocus onClick={() => onPick(format)}>Download {format.toUpperCase()}</button>
+          <button className="btn primary" data-autofocus onClick={() => onPick(format)}>Download {format.toUpperCase()}</button>
         </div>
       </div>
     </div>

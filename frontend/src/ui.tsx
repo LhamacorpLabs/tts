@@ -1,4 +1,5 @@
 import { CSSProperties, ReactNode, useEffect, useState } from "react";
+import { seekSlider } from "./a11y";
 import type { useAudioPlayer } from "./useAudioPlayer";
 
 type Player = ReturnType<typeof useAudioPlayer>;
@@ -103,13 +104,18 @@ export function Wave({ seed, peaks, count = 18, amp = 7.5, big = false, play, co
   { seed: string; peaks?: number[] | null; count?: number; amp?: number; big?: boolean; play?: { player: Player; id: string; path: string }; colors?: (string | undefined)[] }) {
   const real = !!peaks && peaks.length > 0;
   const bars = waveHeights(seed, peaks, count, amp);
-  const played = playedBars(count, usePlayhead(play?.player, play?.id));
+  const playhead = usePlayhead(play?.player, play?.id);
+  const [sought, setSought] = useState<number | null>(null);   // where the keys last jumped to, while the audio catches up
+  useEffect(() => { setSought(null); }, [playhead]);
+  const at = sought ?? playhead;
+  const played = playedBars(count, at);
   const seek = play && ((e: React.MouseEvent<HTMLSpanElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
     if (box.width > 0) void play.player.seek(play.id, play.path, (e.clientX - box.left) / box.width);
   });
   return (
-    <span className={`wave${big ? " big" : ""}${real ? " real" : ""}${seek ? " seek" : ""}`} aria-hidden="true" onClick={seek}>
+    <span className={`wave${big ? " big" : ""}${real ? " real" : ""}${seek ? " seek" : ""}`} onClick={seek}
+      {...(play ? seekSlider("Playback position", at, (to) => { setSought(to); void play.player.seek(play.id, play.path, to); }, () => void play.player.toggle(play.id, play.path)) : { "aria-hidden": true })}>
       {bars.map((b, i) => <i key={i} className={i < played ? "played" : undefined}
         style={{ height: b, ...(colors?.[i] ? { background: colors[i], opacity: i < played ? 1 : 0.55 } : {}) }} />)}
     </span>

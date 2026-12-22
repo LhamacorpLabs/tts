@@ -46,7 +46,13 @@ function DailyChart({ daily, days }: { daily: Stats["daily"]; days: number }) {
   const step = days <= 7 ? 1 : days <= 30 ? 5 : 14;
   const d = hover === null ? null : daily[hover];
   return (
-    <div className="an-chart" onMouseLeave={() => setHover(null)}>
+    <div className="an-chart" onMouseLeave={() => setHover(null)} tabIndex={0} role="group" aria-label="Daily chart. Use the left and right arrow keys to read each day."
+      onFocus={() => setHover((h) => h ?? daily.length - 1)} onBlur={() => setHover(null)}
+      onKeyDown={(e) => {
+        const at = hover ?? daily.length - 1, last = daily.length - 1;
+        const to = e.key === "ArrowLeft" ? at - 1 : e.key === "ArrowRight" ? at + 1 : e.key === "Home" ? 0 : e.key === "End" ? last : null;
+        if (to !== null) { e.preventDefault(); setHover(Math.min(last, Math.max(0, to))); }
+      }}>
       <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Generations per day, by final state">
         {[0, 1, 2, 3, 4].map((i) => <g key={i}><line className="gl" x1={L} x2={W} y1={y((max / 4) * i)} y2={y((max / 4) * i)} /><text x={L - 8} y={y((max / 4) * i) + 4} textAnchor="end">{Math.round((max / 4) * i)}</text></g>)}
         {daily.map((day, i) => {
@@ -92,15 +98,29 @@ function Bars({ rows, max, label }: { rows: { name: string; count: number; clone
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 function Heatmap({ grid }: { grid: number[][] }) {
   const max = Math.max(...grid.flat(), 1);
+  const [sel, setSel] = useState<[number, number] | null>(null);   // the cell being read with the keyboard: [day, hour]
+  const tell = (d: number, h: number) => `${WEEKDAYS[d]} ${String(h).padStart(2, "0")}:00 · ${grid[d][h]} jobs`;
+  function onKeyDown(e: React.KeyboardEvent) {
+    const [d, h] = sel ?? [0, 0];
+    const move: Record<string, [number, number]> = { ArrowUp: [d - 1, h], ArrowDown: [d + 1, h], ArrowLeft: [d, h - 1], ArrowRight: [d, h + 1], Home: [d, 0], End: [d, 23] };
+    const to = move[e.key];
+    if (!to) return;
+    e.preventDefault();
+    setSel([Math.min(grid.length - 1, Math.max(0, to[0])), Math.min(23, Math.max(0, to[1]))]);
+  }
   return (
-    <div className="an-heat" role="img" aria-label="Jobs by weekday and hour, UTC">
-      <span />{Array.from({ length: 24 }, (_, h) => <span className="hh" key={h}>{h % 3 === 0 ? String(h).padStart(2, "0") : ""}</span>)}
-      {grid.map((row, d) => [
-        <span className="hl" key={`l${d}`}>{WEEKDAYS[d]}</span>,
-        ...row.map((v, h) => <span className="c" key={`${d}-${h}`} title={`${WEEKDAYS[d]} ${String(h).padStart(2, "0")}:00 · ${v} jobs`}
-          style={{ "--a": v ? 0.08 + (v / max) * 0.87 : 0.03 } as React.CSSProperties} />),
-      ])}
-    </div>
+    <>
+      <div className="an-heat" tabIndex={0} role="group" aria-label="Jobs by weekday and hour, UTC. Use the arrow keys to read each hour."
+        onFocus={() => setSel((s) => s ?? [0, 0])} onBlur={() => setSel(null)} onKeyDown={onKeyDown}>
+        <span />{Array.from({ length: 24 }, (_, h) => <span className="hh" key={h}>{h % 3 === 0 ? String(h).padStart(2, "0") : ""}</span>)}
+        {grid.map((row, d) => [
+          <span className="hl" key={`l${d}`}>{WEEKDAYS[d]}</span>,
+          ...row.map((v, h) => <span className={`c${sel?.[0] === d && sel[1] === h ? " sel" : ""}`} key={`${d}-${h}`} title={tell(d, h)}
+            style={{ "--a": v ? 0.08 + (v / max) * 0.87 : 0.03 } as React.CSSProperties} />),
+        ])}
+      </div>
+      <p className="sub an-read" role="status">{sel ? tell(sel[0], sel[1]) : ""}</p>
+    </>
   );
 }
 

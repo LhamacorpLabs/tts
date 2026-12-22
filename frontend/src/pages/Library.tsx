@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppConfig, LibraryVoice, addLibraryVoice, getLibrary, getLibraryVoice, removeLibraryVoice } from "../api";
+import { useModal } from "../a11y";
 import MoreMenu from "../components/MoreMenu";
 import SharePicker from "../components/SharePicker";
 import UseVoiceButton from "../components/UseVoiceButton";
@@ -17,6 +18,8 @@ export default function Library({ config, onUse, onOpenVoices }: { config: AppCo
   const [q, setQ] = useState("");
   const [error, setError] = useState("");
   const [sharing, setSharing] = useState(false);
+  const shareBox = useRef<HTMLDivElement>(null);
+  useModal(shareBox, () => setSharing(false), sharing);
   const [scope, setScope] = useState<"all" | "mine">("all");
   const [lang, setLang] = useState("");                                 // "" = every language
   const [sort, setSort] = useState<Sort>("uses");
@@ -94,13 +97,13 @@ export default function Library({ config, onUse, onOpenVoices }: { config: AppCo
                   <strong className="vname one">{v.name}</strong>
                   <span className="mmeta">by {owner}{v.language && ` · ${v.language}`}</span>
                   <span className="mmeta">{v.uses.toLocaleString("en-US")} {v.uses === 1 ? "use" : "uses"}{v.visibility === "link" && " · Link only"}</span>
-                  {v.description && <span className="mdesc" title={v.description}>{v.description}</span>}
+                  {v.description && <span className="mdesc" tabIndex={0} title={v.description}>{v.description}</span>}
                 </div>
                 {justAdded.includes(v.id)
-                  ? <button className="madd done" aria-label={`${v.name} added`} disabled><Icon name="check" size={16} /></button>
+                  ? <button key="added" className="madd done" aria-label={`${v.name} added`} aria-disabled="true"><Icon name="check" size={16} /></button>
                   : v.mine || v.added
                     ? <UseVoiceButton name={v.name} onUse={() => onUse(v.id)} />
-                    : <button className="madd" aria-label={`Add ${v.name} to my voices`} title="Add to my voices" onClick={() => toggle(v)}><Icon name="plus" size={16} /></button>}
+                    : <button key="add" className="madd" aria-label={`Add ${v.name} to my voices`} title="Add to my voices" onClick={() => toggle(v)}><Icon name="plus" size={16} /></button>}
                 {v.added && !v.mine && !justAdded.includes(v.id) && <MoreMenu label={`More actions for ${v.name}`} items={[
                   { label: "Remove", icon: <Icon name="trash" />, onSelect: () => void toggle(v) },
                 ]} />}
@@ -110,7 +113,7 @@ export default function Library({ config, onUse, onOpenVoices }: { config: AppCo
         </div>
       {sharing && (
         <div className="modal-scrim" onClick={() => setSharing(false)}>
-          <div className="dialog wide" role="dialog" aria-modal="true" aria-label="Share a voice" onClick={(e) => e.stopPropagation()}>
+          <div ref={shareBox} className="dialog wide" role="dialog" aria-modal="true" aria-label="Share a voice" onClick={(e) => e.stopPropagation()}>
             <SharePicker config={config} active onClose={() => setSharing(false)} onDone={() => { setSharing(false); void refresh(); }} onOpenVoices={() => { setSharing(false); onOpenVoices(); }} />
           </div>
         </div>

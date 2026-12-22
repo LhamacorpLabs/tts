@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { EffectPreset, Effects, Job, NEUTRAL_EFFECTS, deleteEffectPreset, fetchAudioUrl, getEffectPresets, isNeutral, renderAudioUrl, saveEffectPreset, saveEffectsClip } from "../api";
 import { Avatar, AvatarStack, Icon, fmtDuration, playedBars, speakersOf, waveHeights } from "../ui";
 import { BUILT_IN_PRESETS } from "../effectPresets";
+import { seekSlider } from "../a11y";
 import { useCompare } from "../useCompare";
 import CopyTextButton from "./CopyTextButton";
 
@@ -113,7 +114,7 @@ export default function EffectsPanel({ job, onClose, onChange, onSaved, imageFor
           {job && <p className="fx-line" tabIndex={0} aria-label="Text of this clip" title={job.text}>{job.text}</p>}
         </div>
         {job && <CopyTextButton text={job.text} label="Copy full text" onFail={setError} />}
-        <button className="icon-btn fx-close" aria-label="Close effects" onClick={onClose}><Icon name="x" /></button>
+        <button data-autofocus className="icon-btn fx-close" aria-label="Close effects" onClick={onClose}><Icon name="x" /></button>
       </div>
       {!job ? <p className="empty">Select a finished clip to adjust it.</p> : (
         <>
@@ -121,7 +122,7 @@ export default function EffectsPanel({ job, onClose, onChange, onSaved, imageFor
             <div className="fx-transport">
               <button type="button" className="play" aria-label={player.playing ? "Pause preview" : "Play preview"} onClick={player.toggle}>
                 <Icon name={player.playing ? "pause" : "play"} size={14} /></button>
-              <span className="fx-bars" aria-hidden="true" onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); if (box.width > 0) player.seek((e.clientX - box.left) / box.width); }}>
+              <span className="fx-bars" {...seekSlider("Preview position", player.progress, player.seek, player.toggle)} onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); if (box.width > 0) player.seek((e.clientX - box.left) / box.width); }}>
                 {heights.map((h, i) => <i key={i} className={i < played ? "played" : undefined} style={{ height: h }} />)}
               </span>
               <span className="mono small muted">{fmtDuration(player.seconds)}</span>
