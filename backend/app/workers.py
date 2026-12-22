@@ -164,7 +164,7 @@ class WorkerPool:
         if not entries:
             return []
         with ThreadPoolExecutor(len(entries)) as pool:
-            ups = list(pool.map(lambda e: e.consumer.manager.available(), entries))
+            ups = list(pool.map(lambda e: e.consumer.manager.status(), entries))
         return [(e.row, e.consumer, up) for e, up in zip(entries, ups)]
 
     def views(self) -> list[dict]:

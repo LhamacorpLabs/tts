@@ -1,5 +1,5 @@
 import { KeyboardEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AppConfig, Effects, Job, NEUTRAL_EFFECTS, Voices, cancelJob, createConversation, createJob, deleteJob, downloadAudio, getJobs, getJobsPage, getStorage, getVoices, setVoiceFavorite, retryJob, setFavorite, Storage } from "../api";
+import { AppConfig, Effects, Job, NEUTRAL_EFFECTS, Voices, cancelJob, createConversation, createJob, deleteJob, downloadAudio, getJobs, getJobsPage, getVoices, setVoiceFavorite, retryJob, setFavorite } from "../api";
 import ConfirmDialog from "../components/ConfirmDialog";
 import CopyTextButton from "../components/CopyTextButton";
 import DownloadDialog from "../components/DownloadDialog";
@@ -14,6 +14,7 @@ import { GenRing, GenWave } from "../components/GenProgress";
 import { Avatar, AvatarStack, Icon, Wave, fmtDuration, speakerColors, speakersOf } from "../ui";
 import { useAudioPlayer } from "../useAudioPlayer";
 import { usePoll } from "../usePoll";
+import { reloadStorage, useStorage } from "../storageStore";
 
 function meta(j: Job): string {
   switch (j.state) {
@@ -63,7 +64,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const [pageSize, setPageSize] = useState(loadPageSize);   // audios per page, remembered on this browser
   const [total, setTotal] = useState(0);   // jobs matching the filter, over all pages
   const [loadedKey, setLoadedKey] = useState("");   // which list (filter, search, page) the rows on screen belong to
-  const [storage, setStorage] = useState<Storage | null>(null);
+  const storage = useStorage();
   const [all, setAll] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filter, setFilter] = useState<"all" | "active" | "done" | "favorites">("all");
@@ -124,9 +125,8 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const listKeyRef = useRef(listKey);
   listKeyRef.current = listKey;
   const loading = loadedKey !== listKey;   // the list is being switched, as opposed to the quiet refresh every few seconds
-  const refresh = useCallback(async () => {
+  const loadJobs = useCallback(async () => {
     const key = `${all}|${filter}|${needle}|${page}|${pageSize}`;
-    getStorage().then(setStorage).catch(() => {});   // a meter that cannot load is simply not shown
     const state = filter === "active" || filter === "done" ? filter : "all";
     const [{ rows, total }, active] = await Promise.all([
       getJobsPage({ limit: pageSize, offset: page * pageSize, all, favorite: filter === "favorites", state, q: needle }),
@@ -136,7 +136,13 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
     if (rows.length === 0 && page > 0) { setPage(Math.max(0, Math.ceil(total / pageSize) - 1)); return; }   // the last page emptied out
     setTotal(total); setJobs(rows); setActiveJobs(active); setLoadedKey(key);
   }, [all, filter, needle, page, pageSize]);
-  usePoll(refresh, 5000);
+  usePoll(loadJobs, 5000);
+  // After something you did, the storage figure may have moved as well as the list.
+  const refresh = useCallback(async () => { void reloadStorage(); await loadJobs(); }, [loadJobs]);
+  // The sidebar asks for it every so often; ask sooner when a job starts, finishes or leaves the list.
+  const ids = (rows: Job[]) => rows.map((j) => j.id).join();
+  const jobIds = loadedKey ? `${ids(activeJobs)}|${ids(jobs.filter((j) => j.state === "done"))}` : null;
+  useEffect(() => { if (jobIds !== null) void reloadStorage(); }, [jobIds]);
   // usePoll only ticks on its timer, so a new filter, search or page would wait up to 5s; fetch it straight away.
   const firstFetch = useRef(true);
   useEffect(() => {

@@ -22,6 +22,7 @@ beforeEach(() => {
     if (url === "/api/storage") return json(storage);
     if (url === "/api/voices") return json({ presets: [{ id: "aiden", name: "aiden" }], clones: [] });
     if (url === "/api/queue") return json({ queue: { available: 0, inFlight: 0, delayed: 0 }, gpu: true, loaded: null });
+    if (url.includes("state=active")) return json((jobs as { state: string }[]).filter((j) => j.state === "queued" || j.state === "running"));
     if (url.startsWith("/api/jobs")) return json(jobs);
     return json({}, 404);
   });
@@ -104,3 +105,18 @@ test("hovering or focusing the meter opens a card with what the usage is made of
   expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   storage = { used_bytes: 120_000_000, quota_bytes: 500_000_000 };
 });
+
+test("the meter is updated as soon as a job finishes, without waiting for the sidebar's turn", async () => {
+  const job = { id: "j1", kind: "preset", voice: "aiden", voice_label: "aiden", text: "hi", language: "English", instruct: null, state: "running",
+    error: null, duration_seconds: null, created_at: "", owner: "alice", progress: { done: 0, total: 1 } };
+  jobs = [job];
+  storage = { used_bytes: 1_000_000, quota_bytes: 500_000_000 };
+  await signIn();
+  expect(await screen.findByRole("button", { name: "Storage: 1.0 MB of 500 MB used" })).toBeInTheDocument();
+  storage = { used_bytes: 2_000_000, quota_bytes: 500_000_000 };
+  jobs = [{ ...job, state: "done", duration_seconds: 3, audio_url: "/api/jobs/j1/audio" }];
+  // The Studio looks at its jobs every 5 s; the sidebar asks for storage only every 15 s.
+  expect(await screen.findByRole("button", { name: "Storage: 2.0 MB of 500 MB used" }, { timeout: 8000 })).toBeInTheDocument();
+  jobs = [];
+  storage = { used_bytes: 120_000_000, quota_bytes: 500_000_000 };
+}, 12_000);
