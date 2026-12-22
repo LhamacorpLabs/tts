@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { ApiError, PublicShare, getPublicShare, unlockShare } from "../api";
-import { Avatar, Icon, Mark, Wave, fmtDuration } from "../ui";
+import { Avatar, AvatarStack, Icon, Mark, Wave, fmtDuration } from "../ui";
 import { usePublicPlayer } from "../usePublicPlayer";
 
 export const shareTokenFromPath = (path = window.location.pathname): string | null => {
@@ -86,7 +86,9 @@ function Listen({ share }: { share: PublicShare }) {
   const playing = player.playing !== null;
   return (
     <div className="share-listen">
-      <div className="share-who"><Avatar name={name} size={30} src={share.image_url} /><div><b>{name}</b>
+      <div className="share-who">{share.speakers && share.speakers.length > 1
+        ? <AvatarStack size={30} max={4} speakers={share.speakers.map((s) => ({ name: s.name, src: s.image_url }))} />
+        : <Avatar name={share.speakers?.[0].name ?? name} size={30} src={share.speakers?.[0].image_url ?? share.image_url} />}<div><b>{name}</b>
         <div className="muted small">{share.language} · {fmtDuration(share.duration_seconds ?? null)}</div></div></div>
       {share.text && <p className="share-quote">{share.text}</p>}
       <div className="share-player">

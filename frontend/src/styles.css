@@ -824,6 +824,10 @@ h1 { font-size: 28px; font-weight: 650; letter-spacing: -.025em; line-height: 1.
 @media (max-width: 900px), (max-height: 500px) and (pointer: coarse) { .inspector.drawer .fx-footer { bottom: calc(-24px - env(safe-area-inset-bottom)); margin-bottom: calc(-24px - env(safe-area-inset-bottom)); padding-bottom: calc(16px + env(safe-area-inset-bottom)); } }
 
 /* conversation mode */
+.avatar-stack { display: inline-flex; flex: none; isolation: isolate; }
+.avatar-stack > span { position: relative; display: inline-flex; border-radius: 50%; box-shadow: 0 0 0 2px var(--panel); }
+.avatar-stack > span + span { margin-left: calc(-1 * var(--overlap)); }
+.avatar-stack > .more { align-items: center; justify-content: center; background: var(--pop); color: var(--soft); font-weight: 600; }
 :root { --spk-1: #C8F169; --spk-2: #6FA8FF; --spk-3: #E3A6FF; --spk-4: #F5C26B; --spk-5: #FF8F85; --spk-6: #5FE0D0; --spk-7: #FF8CC6; --spk-8: #C9CBD6; }
 :root[data-theme=light] { --spk-1: #4F7F0A; --spk-2: #1F66D1; --spk-3: #8E3FC4; --spk-4: #B46A00; --spk-5: #C93A30; --spk-6: #00857A; --spk-7: #C42D7B; --spk-8: #555866; }
 .share-quote { white-space: pre-line; }

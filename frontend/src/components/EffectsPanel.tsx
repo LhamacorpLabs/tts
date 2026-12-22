@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { EffectPreset, Effects, Job, NEUTRAL_EFFECTS, deleteEffectPreset, fetchAudioUrl, getEffectPresets, isNeutral, renderAudioUrl, saveEffectPreset, saveEffectsClip } from "../api";
-import { Avatar, Icon, fmtDuration, playedBars, waveHeights } from "../ui";
+import { Avatar, AvatarStack, Icon, fmtDuration, playedBars, speakersOf, waveHeights } from "../ui";
 import { BUILT_IN_PRESETS } from "../effectPresets";
 import { useCompare } from "../useCompare";
 import CopyTextButton from "./CopyTextButton";
@@ -30,7 +30,7 @@ const same = (a: Effects, b: Effects) => (Object.keys(NEUTRAL_EFFECTS) as (keyof
 
 // Effects run on the server's CPU against the stored original, so the GPU is never involved and nothing is overwritten.
 // The parent gives this a new `key` per clip, so switching clips starts from a clean state.
-export default function EffectsPanel({ job, onClose, onChange, onSaved }: { job: Job | null; onClose: () => void; onChange?: (fx: Effects) => void; onSaved?: (clip: Job) => void }) {
+export default function EffectsPanel({ job, onClose, onChange, onSaved, imageFor }: { job: Job | null; onClose: () => void; onChange?: (fx: Effects) => void; onSaved?: (clip: Job) => void; imageFor?: (id: string) => string | null }) {
   const [fx, setFx] = useState<Effects>(NEUTRAL_EFFECTS);
   const [edited, setEdited] = useState<{ url: string; fx: Effects } | null>(null);   // the latest rendering, and what it was made with
   const [original, setOriginal] = useState<string | null>(null);   // the untouched clip, fetched when first played
@@ -105,7 +105,9 @@ export default function EffectsPanel({ job, onClose, onChange, onSaved }: { job:
     <div className="fx fx-compact">
       <h2 className="sr-only">Effects</h2>
       <div className="fx-head">
-        {job && <Avatar name={job.voice_label} size={36} />}
+        {job && (job.lines
+          ? <AvatarStack size={36} speakers={speakersOf(job.lines, imageFor)} />
+          : <Avatar name={job.voice_label} size={36} />)}
         <div className="grow">
           <div className="fx-title">{job ? job.voice_label : "Effects"}</div>
           {job && <p className="fx-line" tabIndex={0} aria-label="Text of this clip" title={job.text}>{job.text}</p>}

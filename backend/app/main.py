@@ -787,6 +787,18 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         return HTTPException(429, f"Too many attempts. Try again in {minutes} minute{'s' if minutes != 1 else ''}.",
                              headers={"Retry-After": str(seconds)})
 
+    def speakers_of(job: dict) -> list[dict] | None:
+        """Who is heard in a conversation, in the order they first speak, each with the picture of their voice if any."""
+        if job["kind"] != "conversation":
+            return None
+        lines = {(line["kind"], line["voice"]): line for line in json.loads(job["script"])["lines"]}   # one per voice
+        found = []
+        for (kind, voice_id), line in lines.items():
+            voice = store.get_voice(voice_id) if kind == "clone" else None
+            found.append({"name": line["label"],
+                          "image_url": images.thumb_url(voice["image_id"]) if voice and voice["image_id"] else None})
+        return found
+
     def public_view(share: dict, job: dict, access: str | None) -> dict:
         path = share["audio_path"] or job["raw_path"]
         if share["audio_path"]:
@@ -797,6 +809,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         voice = store.get_voice(job["voice"]) if job["kind"] == "clone" else None
         image = images.thumb_url(voice["image_id"]) if voice and voice["image_id"] else None
         return {"requires_pin": False, "voice_label": job["voice_label"], "image_url": image, "language": job["language"],
+                "speakers": speakers_of(job),
                 "duration_seconds": duration, "peaks": peaks, "allow_download": bool(share["allow_download"]),
                 "text": job["text"] if share["show_text"] else None, "audio_url": url}
 

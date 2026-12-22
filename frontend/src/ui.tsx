@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useState } from "react";
+import { CSSProperties, ReactNode, useEffect, useState } from "react";
 import type { useAudioPlayer } from "./useAudioPlayer";
 
 type Player = ReturnType<typeof useAudioPlayer>;
@@ -46,6 +46,27 @@ export function Avatar({ name, size = 20, square = false, src }: { name: string;
   return src
     ? <img className="avatar" src={src} alt="" style={{ ...style, objectFit: "cover" }} />
     : <span className="avatar" style={{ ...style, background: voiceGradient(name) }} aria-hidden="true" />;
+}
+
+export interface Speaker { name: string; src?: string | null }
+
+// The voices of a conversation, each once, in the order they first speak. `imageFor` finds a cloned voice's picture.
+export function speakersOf(lines: { kind: string; voice: string; label: string }[], imageFor?: (id: string) => string | null): Speaker[] {
+  const byVoice = new Map(lines.map((l) => [`${l.kind}:${l.voice}`, { name: l.label, src: l.kind === "clone" ? imageFor?.(l.voice) : null }]));
+  return [...byVoice.values()];
+}
+
+/** Several avatars overlapping, the first speaker on top. Past `max`, the rest are counted in a last circle. */
+export function AvatarStack({ speakers, size = 20, max = 3 }: { speakers: Speaker[]; size?: number; max?: number }) {
+  const shown = speakers.length > max ? speakers.slice(0, max - 1) : speakers;
+  const rest = speakers.length - shown.length;
+  return (
+    <span className="avatar-stack" role="img" aria-label={speakers.map((s) => s.name).join(", ")}
+      style={{ "--overlap": `${Math.round(size * 0.35)}px` } as CSSProperties}>
+      {shown.map((s, i) => <span key={i} style={{ zIndex: max - i }}><Avatar name={s.name} size={size} src={s.src} /></span>)}
+      {rest > 0 && <span className="avatar more" style={{ width: size, height: size, fontSize: Math.max(9, size * 0.38) }}>+{rest}</span>}
+    </span>
+  );
 }
 
 export function fmtDuration(seconds: number | null): string {
