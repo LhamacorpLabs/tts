@@ -23,7 +23,7 @@ export interface LibraryVoice {
   id: string; name: string; description: string; language: string | null; owner: string; visibility: Visibility
   shared_at: string | null; uses: number; added: boolean; mine: boolean
 }
-export interface Voices { presets: { id: string; name: string }[]; clones: CloneVoice[]; library?: LibraryVoice[] }
+export interface Voices { presets: { id: string; name: string }[]; clones: CloneVoice[]; library?: LibraryVoice[]; favorites?: string[] }
 export interface AppConfig {
   kinds: string[]; presets: string[]; languages: string[]; consent_text: string
   max_text_chars: number; max_queued_per_user: number; conversation_enabled?: boolean; max_conversation_chars: number; max_conversation_lines: number; reference_seconds: { min: number; max: number }
@@ -90,6 +90,11 @@ export const getStorage = () => json<Storage>("/api/storage");
 export const getVoices = () => json<Voices>("/api/voices").then((v) => ({
   ...v, clones: [...v.clones].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true })),
 }));
+// `voice` is "preset:<name>" or "clone:<id>".
+export const setVoiceFavorite = async (voice: string, favorite: boolean) => {
+  const [kind, id] = voice.split(/:(.*)/s);
+  await call(`/api/favorite-voices/${kind}/${encodeURIComponent(id)}`, { method: favorite ? "PUT" : "DELETE" });
+};
 export const getQueue = () => json<QueueStatus>("/api/queue");
 export interface JobQuery { limit?: number; offset?: number; all?: boolean; favorite?: boolean; state?: "all" | "active" | "done"; q?: string }
 const jobsPath = ({ limit = 50, offset = 0, all = false, favorite = false, state = "all", q = "" }: JobQuery = {}) =>

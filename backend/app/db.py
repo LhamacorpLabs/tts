@@ -35,6 +35,13 @@ CREATE TABLE IF NOT EXISTS voice_adds (
   PRIMARY KEY (user_id, voice_id)
 );
 
+-- The voices a user starred, keyed as the frontend's picker names them: "preset:<name>" or "clone:<id>".
+CREATE TABLE IF NOT EXISTS voice_favorites (
+  user_id TEXT NOT NULL,
+  voice TEXT NOT NULL,
+  PRIMARY KEY (user_id, voice)
+);
+
 CREATE TABLE IF NOT EXISTS jobs (
   id TEXT PRIMARY KEY,
   owner_id TEXT NOT NULL,
@@ -214,6 +221,15 @@ class Store:
     def delete_voice(self, voice_id: str) -> None:
         self._exec("DELETE FROM voices WHERE id=?", (voice_id,))
         self._exec("DELETE FROM voice_adds WHERE voice_id=?", (voice_id,))
+        self._exec("DELETE FROM voice_favorites WHERE voice=?", (f"clone:{voice_id}",))
+
+    def list_favorite_voices(self, user_id: str) -> list[str]:
+        return [r["voice"] for r in self._all("SELECT voice FROM voice_favorites WHERE user_id=? ORDER BY voice", (user_id,))]
+
+    def set_favorite_voice(self, user_id: str, voice: str, favorite: bool) -> None:
+        sql = ("INSERT OR IGNORE INTO voice_favorites(user_id, voice) VALUES (?,?)" if favorite
+               else "DELETE FROM voice_favorites WHERE user_id=? AND voice=?")
+        self._exec(sql, (user_id, voice))
 
     # --- the shared voice library ---------------------------------------------------------------------------
 

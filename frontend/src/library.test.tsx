@@ -31,6 +31,7 @@ beforeEach(() => {
     if (url.startsWith("/api/library") && method === "GET") return json(library);
     const add = url.match(/^\/api\/library\/(.+)\/add$/);
     if (add) { library = library.map((v) => (v.id === add[1] ? { ...v, added: method === "POST" } : v)); return Promise.resolve(new Response(null, { status: 204 })); }
+    if (url.startsWith("/api/favorite-voices/")) return Promise.resolve(new Response(null, { status: 204 }));
     const share = url.match(/^\/api\/voices\/(.+)\/share$/);
     if (share) return json({ ...(clones[0] as object), visibility: method === "PUT" ? "public" : "private" });
     return json({}, 404);
@@ -122,9 +123,22 @@ test("a voice you added is in the Studio's voice list with its creator, and can 
   await user.click(await screen.findByRole("button", { name: /^Voice\b(?!s)/ }));
   const dialog = within(await screen.findByRole("dialog", { name: "Choose a voice" }));
   expect(dialog.getByRole("button", { name: /Marlowe.*by Carol Q\./ })).toBeInTheDocument();
-  await user.click(dialog.getByRole("button", { name: /Marlowe/ }));
+  await user.click(dialog.getByRole("button", { name: /^Marlowe/ }));
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Choose a voice" })).not.toBeInTheDocument());
   expect(screen.getByRole("button", { name: /^Voice .*Marlowe/ })).toBeInTheDocument();
+});
+
+test("starring a voice moves it to Favorites, saves it, and leaves the picker open", async () => {
+  library = [{ ...marlowe, added: true }];
+  const user = await signIn();
+  await user.click(await screen.findByRole("button", { name: /^Voice\b(?!s)/ }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Choose a voice" }));
+  await user.click(dialog.getByRole("button", { name: "Favorite Marlowe" }));
+  const favorites = within(dialog.getByRole("group", { name: "Favorites" }));
+  expect(favorites.getByRole("button", { name: "Favorite Marlowe" })).toHaveAttribute("aria-pressed", "true");
+  expect(favorites.getByRole("button", { name: "Favorite Marlowe" })).toHaveFocus();
+  expect(dialog.queryByRole("group", { name: "Shared with you" })).not.toBeInTheDocument();
+  expect(calls).toContainEqual(expect.objectContaining({ url: "/api/favorite-voices/clone/m1", method: "PUT" }));
 });
 
 test("sharing one of your voices needs the consent box", async () => {
