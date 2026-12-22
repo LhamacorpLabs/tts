@@ -30,6 +30,10 @@ interface Draft { voice: string; language: string; instruct: string; text: strin
 function loadDraft(): Partial<Draft> {
   try { return JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "{}") ?? {}; } catch { return {}; }
 }
+const OPEN_KEY = "tts.editorOpen";
+function loadOpen(): boolean {
+  try { return localStorage.getItem(OPEN_KEY) === "true"; } catch { return false; }
+}
 const isMac = typeof navigator !== "undefined" && /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent);
 
 function useIsPhone(): boolean {
@@ -81,25 +85,27 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const [instruct, setInstruct] = useState(draft.instruct ?? "");
   const [text, setText] = useState(draft.text ?? "");
   const textRef = useRef<HTMLTextAreaElement>(null);
-  // The single-voice editor rests as a slim bar and opens up to be written in. "Use in Studio" lands on it already open.
-  const [open, setOpen] = useState(!!initialVoice);
+  // The single-voice editor is either open or minimized into a slim bar, as it was last left on this browser.
+  // "Use in Studio" lands on it open, to be written in.
+  const [open, setOpen] = useState(() => !!initialVoice || loadOpen());
+  useEffect(() => { try { localStorage.setItem(OPEN_KEY, String(open)); } catch { /* storage unavailable */ } }, [open]);
   const editorRef = useRef<HTMLDivElement>(null);
   const fold = useCallback(() => {
     setOpen(false);
     const el = textRef.current;
     if (el) { el.blur(); el.scrollTop = 0; }   // so the next click opens it again, and the bar shows the first line
   }, []);
+  function expand() { setOpen(true); textRef.current?.focus(); }
+  // Only Escape and the button minimize it. Escape also works with nothing focused, but not from a dialog or another field.
   useEffect(() => {
     if (!open) return;
-    let startedInside = false;   // a text selection dragged out of the editor is not a click outside it
-    const inside = (e: Event) => !!editorRef.current && e.composedPath().includes(editorRef.current);
-    const down = (e: Event) => { startedInside = inside(e); };
-    // On click, not on pointer down: folding moves the page, which would pull the clicked thing from under the pointer.
-    // In the capture phase, so that a row's "Edit" can still open the editor again.
-    const click = (e: Event) => { if (!startedInside && !inside(e)) fold(); startedInside = false; };
-    document.addEventListener("pointerdown", down, true);
-    document.addEventListener("click", click, true);
-    return () => { document.removeEventListener("pointerdown", down, true); document.removeEventListener("click", click, true); };
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      const target = e.target as Element;
+      if (e.key !== "Escape" || document.querySelector(".vsheet, [aria-modal=true], [role=menu]")) return;
+      if (target === document.body || editorRef.current?.contains(target)) fold();
+    };
+    document.addEventListener("keydown", onKey, true);   // before a dialog or the voice list closes itself
+    return () => document.removeEventListener("keydown", onKey, true);
   }, [open, fold]);
   const conversations = !!config.conversation_enabled;   // behind a toggle: the server says who has it, and enforces it
   const [chosenMode, setMode] = useState<Draft["mode"]>(initialVoice ? "single" : draft.mode ?? "single");   // "Use in Studio" means one voice
@@ -182,7 +188,6 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
     setBusy(true); setError("");
     try {
       await createJob({ kind, voice: voiceId, text, language, ...(isPreset && instruct.trim() ? { instruct: instruct.trim() } : {}) });
-      fold();
       await refresh();
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
@@ -196,9 +201,6 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   function clearText() { setText(""); setInstruct(""); textRef.current?.focus(); }
   const canClear = !!text || (isPreset && !!instruct);
   const onKey = (e: KeyboardEvent) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); generate(); } };
-  const onEditorKey = (e: KeyboardEvent) => {
-    if (e.key === "Escape" && !(e.target as Element).closest(".vsheet")) fold();   // in the voice list, Escape closes only the list
-  };
   function editJob(j: Job) {   // load a past job back into the editor to tweak and run again
     setLanguage(j.language);
     if (j.kind === "conversation") { setScript(draftFromJob(j)); setMode("conversation"); }
@@ -226,10 +228,14 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
             language={language} onLanguage={setLanguage} canSubmit={!busy && !atLimit && !storageFull} onGenerate={generateConversation}
             slots={all ? null : `${activeJobs.length} of ${config.max_queued_per_user} job slots used`} />
         ) : (
-        <div ref={editorRef} className={`editor single${open ? "" : " folded"}`} onKeyDown={onEditorKey}>
+        <div ref={editorRef} className={`editor single${open ? "" : " folded"}`}>
           <div className="voicebar">
             <VoiceBar value={voice} onChange={setVoice} options={voiceOptions} compact={!open} />
-            {open && <button type="button" className="textbtn fold-btn" onClick={fold}>Collapse<kbd className="mono" aria-hidden="true">Esc</kbd></button>}
+            {open && (
+              <button type="button" className="textbtn fold-btn" onClick={fold}>
+                <Icon name="minimize" size={14} />Minimize<kbd className="mono" aria-hidden="true">Esc</kbd>
+              </button>
+            )}
           </div>
           <textarea ref={textRef} className="main" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey}
             onFocus={() => setOpen(true)} onClick={() => setOpen(true)} aria-expanded={open}
@@ -239,6 +245,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
               <Icon name="play" size={14} />
             </button>
           )}
+          {!open && <button type="button" className="icon-btn expand-btn" aria-label="Expand" title="Expand" onClick={expand}><Icon name="expand" /></button>}
           <div className="toolbar">
             <label className="chip">
               <Icon name="globe" size={15} />

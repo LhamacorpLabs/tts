@@ -120,9 +120,11 @@ export function Mark({ size = 32 }: { size?: number }) {
   return <span className="mark" style={{ width: size, height: size }} aria-hidden="true"><i /><i /><i /><i /><i /></span>;
 }
 
-type IconName = "retry" | "chevron" | "mic" | "users" | "play" | "pause" | "download" | "trash" | "edit" | "clock" | "x" | "upload" | "sliders" | "globe" | "spark" | "lock" | "mail" | "server" | "plus" | "link" | "chart" | "copy" | "check" | "star" | "more" | "user" | "logout" | "info" | "wand";
+type IconName = "retry" | "chevron" | "mic" | "users" | "play" | "pause" | "download" | "trash" | "edit" | "clock" | "x" | "upload" | "sliders" | "globe" | "spark" | "lock" | "mail" | "server" | "plus" | "link" | "chart" | "copy" | "check" | "star" | "more" | "user" | "logout" | "info" | "wand" | "expand" | "minimize";
 const PATHS: Record<IconName, ReactNode> = {
   plus: <path d="M12 5v14M5 12h14" />,
+  expand: <path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" />,
+  minimize: <path d="M20 10h-6V4M14 10l6-6M4 14h6v6M10 14l-6 6" />,
   copy: <><rect x="9" y="9" width="11" height="11" rx="2.5" /><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15" /></>,
   check: <path d="M5 12.5l4.5 4.5L19 7" />,
   star: <path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.7 1-5.9L3.5 9.7l5.9-.8z" />,

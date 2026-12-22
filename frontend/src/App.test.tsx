@@ -58,21 +58,38 @@ test("sign in, type text and queue a job", async () => {
   expect(await screen.findByText("Waiting")).toBeInTheDocument();
 });
 
-test("the editor rests folded, opens to be written in, and folds again without losing the text", async () => {
+test("the editor starts minimized, stays open until Escape or the button, and keeps the text", async () => {
   const user = await signIn();
   const box = await screen.findByLabelText("Text");
   expect(box).toHaveAttribute("aria-expanded", "false");
-  await user.click(box);
+  await user.click(screen.getByRole("button", { name: "Expand" }));
   expect(box).toHaveAttribute("aria-expanded", "true");
+  expect(box).toHaveFocus();
   await user.type(box, "Hello world");
-  await user.keyboard("{Escape}");
+  await user.click(screen.getByRole("heading", { name: "Studio" }));   // a click outside leaves it open
+  expect(box).toHaveAttribute("aria-expanded", "true");
+  await user.keyboard("{Escape}");   // with nothing focused
   expect(box).toHaveAttribute("aria-expanded", "false");
   expect(box).toHaveValue("Hello world");
   await user.click(box);
-  await user.click(screen.getByRole("heading", { name: "Studio" }));   // anywhere outside the editor
+  await user.click(screen.getByRole("button", { name: "Minimize" }));
   expect(box).toHaveAttribute("aria-expanded", "false");
   await user.click(screen.getByRole("button", { name: "Generate speech" }));
   expect(await screen.findByText("Waiting")).toBeInTheDocument();
+});
+
+test("the last choice to open or minimize the editor is remembered, and queueing a job does not change it", async () => {
+  const user = await signIn();
+  await user.type(await screen.findByLabelText("Text"), "Hello");
+  await user.click(screen.getByRole("button", { name: "Generate" }));
+  await screen.findByText("Waiting");
+  expect(screen.getByLabelText("Text")).toHaveAttribute("aria-expanded", "true");
+  expect(localStorage.getItem("tts.editorOpen")).toBe("true");
+  cleanup();
+  await signIn();
+  expect(await screen.findByLabelText("Text")).toHaveAttribute("aria-expanded", "true");
+  await user.click(screen.getByRole("button", { name: "Minimize" }));
+  expect(localStorage.getItem("tts.editorOpen")).toBe("false");
 });
 
 test("Clear empties the text, hides itself and returns focus to the textbox", async () => {
