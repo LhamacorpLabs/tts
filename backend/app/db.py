@@ -122,6 +122,34 @@ CREATE INDEX IF NOT EXISTS shares_job ON shares(job_id);
 """
 
 
+# Which cloned voices each job spoke with, so counting a voice's uses reads an index instead of every job and script.
+# Triggers keep it in step. It runs after the column migrations, and the two inserts at the end fill it for jobs made
+# before it existed. A job's voices never change after it is created, so there is no trigger for updates.
+JOB_VOICES = """
+CREATE TABLE IF NOT EXISTS job_voices (
+  voice_id TEXT NOT NULL,
+  job_id TEXT NOT NULL,
+  PRIMARY KEY (voice_id, job_id)          -- a conversation counts once per voice, however many lines it has
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS job_voices_job ON job_voices(job_id);
+
+CREATE TRIGGER IF NOT EXISTS job_voices_add AFTER INSERT ON jobs BEGIN
+  INSERT OR IGNORE INTO job_voices(voice_id, job_id) SELECT NEW.voice, NEW.id WHERE NEW.kind='clone';
+  INSERT OR IGNORE INTO job_voices(voice_id, job_id)
+    SELECT json_extract(l.value, '$.voice'), NEW.id FROM json_each(NEW.script, '$.lines') l
+    WHERE NEW.kind='conversation' AND json_extract(l.value, '$.kind')='clone';
+END;
+CREATE TRIGGER IF NOT EXISTS job_voices_remove AFTER DELETE ON jobs BEGIN
+  DELETE FROM job_voices WHERE job_id=OLD.id;
+END;
+
+INSERT OR IGNORE INTO job_voices(voice_id, job_id) SELECT voice, id FROM jobs WHERE kind='clone';
+INSERT OR IGNORE INTO job_voices(voice_id, job_id)
+  SELECT json_extract(l.value, '$.voice'), j.id FROM jobs j, json_each(j.script, '$.lines') l
+  WHERE j.kind='conversation' AND json_extract(l.value, '$.kind')='clone';
+"""
+
+
 def now_iso() -> str:
     # Microseconds, so jobs created in the same second still sort in creation order. Rows written before this
     # change have second resolution; they sort correctly against these (string order puts "...:05+" before "...:05.").
@@ -157,6 +185,7 @@ class Store:
                                             ("voices", "shared_by", "TEXT"), ("voices", "image_id", "TEXT")):  # older databases
                     if column not in {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}:
                         conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
+                conn.executescript(JOB_VOICES)
         except sqlite3.OperationalError as exc:
             raise RuntimeError(
                 f"Cannot use the database at {self.path}: {exc}. Check that the folder is writable by the container's "
@@ -268,12 +297,8 @@ class Store:
         if not voice_ids:
             return {}
         marks = ",".join("?" * len(voice_ids))
-        # A conversation counts once for each voice in it, however many lines that voice has.
-        rows = self._all(f"SELECT id, COUNT(*) AS n FROM ("
-                         f"SELECT j.voice AS id, j.id AS job FROM jobs j WHERE j.kind='clone' AND j.voice IN ({marks})"
-                         f" UNION SELECT json_extract(l.value, '$.voice'), j.id FROM jobs j, json_each(j.script, '$.lines') l"
-                         f" WHERE j.kind='conversation' AND json_extract(l.value, '$.kind')='clone' AND json_extract(l.value, '$.voice') IN ({marks})"
-                         f") GROUP BY id", tuple(voice_ids) * 2)
+        rows = self._all(f"SELECT voice_id AS id, COUNT(*) AS n FROM job_voices WHERE voice_id IN ({marks}) GROUP BY voice_id",
+                         tuple(voice_ids))
         return {r["id"]: r["n"] for r in rows}
 
     # --- jobs -----------------------------------------------------------------------------------------------

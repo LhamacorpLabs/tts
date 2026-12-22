@@ -8,6 +8,8 @@ Failures are split in two so the consumer can react properly:
 from __future__ import annotations
 
 import io
+import logging
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,6 +20,8 @@ import numpy as np
 import soundfile as sf
 import yaml
 
+
+log = logging.getLogger("remote")
 
 Progress = Callable[[int, int], None]
 GAP_SECONDS = 0.25
@@ -85,6 +89,7 @@ class RemoteManager:
         self.loaded_kind: str | None = None    # best effort: the worker may have unloaded since
         self._up: bool | None = None
         self._checked = float("-inf")
+        self._checking = threading.Lock()      # held while a background check is under way
 
     def close(self) -> None:
         if self._owns_http:
@@ -108,11 +113,30 @@ class RemoteManager:
                 self.loaded_kind = res.json().get("loaded")
         except (httpx.HTTPError, ValueError):
             self._up = False
-        self._checked = now
+        self._checked = self.clock()           # from the answer: a check that timed out is remembered just as long
         return self._up
 
     def available(self) -> bool:
         return self.refresh()
+
+    def status(self) -> bool:
+        """Like available(), for requests from people: they should not wait on a server that is switched off. An answer
+        that is a little old is returned at once while a new check runs behind it. Only with no answer yet, or one older
+        than twelve checks' worth (a minute by default), does the caller wait."""
+        up, age = self._up, self.clock() - self._checked
+        if up is None or age >= self.health_ttl * 12:
+            return self.refresh()
+        if age >= self.health_ttl and self._checking.acquire(blocking=False):
+            threading.Thread(target=self._check_behind, name="health", daemon=True).start()
+        return up
+
+    def _check_behind(self) -> None:
+        try:
+            self.refresh()
+        except Exception:                      # e.g. the worker was removed and its client closed meanwhile
+            log.debug("health check failed", exc_info=True)
+        finally:
+            self._checking.release()
 
     def probe(self) -> dict:
         """One live check for the admin page: is the worker up, does it accept this token, and does it offer what the

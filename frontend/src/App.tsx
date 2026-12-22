@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useFocusRecovery, useMenu } from "./a11y";
-import { AppConfig, QueueStatus, Session, Storage, getConfig, getMe, getQueue, getStorage, isBackendDown, setUnauthorizedHandler } from "./api";
+import { AppConfig, QueueStatus, Session, getConfig, getMe, getQueue, isBackendDown, setUnauthorizedHandler } from "./api";
 import StorageMeter from "./components/StorageMeter";
 import { useProfile } from "./avatar";
 import { clearSession, consumeCallback, loadSession } from "./session";
 import { Icon, Mark } from "./ui";
 import { usePoll } from "./usePoll";
+import { reloadStorage, resetStorage, useStorage } from "./storageStore";
 import { Theme, applyTheme, loadTheme } from "./theme";
 import Login from "./pages/Login";
 import Studio from "./pages/Studio";
@@ -66,8 +67,8 @@ function UserMenu({ shownName, avatar, admin, onAccount, onSignOut }: { shownNam
 function Sidebar({ page, setPage, session, onSignOut, profileVersion }: { page: Page; setPage: (p: Page) => void; session: Session; onSignOut: () => void; profileVersion: number }) {
   const [queue, setQueue] = useState<QueueStatus | null>(null);
   usePoll(async () => setQueue(await getQueue()), 5000);
-  const [storage, setStorage] = useState<Storage | null>(null);
-  usePoll(async () => { try { setStorage(await getStorage()); } catch { /* a meter that cannot load is simply not shown */ } }, 15000);
+  const storage = useStorage();
+  usePoll(reloadStorage, 15000);
   const waiting = queue ? queue.queue.available + queue.queue.inFlight : 0;
 
   const { avatar, displayName } = useProfile(session.token, profileVersion);
@@ -156,7 +157,7 @@ function Signed() {
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
-  const signOut = useCallback(() => { clearSession(); setSession(null); setConfig(null); setVerified(null); }, []);
+  const signOut = useCallback(() => { clearSession(); resetStorage(); setSession(null); setConfig(null); setVerified(null); }, []);
   useEffect(() => setUnauthorizedHandler(signOut), [signOut]);
 
   // Only users with a verified email may use the app, so find out first.

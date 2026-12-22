@@ -4,6 +4,14 @@ server {
   index index.html;
   client_max_body_size 12m;
 
+  # Compress text on the way out (audio is left alone). HTML is always included. gzip_proxied covers requests that
+  # arrive through another proxy.
+  gzip on;
+  gzip_vary on;
+  gzip_proxied any;
+  gzip_min_length 1024;
+  gzip_types text/css application/javascript application/json application/manifest+json image/svg+xml;
+
   # The browser only talks to this server. It forwards /api to the backend.
   location /api/ {
     proxy_pass ${BACKEND_URL};
