@@ -38,8 +38,8 @@ export function parseScript(source: string): { name: string; text: string }[] {
   return turns.filter((t) => t.text);
 }
 
-export default function ConversationEditor({ config, draft, onChange, options, ready, language, onLanguage, canSubmit, onGenerate, slots }: {
-  config: AppConfig; draft: ScriptDraft; onChange: (d: ScriptDraft) => void; options: VoiceOption[]; ready: boolean
+export default function ConversationEditor({ config, draft, onChange, options, onFavorite, ready, language, onLanguage, canSubmit, onGenerate, slots }: {
+  config: AppConfig; draft: ScriptDraft; onChange: (d: ScriptDraft) => void; options: VoiceOption[]; onFavorite: (v: string, favorite: boolean) => void; ready: boolean
   language: string; onLanguage: (l: string) => void; canSubmit: boolean; onGenerate: (lines: NewConversation["lines"]) => void; slots: string | null
 }) {
   const [pasting, setPasting] = useState(false);
@@ -100,7 +100,7 @@ export default function ConversationEditor({ config, draft, onChange, options, r
             <span className="small muted">{names.length ? "Who speaks with which voice" : "The speakers you paste appear here."}</span>
             {names.map((name) => (
               <div key={name}><span className="ellip">{name}</span>
-                <div className="grow"><VoiceBar compact label={`Voice for ${name}`} value={castFor(name)} options={options} onChange={(v) => setCast({ ...cast, [name]: v })} /></div>
+                <div className="grow"><VoiceBar compact label={`Voice for ${name}`} value={castFor(name)} options={options} onFavorite={onFavorite} onChange={(v) => setCast({ ...cast, [name]: v })} /></div>
               </div>
             ))}
             {turns.length > config.max_conversation_lines && <span className="small error">Only the first {config.max_conversation_lines} lines will be used.</span>}
@@ -112,7 +112,7 @@ export default function ConversationEditor({ config, draft, onChange, options, r
         const voice = voiceOf(line, i);
         return (
           <div className="script-line" key={line.id} style={{ "--spk": palette.get(voice) } as CSSProperties}>
-            <div className="script-voice"><VoiceBar compact label={`Voice of line ${i + 1}`} value={voice} options={options} onChange={(v) => patch(line.id, { voice: v })} /></div>
+            <div className="script-voice"><VoiceBar compact label={`Voice of line ${i + 1}`} value={voice} options={options} onFavorite={onFavorite} onChange={(v) => patch(line.id, { voice: v })} /></div>
             <textarea className="script-text" rows={1} value={line.text} placeholder="What do they say?" aria-label={`Text of line ${i + 1}`}
               onChange={(e) => patch(line.id, { text: e.target.value })} />
             <div className="script-tone">

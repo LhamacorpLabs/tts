@@ -376,7 +376,17 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         uses = store.voice_uses([v["id"] for v in mine])
         return {"presets": [{"id": name, "name": name} for name in catalog["presets"]],
                 "clones": [vview(v, uses.get(v["id"], 0)) for v in mine],
-                "library": [lview(v, user) for v in store.list_added_voices(user.id)]}
+                "library": [lview(v, user) for v in store.list_added_voices(user.id)],
+                "favorites": store.list_favorite_voices(user.id)}
+
+    @app.put("/api/favorite-voices/{kind}/{voice_id}", status_code=204)
+    def favorite_voice(kind: str, voice_id: str, user: User = Depends(get_user)):
+        voice_label_for(user.id, kind, voice_id, None)   # only voices this user can speak with
+        store.set_favorite_voice(user.id, f"{kind}:{voice_id}", True)
+
+    @app.delete("/api/favorite-voices/{kind}/{voice_id}", status_code=204)
+    def unfavorite_voice(kind: str, voice_id: str, user: User = Depends(get_user)):
+        store.set_favorite_voice(user.id, f"{kind}:{voice_id}", False)
 
     @app.post("/api/voices", status_code=201)
     def create_voice(name: str = Form(...), transcript: str = Form(...), consent: bool = Form(False),
