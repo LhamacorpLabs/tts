@@ -50,12 +50,16 @@ test("the Library lists shared voices with their creator, and lets you add one",
   await user.click(await screen.findByRole("button", { name: "Library" }));
   expect(window.location.pathname).toBe("/library");
   const card = (await screen.findByText("Marlowe")).closest("article")!;
-  expect(within(card).getByText("by Carol Q.")).toBeInTheDocument();
-  expect(within(card).getByText("3 generations")).toBeInTheDocument();
+  expect(within(card).getByText("by Carol Q. · English")).toBeInTheDocument();
+  expect(within(card).getByText("3 uses")).toBeInTheDocument();
 
-  await user.click(within(card).getByRole("button", { name: "Add to my voices" }));
+  await user.click(within(card).getByRole("button", { name: "Add Marlowe to my voices" }));
   await waitFor(() => expect(calls).toContainEqual(expect.objectContaining({ url: "/api/library/m1/add", method: "POST" })));
-  expect(await within(card).findByRole("button", { name: "Use in Studio" })).toBeInTheDocument();
+  expect(await within(card).findByRole("button", { name: "Use Marlowe in Studio" })).toBeInTheDocument();
+
+  await user.click(within(card).getByRole("button", { name: "More actions for Marlowe" }));
+  await user.click(screen.getByRole("menuitem", { name: "Remove" }));
+  await waitFor(() => expect(calls).toContainEqual(expect.objectContaining({ url: "/api/library/m1/add", method: "DELETE" })));
 });
 
 test("searching asks the server and says when nothing matches", async () => {
@@ -84,10 +88,10 @@ test("the Library filters to your voices and by language, and sorts", async () =
   expect(names()).toEqual(["Abe", "Mia", "Zed"]);
   await user.selectOptions(screen.getByLabelText("Sort"), "name");
   expect(names()).toEqual(["Abe", "Mia", "Zed"]);
-  await user.click(screen.getByRole("button", { name: /^Spanish/ }));
+  await user.selectOptions(screen.getByLabelText("Language"), "Spanish");
   expect(names()).toEqual(["Abe"]);
-  await user.click(screen.getByRole("button", { name: /^Spanish/ }));
-  await user.click(screen.getByRole("button", { name: "Yours" }));
+  await user.selectOptions(screen.getByLabelText("Language"), "");
+  await user.click(screen.getByRole("button", { name: "Yours 1" }));
   expect(names()).toEqual(["Zed"]);
   expect(screen.queryByRole("button", { name: "Added" })).not.toBeInTheDocument();
 });
