@@ -83,7 +83,10 @@ export interface Me { id: string; username: string; roles: string[]; admin: bool
 export const getMe = () => json<Me>("/api/me");
 export const getConfig = () => json<AppConfig>("/api/config");
 export const getStorage = () => json<Storage>("/api/storage");
-export const getVoices = () => json<Voices>("/api/voices");
+// The server lists your clones newest first; every screen that shows them wants them by name.
+export const getVoices = () => json<Voices>("/api/voices").then((v) => ({
+  ...v, clones: [...v.clones].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true })),
+}));
 export const getQueue = () => json<QueueStatus>("/api/queue");
 export interface JobQuery { limit?: number; offset?: number; all?: boolean; favorite?: boolean; state?: "all" | "active" | "done"; q?: string }
 const jobsPath = ({ limit = 50, offset = 0, all = false, favorite = false, state = "all", q = "" }: JobQuery = {}) =>

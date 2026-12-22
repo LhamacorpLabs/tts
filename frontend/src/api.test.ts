@@ -1,4 +1,4 @@
-import { ApiError, UNAVAILABLE_MESSAGE, createJob, getQueue, isBackendDown, isUnavailable, setToken, setUnauthorizedHandler } from "./api";
+import { ApiError, UNAVAILABLE_MESSAGE, createJob, getQueue, getVoices, isBackendDown, isUnavailable, setToken, setUnauthorizedHandler } from "./api";
 
 const reply = (status: number, body: unknown = {}) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -34,4 +34,10 @@ test("a 502 or a network failure is reported as the backend restarting, not as a
   f.mockResolvedValueOnce(reply(200, {}));
   await getQueue();
   expect(isBackendDown()).toBe(false);
+});
+
+test("your voices come back ordered by name, ignoring case and accents", async () => {
+  const clones = ["zoe", "Voice 10", "Bruno", "Álvaro", "Voice 2", "anna"].map((name) => ({ id: name, name }));
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(reply(200, { presets: [], clones }));
+  expect((await getVoices()).clones.map((c) => c.name)).toEqual(["Álvaro", "anna", "Bruno", "Voice 2", "Voice 10", "zoe"]);
 });
