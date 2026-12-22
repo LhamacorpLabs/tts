@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppConfig, LibraryVoice, addLibraryVoice, getLibrary, getLibraryVoice, removeLibraryVoice } from "../api";
 import MoreMenu from "../components/MoreMenu";
 import SharePicker from "../components/SharePicker";
+import UseVoiceButton from "../components/UseVoiceButton";
 import { Avatar, Icon } from "../ui";
 
 type Sort = "uses" | "new" | "name";
@@ -82,7 +83,7 @@ export default function Library({ config, onUse, onOpenVoices }: { config: AppCo
                   {v.description && <span className="mdesc" title={v.description}>{v.description}</span>}
                 </div>
                 {v.mine || v.added
-                  ? <button className="muse" aria-label={`Use ${v.name} in Studio`} onClick={() => onUse(v.id)}>Use</button>
+                  ? <UseVoiceButton name={v.name} onUse={() => onUse(v.id)} />
                   : <button className="madd" aria-label={`Add ${v.name} to my voices`} onClick={() => toggle(v)}><Icon name="plus" size={14} />Add</button>}
                 {v.added && !v.mine && <MoreMenu label={`More actions for ${v.name}`} items={[
                   { label: "Remove", icon: <Icon name="trash" />, onSelect: () => void toggle(v) },

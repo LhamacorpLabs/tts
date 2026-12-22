@@ -561,7 +561,7 @@ table.an-t { width: 100%; border-collapse: collapse; font-size: 13px; }
 .vname.one { display: block; -webkit-line-clamp: unset; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; font-size: 16px; }
 .vstatus { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* Compact voice cards (My voices and Library). On My voices the picture plays the sample; "Use" shows on hover or keyboard focus. */
+/* Compact voice cards (My voices and Library). On My voices the picture plays the sample; the mic ("use in Studio") shows on hover or keyboard focus. */
 .mbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .msearch { max-width: 280px; min-height: 40px; }
 .mfilter { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--field); }
@@ -580,11 +580,22 @@ table.an-t { width: 100%; border-collapse: collapse; font-size: 13px; }
 .mplay { position: relative; display: flex; flex: none; padding: 0; border: 0; border-radius: 14px; background: none; }
 .mplay-icon { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; border-radius: 14px; background: rgba(0,0,0,.55); color: #fff; opacity: 0; transition: opacity .15s; }
 .mcard:hover .mplay-icon, .mplay:focus-visible .mplay-icon, .mcard.playing .mplay-icon { opacity: 1; }
-.muse { display: none; flex: none; min-height: 36px; padding: 0 12px; border: 0; border-radius: 9px; background: var(--text); color: var(--bg); font-weight: 600; }
-.mcard:hover .muse, .mcard:focus-within .muse { display: block; }
-/* touch screens have no hover: keep "Use" in view and mark the picture as playable */
+.muse { position: relative; display: none; flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: var(--accent); color: var(--bg); }
+.muse:hover { background: var(--accent-hi); }
+.muse span { display: flex; width: 100%; height: 100%; align-items: center; justify-content: center; overflow: hidden; border-radius: 50%; }
+.mcard:hover .muse, .mcard:focus-within .muse { display: block; animation: muse-pop .3s cubic-bezier(.3,1.6,.5,1); }
+/* on click the mic takes off and a ring pulses out */
+.muse.go svg { animation: muse-fly .3s ease-in-out; }
+.muse::after { content: ""; position: absolute; inset: 0; border: 2px solid var(--accent); border-radius: 50%; opacity: 0; pointer-events: none; }
+.muse.go::after { animation: muse-ring .3s ease-out; }
+@keyframes muse-pop { from { opacity: 0; transform: scale(.5); } }
+@keyframes muse-fly { 45% { transform: translateY(-28px); } 46% { transform: translateY(28px); } }
+@keyframes muse-ring { from { opacity: .9; } to { opacity: 0; transform: scale(1.8); } }
+@media (prefers-reduced-motion: reduce) { .mcard .muse, .muse svg, .muse::after { animation: none !important; } }
+/* touch screens have no hover: keep the mic in view and mark the picture as playable */
 @media (hover: none) {
-  .muse { display: block; min-height: 44px; }
+  .muse, .mcard:hover .muse, .mcard:focus-within .muse { display: block; animation: none; }
+  .muse::before { content: ""; position: absolute; inset: -4px; }   /* a 44 px target around the 36 px circle */
   .mplay-icon { opacity: 1; inset: auto -4px -4px auto; width: 22px; height: 22px; border-radius: 50%; }
   .mplay-icon svg { width: 10px; height: 10px; }
   .madd { min-height: 44px; }
