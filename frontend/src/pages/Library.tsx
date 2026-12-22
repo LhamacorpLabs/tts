@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppConfig, LibraryVoice, addLibraryVoice, getLibrary, getLibraryVoice, removeLibraryVoice } from "../api";
 import MoreMenu from "../components/MoreMenu";
 import SharePicker from "../components/SharePicker";
 import UseVoiceButton from "../components/UseVoiceButton";
 import { Avatar, Icon } from "../ui";
+
+const ADDED_MS = 700;   // how long the check shows before the mic takes its place
 
 type Sort = "uses" | "new" | "name";
 const SORTS: { id: Sort; label: string }[] = [{ id: "uses", label: "Most used" }, { id: "new", label: "Newest" }, { id: "name", label: "Name A–Z" }];
@@ -26,8 +28,20 @@ export default function Library({ config, onUse, onOpenVoices }: { config: AppCo
   }, [q, linkedId]);
   useEffect(() => { const t = setTimeout(() => void refresh(), q ? 250 : 0); return () => clearTimeout(t); }, [refresh, q]);
 
+  const [justAdded, setJustAdded] = useState<string[]>([]);
+  const timers = useRef<number[]>([]);
+  useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), []);
+
   async function toggle(v: LibraryVoice) {
-    try { await (v.added ? removeLibraryVoice(v.id) : addLibraryVoice(v.id)); await refresh(); } catch (e) { setError((e as Error).message); }
+    try {
+      if (v.added) await removeLibraryVoice(v.id);
+      else {
+        await addLibraryVoice(v.id);
+        setJustAdded((ids) => [...ids, v.id]);
+        timers.current.push(window.setTimeout(() => setJustAdded((ids) => ids.filter((id) => id !== v.id)), ADDED_MS));
+      }
+      await refresh();
+    } catch (e) { setError((e as Error).message); }
   }
 
   const base = voices ? (linked && !voices.some((v) => v.id === linked.id) ? [linked, ...voices] : voices) : null;
@@ -82,10 +96,12 @@ export default function Library({ config, onUse, onOpenVoices }: { config: AppCo
                   <span className="mmeta">{v.uses.toLocaleString("en-US")} {v.uses === 1 ? "use" : "uses"}{v.visibility === "link" && " · Link only"}</span>
                   {v.description && <span className="mdesc" title={v.description}>{v.description}</span>}
                 </div>
-                {v.mine || v.added
-                  ? <UseVoiceButton name={v.name} onUse={() => onUse(v.id)} />
-                  : <button className="madd" aria-label={`Add ${v.name} to my voices`} onClick={() => toggle(v)}><Icon name="plus" size={14} />Add</button>}
-                {v.added && !v.mine && <MoreMenu label={`More actions for ${v.name}`} items={[
+                {justAdded.includes(v.id)
+                  ? <button className="madd done" aria-label={`${v.name} added`} disabled><Icon name="check" size={16} /></button>
+                  : v.mine || v.added
+                    ? <UseVoiceButton name={v.name} onUse={() => onUse(v.id)} />
+                    : <button className="madd" aria-label={`Add ${v.name} to my voices`} title="Add to my voices" onClick={() => toggle(v)}><Icon name="plus" size={16} /></button>}
+                {v.added && !v.mine && !justAdded.includes(v.id) && <MoreMenu label={`More actions for ${v.name}`} items={[
                   { label: "Remove", icon: <Icon name="trash" />, onSelect: () => void toggle(v) },
                 ]} />}
               </article>
