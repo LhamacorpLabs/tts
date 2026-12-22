@@ -125,3 +125,19 @@ def test_a_voice_can_be_published_anonymously(client, tokens):
     # the owner can switch it back without confirming consent again
     assert share(client, tokens["alice"], voice["id"], consent=False).json()["anonymous"] is False
     assert client.get("/api/library", headers=tokens["bob"]).json()[0]["owner"] == "alice"
+
+
+def test_favorite_voices_are_saved_per_user(client, tokens):
+    voice = add_voice(client, tokens["alice"]).json()
+    url = f"/api/favorite-voices/clone/{voice['id']}"
+    favorites = lambda who: client.get("/api/voices", headers=tokens[who]).json()["favorites"]
+    assert client.put(url, headers=tokens["bob"]).status_code == 404        # not his to use
+    assert client.put("/api/favorite-voices/preset/nobody", headers=tokens["bob"]).status_code == 404
+    for _ in range(2):
+        assert client.put(url, headers=tokens["alice"]).status_code == 204
+    assert favorites("alice") == [f"clone:{voice['id']}"] and favorites("bob") == []
+    assert client.delete(url, headers=tokens["alice"]).status_code == 204
+    assert favorites("alice") == []
+    client.put(url, headers=tokens["alice"])
+    client.delete(f"/api/voices/{voice['id']}", headers=tokens["alice"])
+    assert favorites("alice") == []

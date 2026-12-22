@@ -1,5 +1,5 @@
 import { KeyboardEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AppConfig, Effects, Job, NEUTRAL_EFFECTS, Voices, cancelJob, createConversation, createJob, deleteJob, downloadAudio, getJobs, getJobsPage, getStorage, getVoices, retryJob, setFavorite, Storage } from "../api";
+import { AppConfig, Effects, Job, NEUTRAL_EFFECTS, Voices, cancelJob, createConversation, createJob, deleteJob, downloadAudio, getJobs, getJobsPage, getStorage, getVoices, setVoiceFavorite, retryJob, setFavorite, Storage } from "../api";
 import ConfirmDialog from "../components/ConfirmDialog";
 import CopyTextButton from "../components/CopyTextButton";
 import DownloadDialog from "../components/DownloadDialog";
@@ -151,11 +151,16 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const [kind, voiceId] = voice.split(/:(.*)/s) as [string, string];
   const isPreset = kind === "preset";
   const voiceName = isPreset ? voiceId : (voices?.clones.find((c) => c.id === voiceId) ?? voices?.library?.find((c) => c.id === voiceId))?.name ?? "";
+  async function favoriteVoice(value: string, favorite: boolean) {
+    const mark = (on: boolean) => setVoices((v) => v && { ...v, favorites: [...(v.favorites ?? []).filter((f) => f !== value), ...(on ? [value] : [])] });
+    mark(favorite);   // shown at once, and put back if the server says no
+    try { await setVoiceFavorite(value, favorite); } catch (e) { mark(!favorite); setError((e as Error).message); }
+  }
   const voiceOptions: VoiceOption[] = [
     ...(voices?.clones.map((c) => ({ value: `clone:${c.id}`, name: c.name, group: "My voices", note: "Clone", image: c.image_url })) ?? []),
     ...(voices?.library?.map((c) => ({ value: `clone:${c.id}`, name: c.name, group: "Shared with you", note: `by ${c.owner}`, image: c.image_url })) ?? []),
     ...(voices?.presets.map((p) => ({ value: `preset:${p.id}`, name: p.name, group: "Presets" })) ?? []),
-  ];
+  ].map((o) => ({ ...o, favorite: voices?.favorites?.includes(o.value) }));
   const pageCount = Math.ceil(total / PAGE_SIZE);
   // The pager sits under the list, so a short last page would pull it up. Reserve room for the rows it lacks, as tall as
   // the ones it has (rows differ in height, so a full page is never used as the yardstick). The loading rows take the height
@@ -224,13 +229,13 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
           )}
         </header>
         {mode === "conversation" ? (
-          <ConversationEditor config={config} draft={script} onChange={setScript} options={voiceOptions} ready={!!voices}
+          <ConversationEditor config={config} draft={script} onChange={setScript} options={voiceOptions} onFavorite={favoriteVoice} ready={!!voices}
             language={language} onLanguage={setLanguage} canSubmit={!busy && !atLimit && !storageFull} onGenerate={generateConversation}
             slots={all ? null : `${activeJobs.length} of ${config.max_queued_per_user} job slots used`} />
         ) : (
         <div ref={editorRef} className={`editor single${open ? "" : " folded"}`}>
           <div className="voicebar">
-            <VoiceBar value={voice} onChange={setVoice} options={voiceOptions} compact={!open} />
+            <VoiceBar value={voice} onChange={setVoice} options={voiceOptions} onFavorite={favoriteVoice} compact={!open} />
             {open && (
               <button type="button" className="textbtn fold-btn" onClick={fold}>
                 <Icon name="minimize" size={14} />Minimize<kbd className="mono" aria-hidden="true">Esc</kbd>

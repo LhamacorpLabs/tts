@@ -1,15 +1,15 @@
-import { KeyboardEvent, useId, useMemo, useRef, useState } from "react";
+import { KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { moveFocus, useModal } from "../a11y";
 import { Avatar, Icon } from "../ui";
 
-export interface VoiceOption { value: string; name: string; group: string; note?: string; image?: string | null }
+export interface VoiceOption { value: string; name: string; group: string; note?: string; image?: string | null; favorite?: boolean }
 
-const GROUPS = ["My voices", "Shared with you", "Presets"];
+const GROUPS = ["Favorites", "My voices", "Shared with you", "Presets"];
 
 // The voice of the editor: one button showing the current voice, opening a searchable list grouped by where the voice comes from.
 // `label` names the button; with `compact` it is only read out, not shown, so the picker fits in a row of a script.
-export default function VoiceBar({ options, value, onChange, label = "Voice", compact = false }:
-  { options: VoiceOption[]; value: string; onChange: (v: string) => void; label?: string; compact?: boolean }) {
+export default function VoiceBar({ options, value, onChange, onFavorite, label = "Voice", compact = false }:
+  { options: VoiceOption[]; value: string; onChange: (v: string) => void; onFavorite: (v: string, favorite: boolean) => void; label?: string; compact?: boolean }) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -20,6 +20,15 @@ export default function VoiceBar({ options, value, onChange, label = "Voice", co
   const close = () => { setOpen(false); setQ(""); };
   const choose = (v: string) => { onChange(v); close(); };
   useModal(sheet, close, open);
+
+  // Starring moves the row to another group, which drops focus; put it back on the same star.
+  const starred = useRef("");
+  useEffect(() => {
+    if (!starred.current) return;
+    [...(sheet.current?.querySelectorAll<HTMLButtonElement>(".vfav") ?? [])].find((b) => b.dataset.voice === starred.current)?.focus();
+    starred.current = "";
+  }, [options]);
+  const toggleFavorite = (o: VoiceOption) => { starred.current = o.value; onFavorite(o.value, !o.favorite); };
 
   const needle = q.trim().toLowerCase();
   const rows = useMemo(() => options.filter((o) => !needle || o.name.toLowerCase().includes(needle)), [options, needle]);
@@ -48,7 +57,8 @@ export default function VoiceBar({ options, value, onChange, label = "Voice", co
           <input data-autofocus className="vsearch" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${options.length} voices…`} aria-label="Search voices" />
           <div className="vrows">
             {GROUPS.map((g) => {
-              const r = rows.filter((o) => o.group === g);
+              // A favorite is listed once, at the top.
+              const r = rows.filter((o) => (o.favorite ? "Favorites" : o.group) === g);
               if (!r.length) return null;
               return (
                 <div key={g} role="group" aria-label={g}>
@@ -59,6 +69,8 @@ export default function VoiceBar({ options, value, onChange, label = "Voice", co
                         <Avatar name={o.name} size={30} src={o.image} /><span className="vlabel">{o.name}{o.note && <small>{o.note}</small>}</span>
                         {o.value === value && <Icon name="check" size={16} />}
                       </button>
+                      <button type="button" className="vfav" data-voice={o.value} aria-pressed={!!o.favorite} aria-label={`Favorite ${o.name}`}
+                        title={o.favorite ? "Remove from favorites" : "Add to favorites"} onClick={() => toggleFavorite(o)}><Icon name="star" size={18} /></button>
                     </div>
                   ))}
                 </div>

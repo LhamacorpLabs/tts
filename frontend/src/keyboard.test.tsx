@@ -61,7 +61,7 @@ test("Tab and Escape leave a menu through its button", async () => {
 test("the voice picker is walked with the arrows, and Enter in the search takes the first match", async () => {
   const user = userEvent.setup();
   const onChange = vi.fn();
-  render(<VoiceBar value="" onChange={onChange} options={["aiden", "ryan"].map((n) => ({ value: n, name: n, group: "Presets" }))} />);
+  render(<VoiceBar onFavorite={vi.fn()} value="" onChange={onChange} options={["aiden", "ryan"].map((n) => ({ value: n, name: n, group: "Presets" }))} />);
   const opener = screen.getByRole("button", { name: /Choose a voice/ });
   opener.focus();
   await user.keyboard("{Enter}");
