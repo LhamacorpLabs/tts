@@ -167,7 +167,7 @@ label.inline { display: flex; align-items: center; gap: 8px; color: var(--soft);
 .job.failed .excerpt { color: var(--bad); }
 .wave { flex: none; height: 26px; display: inline-flex; align-items: center; gap: 2px; }
 .wave i { width: 2.5px; border-radius: 2px; background: rgba(var(--ink-rgb),.28); }
-.wave i.played, .vwave .wave.big i.played { background: var(--hi); }
+.wave i.played { background: var(--hi); }
 .wave.seek { cursor: pointer; }
 .gen-ring { flex: none; position: relative; width: 38px; height: 38px; }
 .gen-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
@@ -217,8 +217,6 @@ audio.clip { width: 100%; height: 36px; }
 .vhead { display: flex; align-items: center; gap: 12px; font-size: 15px; } .vcard p { color: var(--soft); font-size: 13px; }
 .clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .vname { flex: 1; min-width: 0; line-height: 1.25; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.vwave { display: flex; align-items: center; gap: 12px; } .vwave .wave.big { flex: 1; width: auto; height: 36px; gap: 3px; }
-.vwave .wave.big i { background: rgba(var(--ink-rgb),.22); }
 .vacts { display: flex; align-items: center; gap: 4px; } .vacts .btn { white-space: nowrap; margin-right: 4px; padding: 9px 12px; background: var(--text); border-color: var(--text); color: var(--bg); font-weight: 600; }
 .vacts .btn:hover:not(:disabled) { background: var(--hi); }
 .pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
@@ -572,13 +570,32 @@ table.an-t { width: 100%; border-collapse: collapse; font-size: 13px; }
 .vcard { position: relative; }
 .vname.one { display: block; -webkit-line-clamp: unset; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; font-size: 16px; }
 .vstatus { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.vstatus.live { color: var(--accent); } .vstatus .muted { color: var(--muted); }
-.vacts .btn.vshare { flex: none; margin-right: 0; gap: 8px; min-height: 44px; }
-.vacts .btn.vshare.live { border-color: rgba(var(--acc-rgb),.5); background: rgba(var(--acc-rgb),.08); color: var(--accent); }
-.vacts .btn.vshare.live:hover:not(:disabled) { background: rgba(var(--acc-rgb),.14); }
 .vacts .btn.grow { min-height: 44px; }
 .vacts { flex-wrap: nowrap; gap: 8px; } .vacts .btn.grow { margin-right: 0; }
 .vhead .moremenu { margin-right: -8px; }
+
+/* My voices: compact cards. The picture plays the sample; "Use" shows on hover or keyboard focus. */
+.mbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.msearch { max-width: 280px; min-height: 40px; }
+.mfilter { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--field); }
+.mfilter button { min-height: 34px; padding: 0 14px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-weight: 500; }
+.mfilter button[aria-pressed=true] { background: rgba(var(--ink-rgb),.1); color: var(--text); }
+.mgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 10px; }
+.mcard { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 12px 8px 12px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); transition: border-color .15s; }
+.mcard:hover, .mcard:focus-within { border-color: var(--line2); }
+.mcard.playing { border-color: var(--accent); }
+.mcard .vwho { flex: 1; }
+.mplay { position: relative; display: flex; flex: none; padding: 0; border: 0; border-radius: 14px; background: none; }
+.mplay-icon { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; border-radius: 14px; background: rgba(0,0,0,.55); color: #fff; opacity: 0; transition: opacity .15s; }
+.mcard:hover .mplay-icon, .mplay:focus-visible .mplay-icon, .mcard.playing .mplay-icon { opacity: 1; }
+.muse { display: none; flex: none; min-height: 36px; padding: 0 12px; border: 0; border-radius: 9px; background: var(--text); color: var(--bg); font-weight: 600; }
+.mcard:hover .muse, .mcard:focus-within .muse { display: block; }
+/* touch screens have no hover: keep "Use" in view and mark the picture as playable */
+@media (hover: none) {
+  .muse { display: block; min-height: 44px; }
+  .mplay-icon { opacity: 1; inset: auto -4px -4px auto; width: 22px; height: 22px; border-radius: 50%; }
+  .mplay-icon svg { width: 10px; height: 10px; }
+}
 .moremenu { position: relative; flex: none; }
 .moremenu .icon-btn { width: 44px; height: 44px; }
 .moremenu .icon-btn.on { background: rgba(var(--ink-rgb),.08); color: var(--text); }
@@ -587,7 +604,6 @@ table.an-t { width: 100%; border-collapse: collapse; font-size: 13px; }
 .menu button:hover, .menu button:focus-visible { background: rgba(var(--ink-rgb),.08); }
 .menu button.danger { color: var(--bad); }
 .menu hr { border: 0; height: 1px; background: var(--line); margin: 4px 0; }
-@media (max-width: 300px) { .vacts .btn.vshare { font-size: 0; gap: 0; width: 44px; padding: 0; } }
 .vcard .vwho { flex: 1; min-width: 0; }
 .vstatus svg { flex: none; }
 .vcard { min-width: 0; }

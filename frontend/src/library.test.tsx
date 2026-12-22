@@ -126,7 +126,8 @@ test("sharing one of your voices needs the consent box", async () => {
   clones = [{ id: "c1", name: "Studio take", ref_text: "hello", created_at: "2026-12-01T00:00:00Z", audio_url: "/x", peaks: null, visibility: "private" }];
   const user = await signIn();
   await user.click(await screen.findByRole("button", { name: "Voices" }));
-  await user.click(await screen.findByRole("button", { name: "Share Studio take" }));
+  await user.click(await screen.findByRole("button", { name: "More actions for Studio take" }));
+  await user.click(screen.getByRole("menuitem", { name: "Share" }));
   const dialog = within(screen.getByRole("dialog"));
   const share = dialog.getByRole("button", { name: "Share voice" });
   expect(share).toBeDisabled();
@@ -143,11 +144,10 @@ test("a voice card shows its sharing state and keeps rename, export and delete i
   await user.click(await screen.findByRole("button", { name: "Voices" }));
   expect(await screen.findByText("Public")).toBeInTheDocument();
   expect(screen.getByText("· 1,204 uses")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Sharing settings for Studio take" })).toHaveTextContent("Sharing");
   expect(screen.queryByRole("button", { name: "Delete Studio take" })).not.toBeInTheDocument();
 
   await user.click(screen.getByRole("button", { name: "More actions for Studio take" }));
-  expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Rename", "Add picture", "Export", "Delete"]);
+  expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Sharing settings", "Rename", "Add picture", "Export", "Delete"]);
   await user.click(screen.getByRole("menuitem", { name: "Delete" }));
   expect(await screen.findByText("Delete this voice?")).toBeInTheDocument();
 });
@@ -159,7 +159,22 @@ test("a voice with a picture offers to change or remove it", async () => {
   expect(await screen.findByText("Private")).toBeInTheDocument();
   expect(document.querySelector("img.avatar")).toHaveAttribute("src", "http://img.test/i1/thumb");
   await user.click(screen.getByRole("button", { name: "More actions for Studio take" }));
-  expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Rename", "Change picture", "Remove picture", "Export", "Delete"]);
+  expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Share", "Rename", "Change picture", "Remove picture", "Export", "Delete"]);
+});
+
+test("your voices can be searched and filtered", async () => {
+  const take = { ref_text: "", created_at: "2026-12-01T00:00:00Z", audio_url: "/x", peaks: null };
+  clones = [{ ...take, id: "c1", name: "Anna", visibility: "private" }, { ...take, id: "c2", name: "Bruno", visibility: "link" }];
+  const user = await signIn();
+  await user.click(await screen.findByRole("button", { name: "Voices" }));
+  await user.click(await screen.findByRole("button", { name: "Shared 1" }));
+  expect(screen.queryByText("Anna")).not.toBeInTheDocument();
+  expect(screen.getByText("Bruno")).toBeInTheDocument();
+  await user.type(screen.getByLabelText("Search your voices"), "zzz");
+  expect(screen.getByText("No voices match.")).toBeInTheDocument();
+  await user.clear(screen.getByLabelText("Search your voices"));
+  await user.click(screen.getByRole("button", { name: "All 2" }));
+  expect(screen.getByRole("button", { name: "Use Anna in Studio" })).toBeInTheDocument();
 });
 
 test("Escape closes the voice menu", async () => {

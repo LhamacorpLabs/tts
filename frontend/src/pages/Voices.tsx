@@ -4,12 +4,19 @@ import Library from "./Library";
 import ConfirmDialog from "../components/ConfirmDialog";
 import MoreMenu from "../components/MoreMenu";
 import ShareVoiceDialog from "../components/ShareVoiceDialog";
-import { fmtBytes } from "../components/StorageMeter";
-import { Avatar, Icon, Wave } from "../ui";
+import { Avatar, Icon } from "../ui";
 import { useAudioPlayer } from "../useAudioPlayer";
 import { usePoll } from "../usePoll";
 
 const isShared = (v: CloneVoice) => !!v.visibility && v.visibility !== "private";
+
+// "Shared" covers both public and link-only voices.
+type Filter = "all" | "shared" | "private";
+const FILTERS: { id: Filter; label: string; match: (v: CloneVoice) => boolean }[] = [
+  { id: "all", label: "All", match: () => true },
+  { id: "shared", label: "Shared", match: isShared },
+  { id: "private", label: "Private", match: (v) => !isShared(v) },
+];
 
 // "Private", "Public · 12 uses" or "Link only · 3 uses": one line under the voice's name.
 function VoiceStatus({ voice }: { voice: CloneVoice }) {
@@ -41,6 +48,8 @@ export default function Voices({ config, tab, onTab, onUse }: { config: AppConfi
   const [sharing, setSharing] = useState<CloneVoice | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
   const player = useAudioPlayer();
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
   const [libraryCount, setLibraryCount] = useState<number | null>(null);   // voices others shared, for the tab
   const [step, setStep] = useState(0);   // the clone dialog: 0 closed, then 1 recording, 2 words, 3 details
 
@@ -101,7 +110,7 @@ export default function Voices({ config, tab, onTab, onUse }: { config: AppConfi
       await uploadVoice({ name: name.trim(), transcript: transcript.trim(), consent, file });
       attempt.current++;
       setName(""); setTranscript(""); setFile(null); setConsent(false); setSuggested(false); setChecked(false); setNote("");
-      setStep(0); onTab("mine"); setPresetsTab(false);
+      setStep(0); onTab("mine"); setPresetsTab(false); setQuery(""); setFilter("all");   // so the new voice is in view
       await refresh();
     } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
   }
@@ -138,6 +147,9 @@ export default function Voices({ config, tab, onTab, onUse }: { config: AppConfi
   }
 
   const { min, max } = config.reference_seconds;
+  const clones = voices?.clones ?? [];
+  const wanted = query.trim().toLowerCase();
+  const visible = clones.filter((v) => FILTERS.find((f) => f.id === filter)!.match(v) && v.name.toLowerCase().includes(wanted));
   const wordsOk = !!transcript.trim() && !transcribing && !(suggested && !checked);
   const canNext = step === 1 ? !!file : step === 2 ? wordsOk : false;
   const closeWizard = () => { attempt.current++; setTranscribing(false); setStep(0); };
@@ -145,7 +157,7 @@ export default function Voices({ config, tab, onTab, onUse }: { config: AppConfi
   return (
     <div className="studio">
       <section className="center">
-        <header className="pagehead"><div><h1>Voices</h1><p className="muted">Clone your own voice, share it, or add one from the library. Cloned voices stay private until you share them.</p></div>
+        <header className="pagehead"><h1>Voices</h1>
           <div className="pageactions"><button className="btn primary" onClick={() => setStep(1)}><Icon name="plus" size={16} />Clone a voice</button></div></header>
 
         <div className="tabs" role="group" aria-label="Voices">
@@ -156,39 +168,43 @@ export default function Voices({ config, tab, onTab, onUse }: { config: AppConfi
 
         {shown === "mine" && (
           <>
-            {!!voices?.clones.length && <div className="section-head"><span className="muted small">Private unless you share them</span><span className="spacer" /><button className="btn small" onClick={() => exportAll()}>Export all</button></div>}
             <input ref={imageInput} type="file" accept="image/jpeg,image/png,image/gif,image/webp" hidden onChange={(e) => void chosenImage(e.target.files?.[0])} />
-            <div className="vgrid">
-              {voices?.clones.map((v) => (
-                <article key={v.id} className="vcard">
-                  <div className="vhead">
-                    <Avatar name={v.name} size={44} square src={v.image_url} />
+            {!!clones.length && (
+              <div className="mbar">
+                <input className="lsearch msearch" type="search" aria-label="Search your voices" placeholder="Search voices" value={query} onChange={(e) => setQuery(e.target.value)} />
+                <div className="mfilter" role="group" aria-label="Filter your voices">
+                  {FILTERS.map((f) => <button key={f.id} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>{f.label} {clones.filter(f.match).length}</button>)}
+                </div>
+                <span className="spacer" />
+                <button className="btn small quiet" onClick={() => exportAll()}>Export all</button>
+              </div>
+            )}
+            <div className="mgrid">
+              {visible.map((v) => {
+                const playing = player.playing === v.id;
+                return (
+                  <article key={v.id} className={`mcard ${playing ? "playing" : ""}`}>
+                    <button className="mplay" aria-label={`${playing ? "Pause" : "Play"} sample of ${v.name}`} onClick={() => player.toggle(v.id, v.audio_url)}>
+                      <Avatar name={v.name} size={48} square src={v.image_url} />
+                      <span className="mplay-icon"><Icon name={playing ? "pause" : "play"} size={14} /></span>
+                    </button>
                     <div className="vwho"><strong className="vname one">{v.name}</strong><VoiceStatus voice={v} /></div>
+                    <button className="muse" aria-label={`Use ${v.name} in Studio`} onClick={() => onUse(v.id)}>Use</button>
                     <MoreMenu label={`More actions for ${v.name}`} items={[
+                      { label: isShared(v) ? "Sharing settings" : "Share", icon: <Icon name="globe" />, onSelect: () => setSharing(v) },
                       { label: "Rename", icon: <Icon name="edit" />, onSelect: () => rename(v.id, v.name) },
                       { label: v.image_url ? "Change picture" : "Add picture", icon: <Icon name="upload" />, onSelect: () => pickImage(v.id) },
                       ...(v.image_url ? [{ label: "Remove picture", icon: <Icon name="trash" />, onSelect: () => dropImage(v.id) }] : []),
                       { label: "Export", icon: <Icon name="download" />, onSelect: () => { exportVoice(v.id, v.name).catch((err) => setError((err as Error).message)); } },
                       { label: "Delete", icon: <Icon name="trash" />, danger: true, onSelect: () => setPendingDelete({ id: v.id, name: v.name }) },
                     ]} />
-                  </div>
-                  <div className="vwave">
-                    <button className="play ghost" aria-label={`${player.playing === v.id ? "Pause" : "Play"} sample of ${v.name}`}
-                      onClick={() => player.toggle(v.id, v.audio_url)}><Icon name={player.playing === v.id ? "pause" : "play"} size={11} /></button>
-                    <Wave seed={v.id} peaks={v.peaks} play={{ player, id: v.id, path: v.audio_url }} count={26} amp={11} big />
-                    {!!v.size_bytes && <span className="muted mono small">{fmtBytes(v.size_bytes)}</span>}
-                  </div>
-                  <p className="clamp">“{v.ref_text}”</p>
-                  <div className="vacts">
-                    <button className="btn grow" onClick={() => onUse(v.id)}>Use in Studio</button>
-                    <button className={`btn quiet vshare ${isShared(v) ? "live" : ""}`} aria-label={`${isShared(v) ? "Sharing settings for" : "Share"} ${v.name}`}
-                      title="Share to the library" onClick={() => setSharing(v)}><Icon name="globe" />{isShared(v) ? "Sharing" : "Share"}</button>
-                  </div>
-                </article>
-              ))}
-              {voices && <button className="newtile" onClick={() => setStep(1)}><span className="newtile-icon"><Icon name="plus" size={22} /></span><b>Clone a new voice</b>
-                <span className="muted small">Upload {min} to {max} seconds of clean speech. It takes about a minute.</span></button>}
+                  </article>
+                );
+              })}
             </div>
+            {!!clones.length && !visible.length && <p className="empty">No voices match.</p>}
+            {voices && !clones.length && <button className="newtile" onClick={() => setStep(1)}><span className="newtile-icon"><Icon name="plus" size={22} /></span><b>Clone a new voice</b>
+              <span className="muted small">Upload {min} to {max} seconds of clean speech. It takes about a minute.</span></button>}
             {player.error && <p className="error" role="alert">{player.error}</p>}
           </>
         )}
