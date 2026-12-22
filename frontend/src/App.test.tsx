@@ -58,6 +58,23 @@ test("sign in, type text and queue a job", async () => {
   expect(await screen.findByText("Waiting")).toBeInTheDocument();
 });
 
+test("the editor rests folded, opens to be written in, and folds again without losing the text", async () => {
+  const user = await signIn();
+  const box = await screen.findByLabelText("Text");
+  expect(box).toHaveAttribute("aria-expanded", "false");
+  await user.click(box);
+  expect(box).toHaveAttribute("aria-expanded", "true");
+  await user.type(box, "Hello world");
+  await user.keyboard("{Escape}");
+  expect(box).toHaveAttribute("aria-expanded", "false");
+  expect(box).toHaveValue("Hello world");
+  await user.click(box);
+  await user.click(screen.getByRole("heading", { name: "Studio" }));   // anywhere outside the editor
+  expect(box).toHaveAttribute("aria-expanded", "false");
+  await user.click(screen.getByRole("button", { name: "Generate speech" }));
+  expect(await screen.findByText("Waiting")).toBeInTheDocument();
+});
+
 test("Clear empties the text, hides itself and returns focus to the textbox", async () => {
   const user = await signIn();
   const box = await screen.findByLabelText("Text");

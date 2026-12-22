@@ -81,6 +81,26 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const [instruct, setInstruct] = useState(draft.instruct ?? "");
   const [text, setText] = useState(draft.text ?? "");
   const textRef = useRef<HTMLTextAreaElement>(null);
+  // The single-voice editor rests as a slim bar and opens up to be written in. "Use in Studio" lands on it already open.
+  const [open, setOpen] = useState(!!initialVoice);
+  const editorRef = useRef<HTMLDivElement>(null);
+  const fold = useCallback(() => {
+    setOpen(false);
+    const el = textRef.current;
+    if (el) { el.blur(); el.scrollTop = 0; }   // so the next click opens it again, and the bar shows the first line
+  }, []);
+  useEffect(() => {
+    if (!open) return;
+    let startedInside = false;   // a text selection dragged out of the editor is not a click outside it
+    const inside = (e: Event) => !!editorRef.current && e.composedPath().includes(editorRef.current);
+    const down = (e: Event) => { startedInside = inside(e); };
+    // On click, not on pointer down: folding moves the page, which would pull the clicked thing from under the pointer.
+    // In the capture phase, so that a row's "Edit" can still open the editor again.
+    const click = (e: Event) => { if (!startedInside && !inside(e)) fold(); startedInside = false; };
+    document.addEventListener("pointerdown", down, true);
+    document.addEventListener("click", click, true);
+    return () => { document.removeEventListener("pointerdown", down, true); document.removeEventListener("click", click, true); };
+  }, [open, fold]);
   const conversations = !!config.conversation_enabled;   // behind a toggle: the server says who has it, and enforces it
   const [chosenMode, setMode] = useState<Draft["mode"]>(initialVoice ? "single" : draft.mode ?? "single");   // "Use in Studio" means one voice
   const mode = conversations ? chosenMode : "single";
@@ -162,6 +182,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
     setBusy(true); setError("");
     try {
       await createJob({ kind, voice: voiceId, text, language, ...(isPreset && instruct.trim() ? { instruct: instruct.trim() } : {}) });
+      fold();
       await refresh();
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
@@ -175,10 +196,13 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   function clearText() { setText(""); setInstruct(""); textRef.current?.focus(); }
   const canClear = !!text || (isPreset && !!instruct);
   const onKey = (e: KeyboardEvent) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); generate(); } };
+  const onEditorKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape" && !(e.target as Element).closest(".vsheet")) fold();   // in the voice list, Escape closes only the list
+  };
   function editJob(j: Job) {   // load a past job back into the editor to tweak and run again
     setLanguage(j.language);
     if (j.kind === "conversation") { setScript(draftFromJob(j)); setMode("conversation"); }
-    else { setVoice(`${j.kind}:${j.voice}`); setInstruct(j.instruct ?? ""); setText(j.text); setMode("single"); }
+    else { setVoice(`${j.kind}:${j.voice}`); setInstruct(j.instruct ?? ""); setText(j.text); setMode("single"); setOpen(true); }
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
   async function act(fn: () => Promise<unknown>) {
@@ -202,12 +226,19 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
             language={language} onLanguage={setLanguage} canSubmit={!busy && !atLimit && !storageFull} onGenerate={generateConversation}
             slots={all ? null : `${activeJobs.length} of ${config.max_queued_per_user} job slots used`} />
         ) : (
-        <div className="editor">
+        <div ref={editorRef} className={`editor single${open ? "" : " folded"}`} onKeyDown={onEditorKey}>
           <div className="voicebar">
-            <VoiceBar value={voice} onChange={setVoice} options={voiceOptions} />
+            <VoiceBar value={voice} onChange={setVoice} options={voiceOptions} compact={!open} />
+            {open && <button type="button" className="textbtn fold-btn" onClick={fold}>Collapse<kbd className="mono" aria-hidden="true">Esc</kbd></button>}
           </div>
           <textarea ref={textRef} className="main" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey}
-            placeholder="Type or paste what you want to hear…" maxLength={config.max_text_chars} rows={5} aria-label="Text" />
+            onFocus={() => setOpen(true)} onClick={() => setOpen(true)} aria-expanded={open}
+            placeholder={phone && !open ? "Type or paste…" : "Type or paste what you want to hear…"} maxLength={config.max_text_chars} rows={open ? 5 : 1} aria-label="Text" />
+          {!open && (
+            <button type="button" className="go-round" aria-label="Generate speech" disabled={!canGenerate} onClick={generate}>
+              <Icon name="play" size={14} />
+            </button>
+          )}
           <div className="toolbar">
             <label className="chip">
               <Icon name="globe" size={15} />
