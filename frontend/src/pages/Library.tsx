@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppConfig, LibraryVoice, addLibraryVoice, getLibrary, getLibraryVoice, removeLibraryVoice } from "../api";
+import MoreMenu from "../components/MoreMenu";
 import SharePicker from "../components/SharePicker";
 import { Avatar, Icon } from "../ui";
 
@@ -47,45 +48,48 @@ export default function Library({ config, onUse, onOpenVoices }: { config: AppCo
   return (
     <div className="lib">
         <div className="ltools">
-          <input type="search" className="lsearch" aria-label="Search the library" placeholder="Search by name, description, creator or language" value={q} onChange={(e) => setQ(e.target.value)} />
-          <div className="seg" role="group" aria-label="Show">
-            <button aria-pressed={scope === "all"} onClick={() => setScope("all")}>All</button>
-            <button aria-pressed={scope === "mine"} onClick={() => setScope("mine")}>Yours</button>
+          <input type="search" className="lsearch" aria-label="Search the library" placeholder="Search by name, creator or language" value={q} onChange={(e) => setQ(e.target.value)} />
+          <div className="mfilter" role="group" aria-label="Show">
+            <button aria-pressed={scope === "all"} onClick={() => setScope("all")}>All {base?.length}</button>
+            <button aria-pressed={scope === "mine"} onClick={() => setScope("mine")}>Yours {base?.filter((v) => v.mine).length}</button>
           </div>
           <span className="spacer" />
-          <button className="btn" onClick={() => setSharing(true)}><Icon name="globe" size={16} />Share one of yours</button>
+          <button className="btn quiet" onClick={() => setSharing(true)}><Icon name="globe" size={16} />Share one of yours</button>
+          {(languages.length > 1 || !!lang) && (
+            <label className="lsort"><span className="muted">Language</span>
+              <select value={lang} onChange={(e) => setLang(e.target.value)}>
+                <option value="">All</option>
+                {languages.map(([l, n]) => <option key={l} value={l}>{l} ({n})</option>)}
+                {!!lang && !languages.some(([l]) => l === lang) && <option value={lang}>{lang} (0)</option>}
+              </select></label>)}
           <label className="lsort"><span className="muted">Sort</span>
             <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>{SORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select></label>
         </div>
-        {languages.length > 1 && (
-          <div className="langrow" role="group" aria-label="Language">
-            <span className="eyebrow">Language</span>
-            <button className="chip" aria-pressed={!lang} onClick={() => setLang("")}>All <span>{scoped?.length}</span></button>
-            {languages.map(([l, n]) => <button key={l} className="chip" aria-pressed={lang === l} onClick={() => setLang(lang === l ? "" : l)}>{l} <span>{n}</span></button>)}
-          </div>)}
-        {list && list.length > 0 && <p className="muted small" aria-live="polite">{list.length} {list.length === 1 ? "voice" : "voices"}</p>}
+        <p className="sr-only" aria-live="polite">{list ? `${list.length} ${list.length === 1 ? "voice" : "voices"}` : ""}</p>
         {error && <p className="error" role="alert">{error}</p>}
         {list && list.length === 0 && <p className="empty">{q ? "No voices match your search." : filtered ? "No voices match these filters." : "Nobody has shared a voice yet. Share one of yours from the Voices page."}</p>}
-        <div className="vgrid">
-          {list?.map((v) => (
-            <article key={v.id} className={`vcard ${v.id === linkedId ? "picked" : ""}`}>
-              <div className="vhead"><Avatar name={v.name} size={44} square src={v.image_url} /><div className="vwho"><strong className="vname">{v.name}</strong><span className="muted small">by {v.owner}</span></div></div>
-              {v.description && <p className="clamp">{v.description}</p>}
-              <div className="tagrow">
-                {v.language && <span className="tag">{v.language}</span>}
-                {v.visibility === "link" && <span className="tag"><Icon name="lock" size={12} />Link only</span>}
-                {v.mine && <span className="tag on">Yours</span>}
-                <span className="tag">{v.uses} {v.uses === 1 ? "generation" : "generations"}</span>
-              </div>
-              <div className="vacts">
-                {v.mine ? <button className="btn grow" onClick={() => onUse(v.id)}>Use in Studio</button>
-                  : v.added ? <>
-                    <button className="btn grow" onClick={() => onUse(v.id)}>Use in Studio</button>
-                    <button className="btn quiet" onClick={() => toggle(v)}>Remove</button></>
-                  : <button className="btn grow" onClick={() => toggle(v)}>Add to my voices</button>}
-              </div>
-            </article>
-          ))}
+        <div className="mgrid">
+          {list?.map((v) => {
+            // Your own voice says "you"; if it was shared anonymously, keep showing that others see no name.
+            const owner = !v.mine ? v.owner : v.owner === "Anonymous" ? "Anonymous (you)" : "you";
+            return (
+              <article key={v.id} className={`mcard ${v.id === linkedId ? "picked" : ""}`}>
+                <Avatar name={v.name} size={48} square src={v.image_url} />
+                <div className="vwho">
+                  <strong className="vname one">{v.name}</strong>
+                  <span className="mmeta">by {owner}{v.language && ` · ${v.language}`}</span>
+                  <span className="mmeta">{v.uses.toLocaleString("en-US")} {v.uses === 1 ? "use" : "uses"}{v.visibility === "link" && " · Link only"}</span>
+                  {v.description && <span className="mdesc" title={v.description}>{v.description}</span>}
+                </div>
+                {v.mine || v.added
+                  ? <button className="muse" aria-label={`Use ${v.name} in Studio`} onClick={() => onUse(v.id)}>Use</button>
+                  : <button className="madd" aria-label={`Add ${v.name} to my voices`} onClick={() => toggle(v)}><Icon name="plus" size={14} />Add</button>}
+                {v.added && !v.mine && <MoreMenu label={`More actions for ${v.name}`} items={[
+                  { label: "Remove", icon: <Icon name="trash" />, onSelect: () => void toggle(v) },
+                ]} />}
+              </article>
+            );
+          })}
         </div>
       {sharing && (
         <div className="modal-scrim" onClick={() => setSharing(false)}>
