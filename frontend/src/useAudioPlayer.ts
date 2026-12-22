@@ -10,6 +10,7 @@ export function useAudioPlayer() {
   const loaded = useRef<string | null>(null); // the clip in the audio element, playing or paused
   const [playing, setPlaying] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const starting = useRef<{ id: string; done: Promise<void> } | null>(null);
 
   useEffect(() => () => {
     audio.current?.pause();
@@ -43,7 +44,11 @@ export function useAudioPlayer() {
 
   // Jump to a point in a clip, starting it if it is not the one playing.
   const seek = useCallback(async (id: string, path: string, fraction: number) => {
-    if (current.current !== id) await toggle(id, path);
+    if (current.current !== id) {
+      // Keys repeat while the clip is still being fetched; a second toggle would pause it again.
+      if (starting.current?.id !== id) starting.current = { id, done: toggle(id, path).finally(() => { starting.current = null; }) };
+      await starting.current.done;
+    }
     const a = audio.current;
     if (a && loaded.current === id && a.duration > 0) a.currentTime = Math.min(1, Math.max(0, fraction)) * a.duration;
   }, [toggle]);

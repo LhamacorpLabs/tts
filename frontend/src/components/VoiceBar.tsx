@@ -1,4 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { KeyboardEvent, useId, useMemo, useRef, useState } from "react";
+import { moveFocus, useModal } from "../a11y";
 import { Avatar, Icon } from "../ui";
 
 export interface VoiceOption { value: string; name: string; group: string; note?: string; image?: string | null }
@@ -16,19 +17,21 @@ export default function VoiceBar({ options, value, onChange, label = "Voice", co
   const sheet = useRef<HTMLDivElement>(null);
   const current = options.find((o) => o.value === value);
 
-  const close = () => { setOpen(false); setQ(""); opener.current?.focus(); };
+  const close = () => { setOpen(false); setQ(""); };
   const choose = (v: string) => { onChange(v); close(); };
-
-  useEffect(() => {
-    if (!open) return;
-    sheet.current?.querySelector<HTMLInputElement>("input[type=search]")?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useModal(sheet, close, open);
 
   const needle = q.trim().toLowerCase();
   const rows = useMemo(() => options.filter((o) => !needle || o.name.toLowerCase().includes(needle)), [options, needle]);
+
+  // Up and down move between the search box and the voices; Enter in the search box takes the first match.
+  function onKeyDown(e: KeyboardEvent) {
+    const search = sheet.current!.querySelector<HTMLInputElement>("input[type=search]")!;
+    const picks = [...sheet.current!.querySelectorAll<HTMLButtonElement>(".vpick")];
+    const typing = e.target === search;
+    if (typing && e.key === "Enter") { e.preventDefault(); picks[0]?.click(); }
+    else if (e.key === "ArrowDown" || e.key === "ArrowUp" || (!typing && (e.key === "Home" || e.key === "End"))) moveFocus(e, [search, ...picks]);
+  }
 
   return (
     <>
@@ -40,9 +43,9 @@ export default function VoiceBar({ options, value, onChange, label = "Voice", co
       </button>
       {open && <div className="vscrim" aria-hidden="true" onClick={close} />}
       {open && (
-        <div className="vsheet" role="dialog" aria-label="Choose a voice" ref={sheet}>
+        <div className="vsheet" role="dialog" aria-modal="true" aria-label="Choose a voice" ref={sheet} onKeyDown={onKeyDown}>
           <div className="vsheet-top"><h3>Choose a voice</h3><button type="button" className="icon-btn" aria-label="Close" onClick={close}><Icon name="x" /></button></div>
-          <input className="vsearch" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${options.length} voices…`} aria-label="Search voices" />
+          <input data-autofocus className="vsearch" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${options.length} voices…`} aria-label="Search voices" />
           <div className="vrows">
             {GROUPS.map((g) => {
               const r = rows.filter((o) => o.group === g);

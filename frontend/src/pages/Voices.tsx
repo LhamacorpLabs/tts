@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { AppConfig, CloneVoice, Voices as VoiceList, deleteVoice, exportAllVoices, exportVoice, getLibrary, getVoices, removeVoiceImage, renameVoice, getTranscription, transcribeVoice, uploadVoice, uploadVoiceImage } from "../api";
 import Library from "./Library";
+import { useModal } from "../a11y";
 import ConfirmDialog from "../components/ConfirmDialog";
 import MoreMenu from "../components/MoreMenu";
 import ShareVoiceDialog from "../components/ShareVoiceDialog";
@@ -155,6 +156,10 @@ export default function Voices({ config, tab, onTab, onUse }: { config: AppConfi
   const canNext = step === 1 ? !!file : step === 2 ? wordsOk : false;
   const closeWizard = () => { attempt.current++; setTranscribing(false); setStep(0); };
   const STEPS = ["Recording", "Words", "Details"];
+  const wizard = useRef<HTMLFormElement>(null);
+  useModal(wizard, closeWizard, step > 0);
+  // Each step starts in its own field: the button that led here is disabled or gone.
+  useEffect(() => { wizard.current?.querySelector<HTMLElement>(`[data-step="${step}"]`)?.focus(); }, [step]);
   return (
     <div className="studio">
       <section className="center">
@@ -224,7 +229,7 @@ export default function Voices({ config, tab, onTab, onUse }: { config: AppConfi
 
       {step > 0 && (
         <div className="modal-scrim" onClick={closeWizard}>
-          <form className="dialog wizard" role="dialog" aria-modal="true" aria-labelledby="clone-title" onClick={(e) => e.stopPropagation()}
+          <form ref={wizard} className="dialog wizard" role="dialog" aria-modal="true" aria-labelledby="clone-title" onClick={(e) => e.stopPropagation()}
             onSubmit={(e) => { e.preventDefault(); if (step === 3) void submit(e); else if (canNext) setStep(step + 1); }}>
             <div className="wiz-head">
               <div><h2 id="clone-title">Clone a voice</h2><p className="muted small">{step === 1 ? "One speaker, a clean recording." : step === 2 ? "The exact words said in the recording." : "Name it and confirm you may use this voice."}</p></div>
@@ -240,7 +245,7 @@ export default function Voices({ config, tab, onTab, onUse }: { config: AppConfi
                   <span className="dz-icon"><Icon name="upload" size={17} /></span>
                   <span className="ellip">{file ? <><strong>{file.name}</strong><br /><span className="muted small">click to replace</span></>
                     : <><strong>Choose an audio file</strong><br /><span className="muted small">{min} to {max} seconds · one speaker</span></>}</span>
-                  <input type="file" accept="audio/*" onChange={(e) => pick(e.target.files?.[0] ?? null)} />
+                  <input data-autofocus data-step="1" type="file" accept="audio/*" onChange={(e) => pick(e.target.files?.[0] ?? null)} />
                 </span>
               </label>
               {clipUrl && <audio className="clip" controls src={clipUrl} aria-label="Preview of the recording" />}
@@ -250,7 +255,7 @@ export default function Voices({ config, tab, onTab, onUse }: { config: AppConfi
             <div className="wiz-body" hidden={step !== 2}>
               {clipUrl && <audio className="clip" controls src={clipUrl} aria-label="Preview of the recording" />}
               <label className="step"><span className="stephead">Exact words spoken</span>
-                <textarea value={transcript} onChange={(e) => { setTranscript(e.target.value); setChecked(false); }} rows={5}
+                <textarea data-step="2" value={transcript} onChange={(e) => { setTranscript(e.target.value); setChecked(false); }} rows={5}
                   disabled={transcribing} placeholder={transcribing ? "Waiting for the GPU, then transcribing…" : "Type the words, or use Transcribe automatically"} />
               </label>
               <button type="button" className="btn" disabled={transcribing || !file} onClick={transcribe}><Icon name="wand" size={15} />
@@ -267,7 +272,7 @@ export default function Voices({ config, tab, onTab, onUse }: { config: AppConfi
 
             <div className="wiz-body" hidden={step !== 3}>
               <label className="step"><span className="stephead">Name</span>
-                <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="e.g. Narration" />
+                <input data-step="3" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="e.g. Narration" />
               </label>
               <label className="consent">
                 <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />

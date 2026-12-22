@@ -55,7 +55,7 @@ test("the Library lists shared voices with their creator, and lets you add one",
 
   await user.click(within(card).getByRole("button", { name: "Add Marlowe to my voices" }));
   await waitFor(() => expect(calls).toContainEqual(expect.objectContaining({ url: "/api/library/m1/add", method: "POST" })));
-  expect(await within(card).findByRole("button", { name: "Marlowe added" })).toBeDisabled();
+  expect(await within(card).findByRole("button", { name: "Marlowe added" })).toHaveAttribute("aria-disabled", "true");
   expect(await within(card).findByRole("button", { name: "Use Marlowe in Studio" }, { timeout: 2000 })).toBeInTheDocument();
 
   await user.click(within(card).getByRole("button", { name: "More actions for Marlowe" }));

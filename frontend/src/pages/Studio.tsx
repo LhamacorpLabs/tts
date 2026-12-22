@@ -102,7 +102,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
     const onKey = (e: globalThis.KeyboardEvent) => {
       const target = e.target as Element;
       if (e.key !== "Escape" || document.querySelector(".vsheet, [aria-modal=true], [role=menu]")) return;
-      if (target === document.body || editorRef.current?.contains(target)) fold();
+      if (target === document.body || target.id === "main" || editorRef.current?.contains(target)) fold();
     };
     document.addEventListener("keydown", onKey, true);   // before a dialog or the voice list closes itself
     return () => document.removeEventListener("keydown", onKey, true);
@@ -315,7 +315,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
                     : <Avatar name={j.voice_label} src={j.kind === "clone" ? imageFor(j.voice) : null} />}<span className="ellip">{j.voice_label}</span></span>
                   {j.state === "done"
                     ? <button className="excerpt" title={j.text} aria-pressed={selected?.id === j.id} onClick={() => setSelectedId(j.id)}>{j.text}</button>
-                    : <span className="excerpt" title={j.text}>{j.state === "failed" ? j.error : j.text}</span>}
+                    : <span className="excerpt" tabIndex={0} title={j.text}>{j.state === "failed" ? j.error : j.text}</span>}
                   <CopyTextButton className="copy-text" text={j.text} label={`Copy text of ${j.voice_label}`} onFail={setError} />
                   {j.state === "running" && <GenWave id={j.id} done={j.progress.done} total={j.progress.total} />}
                   {j.state === "done" && <Wave seed={j.id} peaks={j.peaks} play={j.audio_url ? { player, id: j.id, path: j.audio_url } : undefined} count={22} amp={9} colors={j.lines && speakerColors(j.lines, 22)} />}

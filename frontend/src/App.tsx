@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useFocusRecovery, useMenu } from "./a11y";
 import { AppConfig, QueueStatus, Session, Storage, getConfig, getMe, getQueue, getStorage, isBackendDown, setUnauthorizedHandler } from "./api";
 import StorageMeter from "./components/StorageMeter";
 import { useProfile } from "./avatar";
@@ -31,6 +32,7 @@ const isKnownPath = (path: string) => {
   const p = path.replace(/^\/+|\/+$/g, "");
   return p === "" || p === "voices" || p === "library" || p === "gpus" || p === "analytics" || p === "account" || path === CALLBACK_PATH || shareTokenFromPath(path) !== null;
 };
+const TITLES: Record<Page, string> = { studio: "Studio", voices: "Voices", library: "Library", gpus: "GPU workers", analytics: "Analytics", account: "Account" };
 const pathFor = (p: Page) => (p === "studio" ? "/" : `/${p}`);
 
 // The signed-in person at the foot of the sidebar: one button that opens Account settings and Sign out.
@@ -39,26 +41,22 @@ function UserMenu({ shownName, avatar, admin, onAccount, onSignOut }: { shownNam
   const [theme, setTheme] = useState<Theme>(loadTheme);
   const flip = () => { const next = theme === "light" ? "dark" : "light"; applyTheme(next); setTheme(next); };
   const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-    document.addEventListener("mousedown", onDown); document.addEventListener("keydown", onKey);
-    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
-  }, [open]);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useMenu(open, setOpen, root, trigger);
+  const pick = (action: () => void) => () => { setOpen(false); trigger.current?.focus(); action(); };
   return (
     <div className="user" ref={root}>
-      <button className="me" aria-haspopup="menu" aria-expanded={open} aria-label={`Account menu for ${shownName}`} onClick={() => setOpen((v) => !v)}>
+      <button ref={trigger} className="me" onKeyDown={(e) => { if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setOpen(true); } }} aria-haspopup="menu" aria-expanded={open} aria-label={`Account menu for ${shownName}`} onClick={() => setOpen((v) => !v)}>
         <span className="initial" aria-hidden="true">{avatar ? <img src={avatar} alt="" /> : shownName.slice(0, 1).toUpperCase()}</span>
         <span className="who-me"><span className="name">{shownName}</span><small>{admin ? "Admin" : "Member"}</small></span>
         <Icon name="chevron" size={14} />
       </button>
       {open && (
         <div className="menu usermenu" role="menu" aria-label="Account">
-          <button type="button" role="menuitem" onClick={() => { setOpen(false); onAccount(); }}><Icon name="user" />Account settings</button>
-          <button type="button" role="menuitem" onClick={() => { setOpen(false); flip(); }}><Icon name="spark" />{theme === "light" ? "Dark theme" : "Light theme"}</button>
+          <button type="button" role="menuitem" onClick={pick(onAccount)}><Icon name="user" />Account settings</button>
+          <button type="button" role="menuitem" onClick={pick(flip)}><Icon name="spark" />{theme === "light" ? "Dark theme" : "Light theme"}</button>
           <hr />
-          <button type="button" role="menuitem" onClick={() => { setOpen(false); onSignOut(); }}><Icon name="logout" />Sign out</button>
+          <button type="button" role="menuitem" onClick={pick(onSignOut)}><Icon name="logout" />Sign out</button>
         </div>
       )}
     </div>
@@ -116,6 +114,7 @@ function Sidebar({ page, setPage, session, onSignOut, profileVersion }: { page: 
 
 // A share link (/s/<token>) is for people who have no account, so it never touches the sign-in flow.
 export default function App() {
+  useFocusRecovery();
   const [path, setPath] = useState(() => window.location.pathname);
   useEffect(() => {
     const onPop = () => setPath(window.location.pathname);
@@ -136,6 +135,16 @@ function Signed() {
   const [error, setError] = useState("");
   const [verified, setVerified] = useState<boolean | null>(null);
   const [profileVersion, setProfileVersion] = useState(0);
+
+  const main = useRef<HTMLElement>(null);
+  const lastPage = useRef(page);
+  // A new page gets the tab title and, unless the person is already working inside it, the focus.
+  useLayoutEffect(() => {
+    document.title = `${TITLES[page]} · TTS Studio`;
+    if (lastPage.current === page) return;
+    lastPage.current = page;
+    if (!main.current?.contains(document.activeElement)) main.current?.focus({ preventScroll: true });
+  }, [page]);
 
   const setPage = useCallback((p: Page) => {
     if (window.location.pathname !== pathFor(p)) window.history.pushState(null, "", pathFor(p));
@@ -170,8 +179,9 @@ function Signed() {
 
   return (
     <div className="app">
+      <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); main.current?.focus(); }}>Skip to content</a>
       <Sidebar page={page} setPage={setPage} session={session} onSignOut={signOut} profileVersion={profileVersion} />
-      <main className="content">
+      <main id="main" ref={main} tabIndex={-1} className="content">
         <ConnectionBanner />
         <UpdateBanner />
         {error && !isBackendDown() && <p className="error pad" role="alert">{error}</p>}
