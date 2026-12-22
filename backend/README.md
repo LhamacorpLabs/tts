@@ -44,7 +44,7 @@ Any failure ends the job as **failed**, with the reason shown on the job, and th
 Nothing waits forever either. A watchdog, on its own thread, fails a job that:
 
 - waited more than `JOB_MAX_WAIT_SECONDS` (default 3600) for the GPU, for example because the GPU server is off. Jobs still wait while it is off, up to that limit;
-- has been running more than `JOB_MAX_RUN_SECONDS` (default 120; the watchdog checks every 30 s, so a job may overrun by up to that much).
+- has been running more than `JOB_MAX_RUN_SECONDS` (default 120; the watchdog checks every 30 s, so a job may overrun by up to that much). A conversation gets that limit once for every two chunks of text.
 
 The wait for one chunk from the worker is capped by `WORKER_TIMEOUT_SECONDS` (default 60, enough for a 300-character chunk; a cold model load counts against it), and the worker has its own, shorter limits (see its README). The one automatic retry left is for crashes: if this backend dies in the middle of a job, SMQ redelivers the message and the job runs again, up to `MAX_ATTEMPTS` (default 3) times.
 
@@ -119,7 +119,7 @@ Listeners use the open routes `GET /api/public/{token}`, `POST /api/public/{toke
 
 ## Limits
 
-5 waiting jobs per user, 300 characters of text (500 for TESTER, MODERATOR and ADMIN; `MAX_TEXT_CHARS`, `MAX_TEXT_CHARS_EXTENDED`, `TEXT_EXTENDED_ROLES`), 100 MB of stored audio per user (`STORAGE_QUOTA_MB`), reference clips of 1 to 30 seconds. Cloned voices are private to their owner until shared, and need the consent checkbox.
+5 waiting jobs per user, 300 characters of text (500 for TESTER, MODERATOR and ADMIN; `MAX_TEXT_CHARS`, `MAX_TEXT_CHARS_EXTENDED`, `TEXT_EXTENDED_ROLES`), conversations (only for the roles in `CONVERSATION_ROLES`, `TESTER` by default, and higher ones: ADMIN > MODERATOR > TESTER; add `USER` to open it to everybody) of up to 3000 characters in 40 lines (`MAX_CONVERSATION_CHARS`, `MAX_CONVERSATION_LINES`), 100 MB of stored audio per user (`STORAGE_QUOTA_MB`), reference clips of 1 to 30 seconds. Cloned voices are private to their owner until shared, and need the consent checkbox.
 
 ## Known gaps
 

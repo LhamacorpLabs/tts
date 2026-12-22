@@ -1,5 +1,5 @@
 import { KeyboardEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AppConfig, Effects, Job, NEUTRAL_EFFECTS, Voices, cancelJob, createJob, deleteJob, downloadAudio, getJobs, getJobsPage, getStorage, getVoices, retryJob, setFavorite, Storage } from "../api";
+import { AppConfig, Effects, Job, NEUTRAL_EFFECTS, Voices, cancelJob, createConversation, createJob, deleteJob, downloadAudio, getJobs, getJobsPage, getStorage, getVoices, retryJob, setFavorite, Storage } from "../api";
 import ConfirmDialog from "../components/ConfirmDialog";
 import CopyTextButton from "../components/CopyTextButton";
 import DownloadDialog from "../components/DownloadDialog";
@@ -9,8 +9,9 @@ import { fmtBytes, storageLevel } from "../components/StorageMeter";
 import VoiceBar, { VoiceOption } from "../components/VoiceBar";
 import Drawer, { useDrawer } from "../components/Drawer";
 import EffectsPanel from "../components/EffectsPanel";
+import ConversationEditor, { ScriptDraft, draftFromJob, loadScript, saveScript } from "../components/ConversationEditor";
 import { GenRing, GenWave } from "../components/GenProgress";
-import { Avatar, Icon, Wave, fmtDuration } from "../ui";
+import { Avatar, Icon, Wave, fmtDuration, speakerColors } from "../ui";
 import { useAudioPlayer } from "../useAudioPlayer";
 import { usePoll } from "../usePoll";
 
@@ -25,7 +26,7 @@ function meta(j: Job): string {
 }
 
 const DRAFT_KEY = "tts.draft";
-interface Draft { voice: string; language: string; instruct: string; text: string }
+interface Draft { voice: string; language: string; instruct: string; text: string; mode: "single" | "conversation" }
 function loadDraft(): Partial<Draft> {
   try { return JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "{}") ?? {}; } catch { return {}; }
 }
@@ -80,13 +81,18 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const [instruct, setInstruct] = useState(draft.instruct ?? "");
   const [text, setText] = useState(draft.text ?? "");
   const textRef = useRef<HTMLTextAreaElement>(null);
+  const conversations = !!config.conversation_enabled;   // behind a toggle: the server says who has it, and enforces it
+  const [chosenMode, setMode] = useState<Draft["mode"]>(initialVoice ? "single" : draft.mode ?? "single");   // "Use in Studio" means one voice
+  const mode = conversations ? chosenMode : "single";
+  const [script, setScript] = useState<ScriptDraft>(loadScript);
+  useEffect(() => saveScript(script), [script]);
   const [query, setQuery] = useState("");
   const [needle, setNeedle] = useState("");   // the search as the server is asked for it, after a short pause in typing
   useEffect(() => { const t = setTimeout(() => setNeedle(query.trim()), 250); return () => clearTimeout(t); }, [query]);
   useEffect(() => { setPage(0); }, [filter, needle, all]);
   useEffect(() => {
-    try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ voice, language, instruct, text })); } catch { /* storage unavailable */ }
-  }, [voice, language, instruct, text]);
+    try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ voice, language, instruct, text, mode: chosenMode })); } catch { /* storage unavailable */ }
+  }, [voice, language, instruct, text, chosenMode]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const player = useAudioPlayer();
@@ -159,11 +165,20 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
       await refresh();
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
+  async function generateConversation(lines: Parameters<typeof createConversation>[0]["lines"]) {
+    setBusy(true); setError("");
+    try {
+      await createConversation({ kind: "conversation", language, gap_seconds: script.gap, lines });
+      await refresh();
+    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  }
   function clearText() { setText(""); setInstruct(""); textRef.current?.focus(); }
   const canClear = !!text || (isPreset && !!instruct);
   const onKey = (e: KeyboardEvent) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); generate(); } };
   function editJob(j: Job) {   // load a past job back into the editor to tweak and run again
-    setVoice(`${j.kind}:${j.voice}`); setLanguage(j.language); setInstruct(j.instruct ?? ""); setText(j.text);
+    setLanguage(j.language);
+    if (j.kind === "conversation") { setScript(draftFromJob(j)); setMode("conversation"); }
+    else { setVoice(`${j.kind}:${j.voice}`); setInstruct(j.instruct ?? ""); setText(j.text); setMode("single"); }
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
   async function act(fn: () => Promise<unknown>) {
@@ -174,8 +189,19 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
     <div className="studio">
       <section className="center">
         <header className="pagehead">
-          <div><h1>Studio</h1><p className="muted">Turn text into natural speech with a preset or your own cloned voice.</p></div>
+          <div><h1>Studio</h1><p className="muted">{conversations ? "Turn text into natural speech with one voice, or write a conversation between several." : "Turn text into natural speech with a preset or your own cloned voice."}</p></div>
+          {conversations && (
+            <div className="seg" role="group" aria-label="Mode">
+              <button aria-pressed={mode === "single"} onClick={() => setMode("single")}>Single voice</button>
+              <button aria-pressed={mode === "conversation"} onClick={() => setMode("conversation")}>Conversation</button>
+            </div>
+          )}
         </header>
+        {mode === "conversation" ? (
+          <ConversationEditor config={config} draft={script} onChange={setScript} options={voiceOptions} ready={!!voices}
+            language={language} onLanguage={setLanguage} canSubmit={!busy && !atLimit && !storageFull} onGenerate={generateConversation}
+            slots={all ? null : `${activeJobs.length} of ${config.max_queued_per_user} job slots used`} />
+        ) : (
         <div className="editor">
           <div className="voicebar">
             <VoiceBar value={voice} onChange={setVoice} options={voiceOptions} />
@@ -206,6 +232,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
             </button>
           </div>
         </div>
+        )}
         {atLimit && <p className="muted">You have {config.max_queued_per_user} jobs waiting; wait for one to finish.</p>}
         {storageFull && <p className="muted">Your storage is full. Delete some audio to make room.</p>}
         {(error || player.error) && <p className="error" role="alert">{error || player.error}</p>}
@@ -234,7 +261,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
                   { label: "Share", icon: <Icon name="link" />, onSelect: () => setSharing(j) },
                 ] : []),
                 ...(j.state === "done" && j.audio_url ? [{ label: "Download", icon: <Icon name="download" />, onSelect: () => setDownloading(j) }] : []),
-                { label: "Edit", icon: <Icon name="edit" />, onSelect: () => editJob(j) },
+                ...(j.kind !== "conversation" || conversations ? [{ label: "Edit", icon: <Icon name="edit" />, onSelect: () => editJob(j) }] : []),
                 ...(j.state === "failed" || j.state === "cancelled" ? [{ label: "Retry", icon: <Icon name="retry" />, onSelect: () => act(() => retryJob(j.id)) }] : []),
                 { label: active ? "Cancel" : "Delete", icon: <Icon name={active ? "x" : "trash"} />, danger: true, onSelect: () => (active ? act(() => cancelJob(j.id)) : setPendingDelete(j)) },
               ];
@@ -251,7 +278,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
                     : <span className="excerpt" title={j.text}>{j.state === "failed" ? j.error : j.text}</span>}
                   <CopyTextButton className="copy-text" text={j.text} label={`Copy text of ${j.voice_label}`} onFail={setError} />
                   {j.state === "running" && <GenWave id={j.id} done={j.progress.done} total={j.progress.total} />}
-                  {j.state === "done" && <Wave seed={j.id} peaks={j.peaks} play={j.audio_url ? { player, id: j.id, path: j.audio_url } : undefined} count={22} amp={9} />}
+                  {j.state === "done" && <Wave seed={j.id} peaks={j.peaks} play={j.audio_url ? { player, id: j.id, path: j.audio_url } : undefined} count={22} amp={9} colors={j.lines && speakerColors(j.lines, 22)} />}
                   <span className={`meta mono ${j.state}`}>{meta(j)}{all ? ` · ${j.owner}` : ""}</span>
                   {phone ? <MoreMenu label={`More actions for ${j.voice_label}`} items={rowItems(j)} /> : <span className="acts">
                     {j.state === "done" && (

@@ -2,11 +2,14 @@
 thread never share a connection."""
 from __future__ import annotations
 
+import json
 import sqlite3
 import uuid
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+from . import conversation
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS voices (
@@ -141,7 +144,7 @@ class Store:
                 for table, column, decl in (("jobs", "queued_at", "TEXT"), ("jobs", "peaks", "TEXT"), ("jobs", "worker_name", "TEXT"),
                                             ("jobs", "favorite", "INTEGER NOT NULL DEFAULT 0"), ("voices", "peaks", "TEXT"),
                                             ("shares", "pin_plain", "TEXT"), ("voices", "size_bytes", "INTEGER"),
-                                            ("jobs", "size_bytes", "INTEGER"), ("shares", "size_bytes", "INTEGER"),
+                                            ("jobs", "size_bytes", "INTEGER"), ("shares", "size_bytes", "INTEGER"), ("jobs", "script", "TEXT"),
                                             ("voices", "visibility", "TEXT NOT NULL DEFAULT 'private'"), ("voices", "description", "TEXT"),
                                             ("voices", "language", "TEXT"), ("voices", "shared_at", "TEXT"),
                                             ("voices", "shared_by", "TEXT"), ("voices", "image_id", "TEXT")):  # older databases
@@ -194,6 +197,14 @@ class Store:
         with closing(self._connect()) as conn, conn:
             conn.execute("UPDATE voices SET name=? WHERE id=?", (name, voice_id))
             conn.execute("UPDATE jobs SET voice_label=? WHERE kind='clone' AND voice=?", (name, voice_id))
+            rows = conn.execute("SELECT id, script FROM jobs WHERE kind='conversation' AND instr(script, ?) > 0", (voice_id,)).fetchall()
+            for row in rows:
+                script = json.loads(row["script"])
+                for line in script["lines"]:
+                    if line["kind"] == "clone" and line["voice"] == voice_id:
+                        line["label"] = name
+                conn.execute("UPDATE jobs SET script=?, voice_label=?, text=? WHERE id=?",
+                             (json.dumps(script), conversation.label(script["lines"]), conversation.transcript(script["lines"]), row["id"]))
         return self.get_voice(voice_id)
 
     def set_voice_image(self, voice_id: str, image_id: str | None) -> dict | None:
@@ -241,30 +252,36 @@ class Store:
         if not voice_ids:
             return {}
         marks = ",".join("?" * len(voice_ids))
-        rows = self._all(f"SELECT j.voice AS id, COUNT(*) AS n FROM jobs j"
-                         f" WHERE j.kind='clone' AND j.voice IN ({marks}) GROUP BY j.voice", tuple(voice_ids))
+        # A conversation counts once for each voice in it, however many lines that voice has.
+        rows = self._all(f"SELECT id, COUNT(*) AS n FROM ("
+                         f"SELECT j.voice AS id, j.id AS job FROM jobs j WHERE j.kind='clone' AND j.voice IN ({marks})"
+                         f" UNION SELECT json_extract(l.value, '$.voice'), j.id FROM jobs j, json_each(j.script, '$.lines') l"
+                         f" WHERE j.kind='conversation' AND json_extract(l.value, '$.kind')='clone' AND json_extract(l.value, '$.voice') IN ({marks})"
+                         f") GROUP BY id", tuple(voice_ids) * 2)
         return {r["id"]: r["n"] for r in rows}
 
     # --- jobs -----------------------------------------------------------------------------------------------
 
     def create_job(self, *, owner_id: str, owner_name: str, kind: str, voice: str, voice_label: str, text: str,
-                   language: str, instruct: str | None) -> dict:
+                   language: str, instruct: str | None, script: str | None = None) -> dict:
         job_id, now = new_id(), now_iso()
         self._exec(
-            "INSERT INTO jobs(id, owner_id, owner_name, kind, voice, voice_label, text, language, instruct, state, created_at, queued_at)"
-            " VALUES (?,?,?,?,?,?,?,?,?,'queued',?,?)",
-            (job_id, owner_id, owner_name, kind, voice, voice_label, text, language, instruct, now, now))
+            "INSERT INTO jobs(id, owner_id, owner_name, kind, voice, voice_label, text, language, instruct, script, state, created_at, queued_at)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,'queued',?,?)",
+            (job_id, owner_id, owner_name, kind, voice, voice_label, text, language, instruct, script, now, now))
         return self.get_job(job_id)  # type: ignore[return-value]
 
     def create_finished_job(self, *, owner_id: str, owner_name: str, kind: str, voice: str, voice_label: str, text: str, language: str,
-                            instruct: str | None, raw_path: str, duration: float, peaks: str | None, size_bytes: int, job_id: str) -> dict:
+                            instruct: str | None, raw_path: str, duration: float, peaks: str | None, size_bytes: int, job_id: str,
+                            script: str | None = None) -> dict:
         """A job that is done from the start: a copy of another clip's audio with effects baked in. It never waits for a GPU."""
         now = now_iso()
         self._exec(
             "INSERT INTO jobs(id, owner_id, owner_name, kind, voice, voice_label, text, language, instruct, state, created_at, queued_at,"
-            " started_at, finished_at, raw_path, duration_seconds, peaks, size_bytes)"
-            " VALUES (?,?,?,?,?,?,?,?,?,'done',?,?,?,?,?,?,?,?)",
-            (job_id, owner_id, owner_name, kind, voice, voice_label, text, language, instruct, now, now, now, now, raw_path, duration, peaks, size_bytes))
+            " started_at, finished_at, raw_path, duration_seconds, peaks, size_bytes, script)"
+            " VALUES (?,?,?,?,?,?,?,?,?,'done',?,?,?,?,?,?,?,?,?)",
+            (job_id, owner_id, owner_name, kind, voice, voice_label, text, language, instruct, now, now, now, now, raw_path, duration, peaks,
+             size_bytes, script))
         return self.get_job(job_id)  # type: ignore[return-value]
 
     def get_job(self, job_id: str) -> dict | None:
@@ -316,7 +333,7 @@ class Store:
         return self._all("SELECT id FROM jobs WHERE state='queued' AND created_at < ?", (cutoff,))
 
     def stale_running(self, cutoff: str) -> list[dict]:
-        return self._all("SELECT id FROM jobs WHERE state='running' AND started_at < ?", (cutoff,))
+        return self._all("SELECT id, kind, started_at, progress_total FROM jobs WHERE state='running' AND started_at < ?", (cutoff,))
 
     def retry(self, job_id: str) -> bool:
         """Put a failed or cancelled job back in the queue, as if it had just been made."""
@@ -386,6 +403,9 @@ class Store:
         return self._one("SELECT id, voice_label, started_at FROM jobs WHERE claimed_by=? AND state='running'",
                          (instance_id,))
 
+    def set_script(self, job_id: str, script: str) -> None:
+        self._exec("UPDATE jobs SET script=? WHERE id=?", (script, job_id))
+
     def set_progress(self, job_id: str, done: int, total: int) -> None:
         self._exec("UPDATE jobs SET progress_done=?, progress_total=? WHERE id=?", (done, total, job_id))
 
@@ -431,7 +451,7 @@ class Store:
     def stat_jobs(self, since: str, owner_id: str | None = None) -> list[dict]:
         """The columns the analytics page needs for every job created since `since`, without the text itself."""
         sql = ("SELECT owner_id, owner_name, kind, voice, voice_label, language, state, error, worker_name,"
-               " LENGTH(text) AS chars, duration_seconds, created_at, queued_at, started_at, finished_at"
+               " LENGTH(text) AS chars, script, duration_seconds, created_at, queued_at, started_at, finished_at"
                " FROM jobs WHERE created_at >= ?")
         args: tuple = (since,)
         if owner_id is not None:

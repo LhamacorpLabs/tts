@@ -8,6 +8,7 @@ Failing is always safe: the person sees the reason and can retry the job.
 from __future__ import annotations
 
 import logging
+import math
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
@@ -27,6 +28,13 @@ def _human(seconds: float) -> str:
     return f"{seconds:g} seconds"
 
 
+def _run_limit(job: dict, base: float) -> float:
+    """A conversation is many short generations in one job, so it gets the usual limit once for every two chunks."""
+    if job["kind"] != "conversation":
+        return base
+    return base * max(1, math.ceil(job["progress_total"] / 2))
+
+
 def reap(store: Store, settings: Settings, now: datetime | None = None) -> int:
     now = now or datetime.now(timezone.utc)
     failed = 0
@@ -40,7 +48,10 @@ def reap(store: Store, settings: Settings, now: datetime | None = None) -> int:
     if settings.job_max_run_seconds > 0:
         cutoff = (now - timedelta(seconds=settings.job_max_run_seconds)).isoformat(timespec="seconds")
         for job in store.stale_running(cutoff):
-            store.fail(job["id"], f"It ran for more than {_human(settings.job_max_run_seconds)} and was stopped. "
+            limit = _run_limit(job, settings.job_max_run_seconds)
+            if datetime.fromisoformat(job["started_at"]) >= now - timedelta(seconds=limit):
+                continue
+            store.fail(job["id"], f"It ran for more than {_human(limit)} and was stopped. "
                                   "Retry it.")
             log.warning("job %s ran too long: failed", job["id"])
             failed += 1

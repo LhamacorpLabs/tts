@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Avatar, Icon } from "../ui";
 
 export interface VoiceOption { value: string; name: string; group: string; note?: string; image?: string | null }
@@ -6,7 +6,10 @@ export interface VoiceOption { value: string; name: string; group: string; note?
 const GROUPS = ["My voices", "Shared with you", "Presets"];
 
 // The voice of the editor: one button showing the current voice, opening a searchable list grouped by where the voice comes from.
-export default function VoiceBar({ options, value, onChange }: { options: VoiceOption[]; value: string; onChange: (v: string) => void }) {
+// `label` names the button; with `compact` it is only read out, not shown, so the picker fits in a row of a script.
+export default function VoiceBar({ options, value, onChange, label = "Voice", compact = false }:
+  { options: VoiceOption[]; value: string; onChange: (v: string) => void; label?: string; compact?: boolean }) {
+  const id = useId();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const opener = useRef<HTMLButtonElement>(null);
@@ -29,10 +32,10 @@ export default function VoiceBar({ options, value, onChange }: { options: VoiceO
 
   return (
     <>
-      <div className="eyebrow" id="voice-label">Voice</div>
-      <button ref={opener} type="button" className="vselect" aria-haspopup="dialog" aria-expanded={open} aria-labelledby="voice-label voice-current" onClick={() => setOpen(true)}>
-        <Avatar name={current?.name ?? "?"} size={34} src={current?.image} />
-        <span className="vselect-name" id="voice-current">{current?.name ?? "Choose a voice"}{current?.note && <small>{current.note}</small>}</span>
+      <div className={compact ? "sr-only" : "eyebrow"} id={`${id}-label`}>{label}</div>
+      <button ref={opener} type="button" className={`vselect${compact ? " compact" : ""}`} aria-haspopup="dialog" aria-expanded={open} aria-labelledby={`${id}-label ${id}-current`} onClick={() => setOpen(true)}>
+        <Avatar name={current?.name ?? "?"} size={compact ? 26 : 34} src={current?.image} />
+        <span className="vselect-name" id={`${id}-current`}>{current?.name ?? "Choose a voice"}{current?.note && !compact && <small>{current.note}</small>}</span>
         <Icon name="chevron" size={16} />
       </button>
       {open && <div className="vscrim" aria-hidden="true" onClick={close} />}

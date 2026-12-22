@@ -822,3 +822,29 @@ h1 { font-size: 28px; font-weight: 650; letter-spacing: -.025em; line-height: 1.
 .fx-line:focus { white-space: normal; max-height: 9em; overflow-y: auto; overflow-wrap: anywhere; }   /* click or tab to read it all */
 /* in the bottom sheet the footer sits on the very bottom, covering the sheet's own padding so nothing shows through */
 @media (max-width: 900px), (max-height: 500px) and (pointer: coarse) { .inspector.drawer .fx-footer { bottom: calc(-24px - env(safe-area-inset-bottom)); margin-bottom: calc(-24px - env(safe-area-inset-bottom)); padding-bottom: calc(16px + env(safe-area-inset-bottom)); } }
+
+/* conversation mode */
+.share-quote { white-space: pre-line; }
+.script-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 14px 20px; border-bottom: 1px solid var(--line); }
+.script-line { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; padding: 12px 20px; border-bottom: 1px solid var(--line); }
+.script-voice { flex: 0 0 170px; min-width: 0; }
+.vselect.compact { margin-top: 0; min-height: 44px; gap: 9px; padding: 6px 10px 6px 8px; }
+.vselect.compact .vselect-name { overflow: hidden; display: block; white-space: nowrap; text-overflow: ellipsis; }
+.script-text { flex: 1 1 180px; min-width: 0; min-height: 44px; field-sizing: content; resize: vertical; background: transparent; border: 1px solid transparent; border-radius: 10px; padding: 10px 12px; line-height: 1.5; }
+.script-text:hover, .script-text:focus { border-color: var(--line2); }
+.script-tone { flex: 0 1 150px; min-width: 0; min-height: 44px; display: flex; align-items: center; }
+.script-tone input { width: 100%; height: 44px; background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; }
+.script-line > .icon-btn { width: 44px; height: 44px; }
+.script-add { padding: 10px 20px; border-bottom: 1px solid var(--line); }
+.script-add button { width: 100%; border-style: dashed; }
+.script-paste { display: flex; flex-wrap: wrap; gap: 16px; padding: 16px 20px; border-bottom: 1px solid var(--line); background: var(--panel2); }
+.script-paste > label { flex: 2 1 300px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--soft); }
+.script-paste textarea { background: var(--field); border: 1px solid var(--line2); border-radius: 10px; padding: 10px 12px; font-size: 14px; resize: vertical; }
+.script-cast { flex: 1 1 220px; display: flex; flex-direction: column; gap: 8px; }
+.script-cast > div { display: flex; align-items: center; gap: 10px; } .script-cast > div > span { flex: 0 0 72px; font-weight: 500; }
+.chip input[type=range] { width: 100px; margin: 0; }
+@media (max-width: 700px) {
+  .script-head, .script-line, .script-paste, .script-add { padding-left: 14px; padding-right: 14px; }
+  .script-voice { flex: 1 1 calc(100% - 54px); order: -2; } .script-line > .icon-btn { order: -1; }
+  .script-text { flex-basis: 100%; border-color: var(--line); } .script-tone { flex-basis: 100%; }
+}
