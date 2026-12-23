@@ -1,4 +1,5 @@
 import { CSSProperties, KeyboardEvent, useState } from "react";
+import LanguagePicker from "./LanguagePicker";
 import { AppConfig, Job, NewConversation, splitVoice } from "../api";
 import { Icon, SUBMIT_KEYS, speakerPalette } from "../ui";
 import VoiceBar, { VoiceOption } from "./VoiceBar";
@@ -130,12 +131,7 @@ export default function ConversationEditor({ config, draft, onChange, options, o
       </div>
       {missing && <p className="error small script-add" role="alert">A voice in this script is no longer available. Pick another for that line.</p>}
       <div className="toolbar">
-        <label className="chip">
-          <Icon name="globe" size={15} />
-          <select value={language} onChange={(e) => onLanguage(e.target.value)} aria-label="Language">
-            {config.languages.map((l) => <option key={l}>{l}</option>)}
-          </select>
-        </label>
+        <LanguagePicker value={language} options={config.languages} onChange={onLanguage} />
         <label className="chip">
           Pause
           <input type="range" min="0" max="1.5" step="0.1" value={gap} aria-label="Pause between lines in seconds" onChange={(e) => onChange({ lines, gap: Number(e.target.value) })} />
