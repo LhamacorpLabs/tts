@@ -7,6 +7,8 @@
 **Self-hosted text-to-speech with queued jobs, a voice library and multiple users.**<br>
 Type text, pick or clone a voice, get audio back. The GPU work runs on your own machine.
 
+**[Run it yourself →](#run-it-yourself)**
+
 [![Backend](https://img.shields.io/github/actions/workflow/status/LhamacorpLabs/tts/backend-deploy.yml?branch=main&logo=github&label=backend)](https://github.com/LhamacorpLabs/tts/actions/workflows/backend-deploy.yml)
 [![Frontend](https://img.shields.io/github/actions/workflow/status/LhamacorpLabs/tts/frontend-deploy.yml?branch=main&logo=github&label=frontend)](https://github.com/LhamacorpLabs/tts/actions/workflows/frontend-deploy.yml)
 [![GPU worker](https://img.shields.io/github/actions/workflow/status/LhamacorpLabs/tts/gpu-worker-deploy.yml?branch=main&logo=github&label=gpu%20worker)](https://github.com/LhamacorpLabs/tts/actions/workflows/gpu-worker-deploy.yml)
@@ -29,16 +31,72 @@ Type text, pick or clone a voice, get audio back. The GPU work runs on your own 
 
 ## Run it yourself
 
-Standalone mode needs only Docker, and an NVIDIA GPU with the [container toolkit](gpu-worker/README.md#requirements) for the speech models. No external services.
+This is standalone mode: no external services, just Docker.
 
-1. `cp .env.example .env`
-2. `docker compose up -d --build`
-3. `docker compose logs tts-backend` prints a setup code. Open `http://localhost:8080` and use it to create the admin account.
-4. The next screen generates a worker token. Put the `WORKER_TOKEN=` line in `.env`, run `docker compose --profile gpu up -d --build tts-gpu-worker` and save the worker. Then add other people on the **Users** page.
+**You need**
 
-With the GPU on another machine, start [`gpu-worker/`](gpu-worker/README.md) there with that token and enter its address instead.
+- A Linux server with Docker and the Compose plugin.
+- An NVIDIA GPU with a current driver and the [NVIDIA Container Toolkit](gpu-worker/README.md#requirements). It can be in the same server or another one.
 
-To reach it from other machines, put a reverse proxy with **HTTPS** in front: passwords and session tokens must not cross a network in plain text. Back up the `tts-data` volume; it holds the accounts, voices and audio. If an admin password is lost, run `docker compose exec tts-backend python -m app.accounts reset-password admin`.
+### 1. Get the code
+
+```sh
+git clone https://github.com/LhamacorpLabs/tts.git
+cd tts
+cp .env.example .env
+```
+
+You don't need to edit `.env` yet.
+
+### 2. Start the app
+
+```sh
+docker compose up -d --build
+docker compose logs tts-backend | grep "setup code"
+```
+
+### 3. Create your admin account
+
+Open `http://<server-ip>:8080`, enter the setup code and choose a username and password.
+
+The next screen shows a line starting with `WORKER_TOKEN=`. Keep that screen open.
+
+### 4. Start the GPU worker
+
+**GPU in the same server:** in `.env`, replace the empty `WORKER_TOKEN=` with that line, then run:
+
+```sh
+docker compose --profile gpu up -d --build tts-gpu-worker
+```
+
+Keep the default worker address on the screen.
+
+**GPU in another server:** run this there, and paste the line into `.env` before the last command:
+
+```sh
+git clone https://github.com/LhamacorpLabs/tts.git
+cd tts/gpu-worker
+cp .env.example .env
+./deploy.sh
+```
+
+Use `http://<gpu-server-ip>:9000` as the worker address, and keep port 9000 on your private network.
+
+### 5. Finish
+
+Press **Test connection**, then **Save and continue**. Generate your first clip. It is slow the first time, because the model has to download.
+
+Add other people on the **Users** page.
+
+### Afterwards
+
+| To | Do this |
+| --- | --- |
+| Open it outside your network | Put a reverse proxy with **HTTPS** in front of port 8080. Without it, passwords travel in plain text. |
+| Back up | Save the `tts-data` volume: it holds the accounts, voices and audio. |
+| Update | `git pull`, then `docker compose up -d --build`. Add `--profile gpu` if the worker is in the same server. A worker in another server: run `./deploy.sh` there. |
+| Change the port | Set `TTS_PORT` in `.env`. |
+| Reset a lost password | `docker compose exec tts-backend python -m app.accounts reset-password <username>` |
 
 ## Architecture
 
