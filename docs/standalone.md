@@ -31,6 +31,5 @@ All four steps are in place.
 
 ## Still open
 
-- **License.** The repository has none, so others cannot legally use it yet. `pedalboard` is GPLv3, so AGPL-3.0 or GPL-3.0 fits.
 - Fonts still load from Google Fonts in both modes.
 - Possible later: OIDC sign-in.

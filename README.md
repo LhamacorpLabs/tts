@@ -73,3 +73,9 @@ GitHub Actions builds each service separately, and only when that service change
 | `gpu-worker/` | `gpu-worker-build.yml` | `gpu-worker-deploy.yml` (tests only; built and deployed by hand on the GPU server) | `lhamacorp/tts-gpu-worker` | amd64 (the CUDA PyTorch build has no arm64) |
 
 The worker image is split in two so its builds are fast: the slow part (PyTorch and dependencies, `gpu-worker/Dockerfile.base`) is rebuilt by hand, and only needed when `Dockerfile.base`, `requirements.txt` or `constraints.txt` change, and every other change just adds the app code on top (seconds, no emulation). A change under `backend/` only builds the backend, and so on. Docs, scripts and the other services' files start nothing. Each image gets `latest` and a short-commit tag for rollbacks. A workflow can also be run by hand from the Actions tab.
+
+## License
+
+[GNU Affero General Public License v3.0](LICENSE). If you change TTS and let other people use it over a network, you must offer them the source of your version.
+
+The models the GPU worker downloads (Qwen3-TTS, Whisper) and the third-party libraries keep their own licenses.
