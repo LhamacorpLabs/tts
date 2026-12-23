@@ -755,7 +755,10 @@ h1 { font-size: 28px; font-weight: 650; letter-spacing: -.025em; line-height: 1.
 .storage-side .qrow { margin-top: 0; }
 .storage-side.warn .qbar i { background: var(--warn); } .storage-side.full .qbar i { background: var(--bad); } .storage-side.full .qrow .mono { color: var(--bad); }
 .storage-side .storage-card { top: auto; bottom: calc(100% + 10px); left: 0; right: 0; width: auto; max-width: none; }
-.storage-side .storage-card::before { top: auto; bottom: -6px; right: auto; left: 24px; transform: rotate(225deg); }
+/* The sidebar leaves the card about 210px: less padding and smaller rows keep each kind on one line. */
+.storage-side .storage-card { left: -15px; right: -15px; padding: 12px; } /* out over the status box's padding */
+.storage-side .storage-rows { font-size: 12px; } .storage-side .storage-rows li { gap: 7px; white-space: nowrap; } .storage-side .storage-rows .pct { width: 30px; }
+.storage-side .storage-card::before { top: auto; bottom: -6px; right: auto; left: 39px; transform: rotate(225deg); }
 @media (max-width: 700px) { .storage-side { display: none; } }
 
 /* Studio: composer footer, row actions, grouped effects */
