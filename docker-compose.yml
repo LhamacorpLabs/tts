@@ -1,0 +1,45 @@
+# Standalone mode: everything you need, no external services. See "Run it yourself" in README.md.
+#   docker compose up -d --build                 frontend and backend
+#   docker compose --profile gpu up -d --build   plus a GPU worker on this machine
+services:
+  tts-frontend:
+    build: ./frontend
+    ports:
+      - "${TTS_PORT:-8080}:80"
+    environment:
+      BACKEND_URL: http://tts-backend:8000
+    restart: unless-stopped
+
+  tts-backend:
+    build: ./backend
+    environment:
+      APP_MODE: standalone
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}      # only used while there are no users
+      WORKER_URL: ${WORKER_URL:-http://tts-gpu-worker:9000}
+      WORKER_TOKEN: ${WORKER_TOKEN:?set WORKER_TOKEN in .env}
+      SQLITE_JOURNAL_MODE: ${SQLITE_JOURNAL_MODE:-WAL}   # use DELETE if the volume is a network share
+    volumes:
+      - tts-data:/data
+    restart: unless-stopped
+
+  tts-gpu-worker:
+    profiles: [gpu]
+    build: ./gpu-worker
+    environment:
+      WORKER_TOKEN: ${WORKER_TOKEN:?set WORKER_TOKEN in .env}
+      PYTORCH_CUDA_ALLOC_CONF: expandable_segments:True
+    volumes:
+      - tts-models:/root/.cache/huggingface
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
+
+volumes:
+  tts-data:
+  tts-models:

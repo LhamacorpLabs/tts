@@ -2,7 +2,15 @@
 
 API, database and audio storage. Users sign in through your auth-service; every job goes through an SMQ queue, and this service feeds it one chunk at a time to the [GPU worker](../gpu-worker/README.md) on the GPU server, then stores the audio. It needs no GPU, so it can run on any server that can reach the worker.
 
-## Run
+## Modes
+
+`APP_MODE=external` (the default) is what this page describes: accounts in auth-service, the queue in SMQ, voice pictures in the image service (`IMG_API`).
+
+`APP_MODE=standalone` needs none of them: accounts, queue and pictures live in the database and under `DATA_DIR`. `AUTH_API`, `SMQ_*` and `IMG_API` are ignored. Set `ADMIN_USERNAME` and `ADMIN_PASSWORD` (or `ADMIN_PASSWORD_FILE`) for the first start; `SESSION_HOURS` (default 168) is how long a sign-in lasts. After 5 wrong passwords a username is locked for 5 minutes. The easiest way to run it is the root `docker-compose.yml`.
+
+Switching an existing install between modes is not supported: users have different ids in each.
+
+## Run (external mode)
 
 1. In auth-service, register an account for the backend (not ADMIN, email verified).
 2. Give it an IAM policy on the queue resource, e.g. `smq:dev/tts-request` (the value of `QUEUE_NAME`): CreateQueue, GetQueueAttributes, SendMessage, ReceiveMessage, DeleteMessage, ChangeMessageVisibility.

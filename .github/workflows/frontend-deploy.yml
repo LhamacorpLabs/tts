@@ -45,7 +45,7 @@ jobs:
 
       - name: Build and push the image
         run: |
-          docker buildx build --platform linux/arm64 \
+          docker buildx build --platform linux/amd64,linux/arm64 \
             --build-arg "APP_VERSION=${GITHUB_SHA::7}" \
             --cache-from type=registry,ref=lhamacorp/tts-fe:buildcache \
             --cache-to type=registry,ref=lhamacorp/tts-fe:buildcache,mode=max \

@@ -4,6 +4,8 @@ Web UI for the TTS backend: sign in, type text, pick a voice, generate, clone vo
 
 Sign-in uses the shared login page ([auth-ui](https://github.com/dbohry/auth-ui), e.g. https://login.lhamacorp.com): the **Sign in** button sends the browser there, and it returns to `/auth/callback` with the session in the URL fragment. Registration, password reset and the emailed code for admin accounts all happen on that page.
 
+In standalone mode (the backend's `APP_MODE`) the app shows its own username and password form instead, and `LOGIN_URL` and `AUTH_URL` are not used.
+
 ## Run
 
 1. `cp .env.example .env` and set:

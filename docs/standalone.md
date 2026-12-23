@@ -25,6 +25,10 @@ An existing deployment does not set `APP_MODE` and behaves as before.
 3. Login form, account page and user management in the frontend.
 4. `docker-compose.yml` at the root, amd64 and arm64 images, docs.
 
+## Status
+
+All four steps are in place.
+
 ## Still open
 
 - **License.** The repository has none, so others cannot legally use it yet. `pedalboard` is GPLv3, so AGPL-3.0 or GPL-3.0 fits.
