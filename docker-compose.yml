@@ -1,8 +1,10 @@
 # Standalone mode: everything you need, no external services. See "Run it yourself" in README.md.
-#   docker compose up -d --build                 frontend and backend
-#   docker compose --profile gpu up -d --build   plus a GPU worker on this machine (needs WORKER_TOKEN in .env)
+#   docker compose up -d                 frontend and backend
+#   docker compose --profile gpu up -d   plus a GPU worker on this machine (needs WORKER_TOKEN in .env)
+# The published images are used. Add --build to build them from this checkout instead.
 services:
   tts-frontend:
+    image: lhamacorp/tts-fe:latest
     build: ./frontend
     ports:
       - "${TTS_PORT:-8080}:80"
@@ -11,6 +13,7 @@ services:
     restart: unless-stopped
 
   tts-backend:
+    image: lhamacorp/tts-be:latest
     build: ./backend
     environment:
       APP_MODE: standalone
@@ -25,6 +28,7 @@ services:
 
   tts-gpu-worker:
     profiles: [gpu]
+    image: lhamacorp/tts-gpu-worker:latest
     build: ./gpu-worker
     environment:
       WORKER_TOKEN: ${WORKER_TOKEN:-}          # the worker does not start without one
