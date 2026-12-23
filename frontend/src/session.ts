@@ -26,7 +26,7 @@ export function clearSession() {
 export const CALLBACK_PATH = "/auth/callback";
 
 function loginUrl(): string {
-  const base = (window as unknown as { APP_CONFIG?: { loginUrl?: string } }).APP_CONFIG?.loginUrl ?? "https://login.lhamacorp.com";
+  const base = window.APP_CONFIG?.loginUrl ?? "https://login.lhamacorp.com";
   return base.replace(/\/+$/, "");
 }
 
@@ -37,7 +37,6 @@ export function redirectToLogin() {
   window.location.href = `${loginUrl()}/login?redirect=${back}&require_email=1`;
 }
 
-/** If this page load is the return from the login page, store the session and tidy the URL. */
 export function consumeCallback(): { session: Session | null; failed: boolean } {
   if (window.location.pathname !== CALLBACK_PATH) return { session: null, failed: false };
   const params = new URLSearchParams(window.location.hash.slice(1));

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNewVersion } from "../useNewVersion";
 
-// Tells the user a newer version was deployed. Never reloads by itself, so a running job or player is not cut off.
+// Never reloads by itself, so a running job or player is not cut off.
 export default function UpdateBanner() {
   const stale = useNewVersion();
   const [dismissed, setDismissed] = useState(false);

@@ -3,7 +3,6 @@ import { Mark } from "../ui";
 
 const BARS = [30, 64, 104, 140, 92, 120, 58, 84, 40, 18];
 
-// Sign-in itself happens on the shared login page; it sends the browser back here with the session attached.
 export default function Login({ error }: { error?: string }) {
   return (
     <div className="signin">

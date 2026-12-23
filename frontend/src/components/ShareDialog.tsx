@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from "react";
 import { useModal } from "../a11y";
 import { Effects, Job, Share, createShare, getShares, isNeutral, revokeShare, shareUrl } from "../api";
+import { copyText } from "../copyText";
 import { Icon } from "../ui";
 
 const EXPIRY: { label: string; hours: number | null }[] = [
@@ -8,7 +9,6 @@ const EXPIRY: { label: string; hours: number | null }[] = [
   { label: "In 7 days", hours: 24 * 7 }, { label: "In 30 days", hours: 24 * 30 },
 ];
 
-// "speed 1.5×, reverb 0.3, telephone": what the effects switch will bake into the shared copy.
 export function describeEffects(fx: Effects): string {
   const parts: string[] = [];
   if (fx.speed !== 1) parts.push(`speed ${fx.speed}×`);
@@ -52,12 +52,12 @@ function Tags({ share }: { share: Share }) {
 function CopyButton({ text, label = "Copy", light = false, small = false }: { text: string; label?: string; light?: boolean; small?: boolean }) {
   const [done, setDone] = useState(false);
   async function copy() {
-    try { await navigator.clipboard.writeText(text); setDone(true); setTimeout(() => setDone(false), 1800); } catch { /* the field stays selectable */ }
+    if (await copyText(text)) { setDone(true); setTimeout(() => setDone(false), 1800); }
   }
   return <button type="button" className={`btn ${light ? "light" : ""} ${small ? "small" : ""}`} onClick={copy}>{done ? "Copied" : label}</button>;
 }
 
-// The PIN of one of the owner's links, hidden until asked for so it is not on screen for anyone looking over their shoulder.
+// Hidden until asked for, so it is not on screen for anyone looking over their shoulder.
 function PinRow({ pin }: { pin: string | null }) {
   const [shown, setShown] = useState(false);
   if (!pin) return <p className="lc-pin missing small muted">This link was made before PINs could be looked up, so its PIN is not saved. Revoke it and make a new link to get one you can see.</p>;

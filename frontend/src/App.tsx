@@ -3,7 +3,7 @@ import { useFocusRecovery, useMenu } from "./a11y";
 import { AppConfig, QueueStatus, Session, getConfig, getMe, getQueue, isBackendDown, setUnauthorizedHandler } from "./api";
 import StorageMeter from "./components/StorageMeter";
 import { useProfile } from "./avatar";
-import { clearSession, consumeCallback, loadSession } from "./session";
+import { CALLBACK_PATH, clearSession, consumeCallback, loadSession } from "./session";
 import { Icon, Mark } from "./ui";
 import { usePoll } from "./usePoll";
 import { reloadStorage, resetStorage, useStorage } from "./storageStore";
@@ -19,24 +19,22 @@ import { ConnectionBanner, UnavailablePage } from "./components/Unavailable";
 import Account from "./pages/Account";
 import SharePage, { shareTokenFromPath } from "./pages/SharePage";
 import NotFound from "./pages/NotFound";
-import { CALLBACK_PATH } from "./session";
 
 type Page = "studio" | "voices" | "library" | "gpus" | "analytics" | "account";
 
 // The current page lives in the URL path so a refresh (or a shared link) stays on it.
-const pageFromPath = (path = window.location.pathname): Page => {
-  const p = path.replace(/^\/+|\/+$/g, "");
-  return p === "voices" || p === "library" || p === "gpus" || p === "analytics" || p === "account" ? p : "studio";
-};
-// Every address the app answers; anything else gets the 404 page.
-const isKnownPath = (path: string) => {
-  const p = path.replace(/^\/+|\/+$/g, "");
-  return p === "" || p === "voices" || p === "library" || p === "gpus" || p === "analytics" || p === "account" || path === CALLBACK_PATH || shareTokenFromPath(path) !== null;
-};
 const TITLES: Record<Page, string> = { studio: "Studio", voices: "Voices", library: "Library", gpus: "GPU workers", analytics: "Analytics", account: "Account" };
+const segment = (path: string) => path.replace(/^\/+|\/+$/g, "");
+const isSubPage = (p: string): p is Page => p !== "studio" && Object.keys(TITLES).includes(p);
+const pageFromPath = (path = window.location.pathname): Page => {
+  const p = segment(path);
+  return isSubPage(p) ? p : "studio";
+};
+const isKnownPath = (path: string) =>
+  segment(path) === "" || isSubPage(segment(path)) || path === CALLBACK_PATH || shareTokenFromPath(path) !== null;
+const isStaff = (s: Session) => s.roles.includes("ADMIN") || s.roles.includes("MODERATOR");
 const pathFor = (p: Page) => (p === "studio" ? "/" : `/${p}`);
 
-// The signed-in person at the foot of the sidebar: one button that opens Account settings and Sign out.
 function UserMenu({ shownName, avatar, admin, onAccount, onSignOut }: { shownName: string; avatar: string | null; admin: boolean; onAccount: () => void; onSignOut: () => void }) {
   const [open, setOpen] = useState(false);
   const [theme, setTheme] = useState<Theme>(loadTheme);
@@ -74,7 +72,7 @@ function Sidebar({ page, setPage, session, onSignOut, profileVersion }: { page: 
   const { avatar, displayName } = useProfile(session.token, profileVersion);
   const shownName = displayName ?? session.username;
   const online = !!queue && queue.gpu !== false;
-  const canManageGpus = session.roles.includes("ADMIN") || session.roles.includes("MODERATOR");
+  const canManageGpus = isStaff(session);
   const fleet = queue?.workers && queue.workers.total > 1 ? queue.workers : null;
   const busy = queue ? Math.round((queue.queue.inFlight / Math.max(waiting, 1)) * 100) : 0;
 
@@ -189,8 +187,8 @@ function Signed() {
         {!config ? <p className="muted pad">Loading…</p> : page === "studio"
           ? <Studio config={config} isAdmin={session.roles.includes("ADMIN")} initialVoice={useVoice} />
           : page === "account" ? <Account session={session} onChanged={() => setProfileVersion((v) => v + 1)} />
-          : page === "gpus" && (session.roles.includes("ADMIN") || session.roles.includes("MODERATOR")) ? <Workers />
-          : page === "analytics" && (session.roles.includes("ADMIN") || session.roles.includes("MODERATOR")) ? <Analytics isAdmin={session.roles.includes("ADMIN")} />
+          : page === "gpus" && isStaff(session) ? <Workers />
+          : page === "analytics" && isStaff(session) ? <Analytics isAdmin={session.roles.includes("ADMIN")} />
           : <Voices config={config} tab={page === "library" ? "library" : "mine"} onTab={(t) => setPage(t === "library" ? "library" : "voices")} onUse={(id) => { setUseVoice(`clone:${id}`); setPage("studio"); }} />}
       </main>
     </div>

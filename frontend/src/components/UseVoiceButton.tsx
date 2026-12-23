@@ -4,7 +4,6 @@ import { Icon } from "../ui";
 // Long enough to see the mic take off before the Studio replaces the page.
 const LAUNCH_MS = 300;
 
-// The round mic on a voice card: "speak with this voice in the Studio".
 export default function UseVoiceButton({ name, onUse }: { name: string; onUse: () => void }) {
   const [launching, setLaunching] = useState(false);
   const timer = useRef<number>();

@@ -11,7 +11,7 @@ export const shareTokenFromPath = (path = window.location.pathname): string | nu
 
 type View = { kind: "loading" } | { kind: "gone"; message: string } | { kind: "pin"; lockedSeconds: number } | { kind: "ready"; share: PublicShare };
 
-// What a listener sees at /s/<token>: no sidebar, no sign-in. The link (and the PIN, if the owner set one) is the credential.
+// No sign-in: the link (and the PIN, if the owner set one) is the credential.
 export default function SharePage({ token }: { token: string }) {
   const [view, setView] = useState<View>({ kind: "loading" });
 
@@ -106,7 +106,6 @@ function Listen({ share }: { share: PublicShare }) {
 
 const FORMATS = [{ id: "wav", label: "WAV", note: "lossless" }, { id: "mp3", label: "MP3", note: "smaller file" }] as const;
 
-// One Download button for the chosen format; the chevron opens a small menu to switch between WAV and MP3.
 function DownloadSplit({ url }: { url: string }) {
   const [format, setFormat] = useState<"wav" | "mp3">("wav");
   const [open, setOpen] = useState(false);

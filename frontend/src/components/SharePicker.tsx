@@ -1,11 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { AppConfig, CloneVoice, getVoices } from "../api";
+import { AppConfig, CloneVoice, getVoices, isShared } from "../api";
 import { Avatar, Icon } from "../ui";
 import ShareVoiceDialog from "./ShareVoiceDialog";
 
-const isShared = (v: CloneVoice) => !!v.visibility && v.visibility !== "private";
-
-// "Share one of yours" from the Library, as a side panel: pick one of your cloned voices, then the usual sharing form.
 export default function SharePicker({ config, active, onClose, onDone, onOpenVoices }:
   { config: AppConfig; active: boolean; onClose: () => void; onDone: () => void; onOpenVoices: () => void }) {
   const [clones, setClones] = useState<CloneVoice[] | null>(null);

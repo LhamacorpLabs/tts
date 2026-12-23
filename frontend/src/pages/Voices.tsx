@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { AppConfig, CloneVoice, Voices as VoiceList, deleteVoice, exportAllVoices, exportVoice, getLibrary, getVoices, removeVoiceImage, renameVoice, getTranscription, transcribeVoice, uploadVoice, uploadVoiceImage } from "../api";
+import { AppConfig, CloneVoice, Voices as VoiceList, deleteVoice, exportAllVoices, exportVoice, getLibrary, getVoices, isShared, removeVoiceImage, renameVoice, getTranscription, transcribeVoice, uploadVoice, uploadVoiceImage } from "../api";
 import Library from "./Library";
 import { useModal } from "../a11y";
 import ConfirmDialog from "../components/ConfirmDialog";
@@ -10,8 +10,6 @@ import { Avatar, Icon } from "../ui";
 import { useAudioPlayer } from "../useAudioPlayer";
 import { usePoll } from "../usePoll";
 
-const isShared = (v: CloneVoice) => !!v.visibility && v.visibility !== "private";
-
 // "Shared" covers both public and link-only voices.
 type Filter = "all" | "shared" | "private";
 const FILTERS: { id: Filter; label: string; match: (v: CloneVoice) => boolean }[] = [
@@ -20,7 +18,6 @@ const FILTERS: { id: Filter; label: string; match: (v: CloneVoice) => boolean }[
   { id: "private", label: "Private", match: (v) => !isShared(v) },
 ];
 
-// "Private", "Public · 12 uses" or "Link only · 3 uses": one line under the voice's name.
 function VoiceStatus({ voice }: { voice: CloneVoice }) {
   if (!isShared(voice)) return <span className="vstatus"><Icon name="lock" size={13} />Private</span>;
   const n = voice.uses ?? 0;
@@ -30,7 +27,7 @@ function VoiceStatus({ voice }: { voice: CloneVoice }) {
 
 export type VoicesTab = "mine" | "library" | "presets";
 
-export default function Voices({ config, tab, onTab, onUse }: { config: AppConfig; tab: VoicesTab | "mine" | "library"; onTab: (t: VoicesTab) => void; onUse: (voiceId: string) => void }) {
+export default function Voices({ config, tab, onTab, onUse }: { config: AppConfig; tab: "mine" | "library"; onTab: (t: VoicesTab) => void; onUse: (voiceId: string) => void }) {
   const [presetsTab, setPresetsTab] = useState(false);
   const shown: VoicesTab = tab === "library" ? "library" : presetsTab ? "presets" : "mine";
   const goTab = (t: VoicesTab) => { setPresetsTab(t === "presets"); onTab(t); };
@@ -82,11 +79,10 @@ export default function Voices({ config, tab, onTab, onUse }: { config: AppConfi
       }
       if (mine !== attempt.current) return;
       if (t.state === "failed") throw new Error(t.error || "The transcription failed.");
-      const text = t.text;
-      if (text) { setTranscript(text); setSuggested(true); }
+      if (t.text) { setTranscript(t.text); setSuggested(true); }
       else setNote("No speech was found in this clip. Type the words yourself.");
     } catch (err) {
-      if (mine === attempt.current) setNote(`${(err as Error).message}`);
+      if (mine === attempt.current) setNote((err as Error).message);
     } finally { if (mine === attempt.current) setTranscribing(false); }
   }
 

@@ -149,7 +149,7 @@ function Seg<T extends string | number>({ label, value, options, onChange }: { l
 export default function Analytics({ isAdmin }: { isAdmin: boolean }) {
   const [days, setDays] = useState<Range>(30);
   const [scope, setScope] = useState<Scope>("all");
-  const [stats, setStats] = useState<Stats | null>(null);
+  const [s, setStats] = useState<Stats | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -163,7 +163,6 @@ export default function Analytics({ isAdmin }: { isAdmin: boolean }) {
     return () => { stale = true; };
   }, [days, scope]);
 
-  const s = stats;
   const header = (
     <header className="pagehead"><div><h1>Analytics</h1><p className="muted">How the studio is being used, from stored jobs, voices and GPU workers</p></div>
       <div className="an-tools">

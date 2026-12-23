@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { EffectPreset, Effects, Job, NEUTRAL_EFFECTS, deleteEffectPreset, fetchAudioUrl, getEffectPresets, isNeutral, renderAudioUrl, saveEffectPreset, saveEffectsClip } from "../api";
+import { EffectPreset, Effects, Job, NEUTRAL_EFFECTS, deleteEffectPreset, fetchAudioUrl, getEffectPresets, isNeutral, renderAudioUrl, sameEffects, saveEffectPreset, saveEffectsClip, saveFile } from "../api";
 import { Avatar, AvatarStack, Icon, fmtDuration, playedBars, speakersOf, waveHeights } from "../ui";
 import { BUILT_IN_PRESETS } from "../effectPresets";
 import { seekSlider } from "../a11y";
@@ -27,7 +27,6 @@ function track(value: number, min: number, max: number, neutral: number): string
   const from = Math.min(at(value), at(neutral)), to = Math.max(at(value), at(neutral));
   return `linear-gradient(90deg, var(--line2) ${from}%, var(--accent) ${from}%, var(--accent) ${to}%, var(--line2) ${to}%)`;
 }
-const same = (a: Effects, b: Effects) => (Object.keys(NEUTRAL_EFFECTS) as (keyof Effects)[]).every((k) => a[k] === b[k]);
 
 // Effects run on the server's CPU against the stored original, so the GPU is never involved and nothing is overwritten.
 // The parent gives this a new `key` per clip, so switching clips starts from a clean state.
@@ -45,7 +44,7 @@ export default function EffectsPanel({ job, onClose, onChange, onSaved, imageFor
 
   const isOriginal = isNeutral(fx);
   const wantsOriginal = isOriginal || hear === "orig";
-  const rendering = !wantsOriginal && !(edited && same(edited.fx, fx));
+  const rendering = !wantsOriginal && !(edited && sameEffects(edited.fx, fx));
   const player = useCompare(wantsOriginal ? original : rendering ? null : edited!.url, job?.duration_seconds ?? 0);
 
   useEffect(() => { getEffectPresets().then(setPresets).catch((e) => setError(e.message)); }, []);
@@ -81,9 +80,7 @@ export default function EffectsPanel({ job, onClose, onChange, onSaved, imageFor
   const keepClip = () => job && guard(async () => { onSaved?.(await saveEffectsClip(job.id, fx)); setSavedClip(true); });
   const download = () => job && guard(async () => {
     const url = isOriginal ? await fetchAudioUrl(job.audio_url!) : await renderAudioUrl(job.id, fx);
-    const a = document.createElement("a");
-    a.href = url; a.download = `${job.voice_label}-${job.id.slice(0, 6)}${isOriginal ? "" : "-fx"}.wav`; a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    saveFile(url, `${job.voice_label}-${job.id.slice(0, 6)}${isOriginal ? "" : "-fx"}.wav`);
   });
   const savePreset = () => guard(async () => {
     const saved = await saveEffectPreset(name.trim(), fx);
@@ -137,7 +134,7 @@ export default function EffectsPanel({ job, onClose, onChange, onSaved, imageFor
             <div className="fx-grouphead">Style</div>
             <div className="fx-styles" role="group" aria-label="Effect presets">
               {chip("Original", isOriginal, reset)}
-              {builtIns.map((b) => chip(b.name, same(fx, b.settings), () => apply(b.settings, ""), `built-in ${b.name}`))}
+              {builtIns.map((b) => chip(b.name, sameEffects(fx, b.settings), () => apply(b.settings, ""), `built-in ${b.name}`))}
               {presets.map((p) => chip(p.name, selectedPreset?.id === p.id, () => apply({ ...NEUTRAL_EFFECTS, ...p.settings }, p.name), p.id))}
               <button type="button" className="fx-chip add" aria-expanded={naming} onClick={() => setNaming((v) => !v)}>{selectedPreset ? "Edit mine" : "+ Save"}</button>
             </div>

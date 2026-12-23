@@ -2,8 +2,8 @@ import { FormEvent, useState, useRef } from "react";
 import { useModal } from "../a11y";
 import { GpuWorker, ProbeResult, addWorker, probeWorker, updateWorker } from "../api";
 import { Icon } from "../ui";
+import ProbeLine from "./ProbeLine";
 
-/** One dialog for both adding a worker and editing an existing one. */
 export default function WorkerDialog({ worker, onClose, onSaved }:
   { worker?: GpuWorker; onClose: () => void; onSaved: () => Promise<void> }) {
   const [name, setName] = useState(worker?.name ?? "");
@@ -46,12 +46,7 @@ export default function WorkerDialog({ worker, onClose, onSaved }:
         <label>Token<input type="password" value={token} onChange={(e) => setToken(e.target.value)} required={!worker} autoComplete="off"
           placeholder={worker ? "Leave empty to keep the saved token" : ""} /></label>
         <p className="muted small">The address and <code>WORKER_TOKEN</code> of a running <code>gpu-worker</code>. Plain http on your local network is fine.</p>
-        {probe && (
-          <div role="status" className="probe">
-            <span className={probe.ok ? "ok" : "error"}>{probe.message}</span>
-            {probe.warnings?.map((w) => <span key={w} className="warn">{w}</span>)}
-          </div>
-        )}
+        <ProbeLine result={probe} />
         {error && <p className="error" role="alert">{error}</p>}
         <div className="btnrow">
           <button type="button" className="btn" disabled={busy || !url.trim()} onClick={test}>Test connection</button>

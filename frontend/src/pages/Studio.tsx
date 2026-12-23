@@ -1,5 +1,5 @@
 import { KeyboardEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AppConfig, Effects, Job, NEUTRAL_EFFECTS, Voices, cancelJob, createConversation, createJob, deleteJob, downloadAudio, getJobs, getJobsPage, getVoices, setVoiceFavorite, retryJob, setFavorite } from "../api";
+import { AppConfig, Effects, Job, NEUTRAL_EFFECTS, Voices, cancelJob, createConversation, createJob, deleteJob, downloadAudio, getJobs, getJobsPage, getVoices, setVoiceFavorite, retryJob, setFavorite, splitVoice } from "../api";
 import ConfirmDialog from "../components/ConfirmDialog";
 import CopyTextButton from "../components/CopyTextButton";
 import DownloadDialog from "../components/DownloadDialog";
@@ -11,7 +11,7 @@ import Drawer, { useDrawer } from "../components/Drawer";
 import EffectsPanel from "../components/EffectsPanel";
 import ConversationEditor, { ScriptDraft, draftFromJob, loadScript, saveScript } from "../components/ConversationEditor";
 import { GenRing, GenWave } from "../components/GenProgress";
-import { Avatar, AvatarStack, Icon, Wave, fmtDuration, speakerColors, speakersOf } from "../ui";
+import { Avatar, AvatarStack, Icon, SUBMIT_KEYS, Wave, fmtDuration, speakerColors, speakersOf } from "../ui";
 import { useAudioPlayer } from "../useAudioPlayer";
 import { usePoll } from "../usePoll";
 import { reloadStorage, useStorage } from "../storageStore";
@@ -35,7 +35,6 @@ const OPEN_KEY = "tts.editorOpen";
 function loadOpen(): boolean {
   try { return localStorage.getItem(OPEN_KEY) === "true"; } catch { return false; }
 }
-const isMac = typeof navigator !== "undefined" && /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent);
 
 function useIsPhone(): boolean {
   const q = "(max-width: 700px)";
@@ -58,11 +57,11 @@ function loadPageSize(): number {
 
 export default function Studio({ config, isAdmin, initialVoice }: { config: AppConfig; isAdmin: boolean; initialVoice: string | null }) {
   const [voices, setVoices] = useState<Voices | null>(null);
-  const [jobs, setJobs] = useState<Job[]>([]);        // the current page of the list
+  const [jobs, setJobs] = useState<Job[]>([]);
   const [activeJobs, setActiveJobs] = useState<Job[]>([]);   // every queued or running job, whatever page is shown
   const [page, setPage] = useState(0);
-  const [pageSize, setPageSize] = useState(loadPageSize);   // audios per page, remembered on this browser
-  const [total, setTotal] = useState(0);   // jobs matching the filter, over all pages
+  const [pageSize, setPageSize] = useState(loadPageSize);
+  const [total, setTotal] = useState(0);
   const [loadedKey, setLoadedKey] = useState("");   // which list (filter, search, page) the rows on screen belong to
   const storage = useStorage();
   const [all, setAll] = useState(false);
@@ -70,10 +69,10 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const [filter, setFilter] = useState<"all" | "active" | "done" | "favorites">("all");
   const [pendingDelete, setPendingDelete] = useState<Job | null>(null);
   const phone = useIsPhone();   // on a phone the row actions collapse into a "more" menu
-  const drawer = useDrawer("tts.fxHidden");   // the effects panel: a drawer on a wide screen, a sheet on a narrow one
+  const drawer = useDrawer("tts.fxHidden");
   const openFx = (id: string) => { setSelectedId(id); drawer.show(); };
   const [sharing, setSharing] = useState<Job | null>(null);
-  const [downloading, setDownloading] = useState<Job | null>(null);   // the job whose download format is being chosen
+  const [downloading, setDownloading] = useState<Job | null>(null);
   const [liveFx, setLiveFx] = useState<{ id: string | null; fx: Effects }>({ id: null, fx: NEUTRAL_EFFECTS });   // the sliders, for the clip they are set on
 
   const [draft] = useState(loadDraft);   // what was typed before the page was left
@@ -83,8 +82,6 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const [instruct, setInstruct] = useState(draft.instruct ?? "");
   const [text, setText] = useState(draft.text ?? "");
   const textRef = useRef<HTMLTextAreaElement>(null);
-  // The single-voice editor is either open or minimized into a slim bar, as it was last left on this browser.
-  // "Use in Studio" lands on it open, to be written in.
   const [open, setOpen] = useState(() => !!initialVoice || loadOpen());
   useEffect(() => { try { localStorage.setItem(OPEN_KEY, String(open)); } catch { /* storage unavailable */ } }, [open]);
   const editorRef = useRef<HTMLDivElement>(null);
@@ -151,9 +148,8 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   }, [refresh]);
   usePoll(async () => { const v = await getVoices(); setVoices(v); setVoice((cur) => cur || `preset:${v.presets[0]?.id ?? ""}`); }, 30000);
 
-  const [kind, voiceId] = voice.split(/:(.*)/s) as [string, string];
+  const [kind, voiceId] = splitVoice(voice);
   const isPreset = kind === "preset";
-  const voiceName = isPreset ? voiceId : (voices?.clones.find((c) => c.id === voiceId) ?? voices?.library?.find((c) => c.id === voiceId))?.name ?? "";
   async function favoriteVoice(value: string, favorite: boolean) {
     const mark = (on: boolean) => setVoices((v) => v && { ...v, favorites: [...(v.favorites ?? []).filter((f) => f !== value), ...(on ? [value] : [])] });
     mark(favorite);   // shown at once, and put back if the server says no
@@ -184,7 +180,6 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
     try { localStorage.setItem(PAGE_SIZE_KEY, String(n)); } catch { /* storage unavailable */ }
   }
   const atLimit = activeJobs.length >= config.max_queued_per_user;
-  const shownJobs = jobs;
   const storageFull = !all && storageLevel(storage) === "full";
   const canGenerate = !busy && !!text.trim() && !!voiceId && !atLimit && !storageFull;
   const selected = jobs.find((j) => j.id === selectedId && j.state === "done") ?? jobs.find((j) => j.state === "done") ?? null;
@@ -208,7 +203,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   function clearText() { setText(""); setInstruct(""); textRef.current?.focus(); }
   const canClear = !!text || (isPreset && !!instruct);
   const onKey = (e: KeyboardEvent) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); generate(); } };
-  function editJob(j: Job) {   // load a past job back into the editor to tweak and run again
+  function editJob(j: Job) {
     setLanguage(j.language);
     if (j.kind === "conversation") { setScript(draftFromJob(j)); setMode("conversation"); }
     else { setVoice(`${j.kind}:${j.voice}`); setInstruct(j.instruct ?? ""); setText(j.text); setMode("single"); setOpen(true); }
@@ -273,7 +268,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
             {!all && <span className="slots mono small" title="Jobs you can have waiting at once">{activeJobs.length} of {config.max_queued_per_user} job slots used</span>}
             <span className="counter mono">{text.length.toLocaleString()} / {config.max_text_chars.toLocaleString()}</span>
             <button className="btn primary" disabled={!canGenerate} onClick={generate}>
-              Generate<kbd className="mono" aria-hidden="true">{isMac ? "⌘ ↵" : "Ctrl ↵"}</kbd>
+              Generate<kbd className="mono" aria-hidden="true">{SUBMIT_KEYS}</kbd>
             </button>
           </div>
         </div>
@@ -295,9 +290,9 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
         </div>
         {loading ? <div className="list" role="status" aria-label="Loading jobs" style={{ minHeight: pageCount > 1 ? lastH : undefined }}>{[0, 1, 2, 3].map((i) => <div key={i} className="job skel" aria-hidden="true"><i className="sk-dot" /><i className="sk-bar" style={{ width: 90 }} /><i className="sk-bar grow" /><i className="sk-bar" style={{ width: 60 }} /></div>)}</div>
           : jobs.length === 0 && filter === "all" && !needle ? <p className="empty">Nothing yet. Your generated audio will show up here.</p>
-          : shownJobs.length === 0 ? <p className="empty">No jobs match{needle ? " your search" : " this filter"}.</p> : (
+          : jobs.length === 0 ? <p className="empty">No jobs match{needle ? " your search" : " this filter"}.</p> : (
           <div className="list" ref={listRef}>
-            {shownJobs.map((j) => {
+            {jobs.map((j) => {
               const active = j.state === "queued" || j.state === "running";
               const rowItems = (j: Job): MenuItem[] => [
                 ...(j.state === "done" ? [

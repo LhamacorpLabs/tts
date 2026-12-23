@@ -6,12 +6,12 @@ import SharePicker from "../components/SharePicker";
 import UseVoiceButton from "../components/UseVoiceButton";
 import { Avatar, Icon } from "../ui";
 
-const ADDED_MS = 700;   // how long the check shows before the mic takes its place
+const ADDED_MS = 700;
 
 type Sort = "uses" | "new" | "name";
 const SORTS: { id: Sort; label: string }[] = [{ id: "uses", label: "Most used" }, { id: "new", label: "Newest" }, { id: "name", label: "Name A–Z" }];
 
-// Voices other people shared. Adding one puts it in your Studio; unsharing by its owner takes it away again.
+// Unsharing by its owner takes an added voice away again.
 export default function Library({ config, onUse, onOpenVoices }: { config: AppConfig; onUse: (voiceId: string) => void; onOpenVoices: () => void }) {
   const [voices, setVoices] = useState<LibraryVoice[] | null>(null);
   const [linked, setLinked] = useState<LibraryVoice | null>(null);     // a voice opened by its link, which the list may not show
@@ -21,7 +21,7 @@ export default function Library({ config, onUse, onOpenVoices }: { config: AppCo
   const shareBox = useRef<HTMLDivElement>(null);
   useModal(shareBox, () => setSharing(false), sharing);
   const [scope, setScope] = useState<"all" | "mine">("all");
-  const [lang, setLang] = useState("");                                 // "" = every language
+  const [lang, setLang] = useState("");
   const [sort, setSort] = useState<Sort>("uses");
   const linkedId = new URLSearchParams(window.location.search).get("voice");
 

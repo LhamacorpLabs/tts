@@ -1,10 +1,8 @@
 import { KeyboardEvent as ReactKeyboardEvent, RefObject, useEffect, useLayoutEffect, useRef } from "react";
 
-// Keyboard behaviour shared by the dialogs, menus and waveforms.
 
 const FOCUSABLE = "a[href], button, input, select, textarea, audio[controls], [tabindex]";
 
-/** The elements Tab can reach inside `root`, in order. */
 export function tabbable(root: ParentNode): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) =>
     el.tabIndex >= 0 && !el.matches(":disabled") && !el.closest("[hidden]") && (el.checkVisibility?.({ visibilityProperty: true }) ?? true));
@@ -49,7 +47,6 @@ export function useModal(ref: RefObject<HTMLElement>, onClose: () => void, activ
   }, [active, ref]);
 }
 
-/** Arrow keys, Home and End over a list of items; returns whether the key was one of them. */
 export function moveFocus(e: KeyboardEvent | ReactKeyboardEvent, items: HTMLElement[]): boolean {
   const at = items.indexOf(document.activeElement as HTMLElement);
   const to = e.key === "ArrowDown" ? (at + 1) % items.length
@@ -63,7 +60,6 @@ export function moveFocus(e: KeyboardEvent | ReactKeyboardEvent, items: HTMLElem
 
 const ITEMS = "[role=menuitem], [role=menuitemradio]";
 
-/** A dropdown menu inside `root`, opened by `trigger`. */
 export function useMenu(open: boolean, setOpen: (open: boolean) => void, root: RefObject<HTMLElement>, trigger: RefObject<HTMLElement>) {
   useEffect(() => {
     if (!open) return;
@@ -71,9 +67,8 @@ export function useMenu(open: boolean, setOpen: (open: boolean) => void, root: R
     (items().find((i) => i.getAttribute("aria-checked") === "true") ?? items()[0])?.focus();
     const onDown = (e: MouseEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { setOpen(false); trigger.current?.focus(); }
       // Tab is left to carry on from the trigger, as if the menu had never been there.
-      else if (e.key === "Tab") { setOpen(false); trigger.current?.focus(); }
+      if (e.key === "Escape" || e.key === "Tab") { setOpen(false); trigger.current?.focus(); }
       else moveFocus(e, items());
     };
     document.addEventListener("mousedown", onDown);
@@ -82,7 +77,6 @@ export function useMenu(open: boolean, setOpen: (open: boolean) => void, root: R
   }, [open, setOpen, root, trigger]);
 }
 
-/** Props that turn a waveform into a slider: arrows step, Home and End jump, Space or Enter plays and pauses. */
 export function seekSlider(label: string, progress: number, seek: (fraction: number) => void, toggle: () => void) {
   const percent = Math.round(progress * 100);
   return {

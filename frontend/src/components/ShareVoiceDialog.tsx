@@ -1,13 +1,12 @@
 import { FormEvent, useState, useRef } from "react";
 import { useModal } from "../a11y";
-import { AppConfig, CloneVoice, libraryLink, shareVoice, unshareVoice } from "../api";
+import { AppConfig, CloneVoice, isShared, libraryLink, shareVoice, unshareVoice } from "../api";
 import { Avatar } from "../ui";
 import CopyTextButton from "./CopyTextButton";
 
-// Publish one of your cloned voices to the library, or take it back. `onDone` runs after either, so the list can refresh.
 export default function ShareVoiceDialog({ voice, config, onClose, onDone }:
   { voice: CloneVoice; config: AppConfig; onClose: () => void; onDone: () => void }) {
-  const shared = !!voice.visibility && voice.visibility !== "private";
+  const shared = isShared(voice);
   const [description, setDescription] = useState(voice.description ?? "");
   const [language, setLanguage] = useState(voice.language ?? config.languages[0] ?? "English");
   const [visibility, setVisibility] = useState<"public" | "link">(voice.visibility === "link" ? "link" : "public");

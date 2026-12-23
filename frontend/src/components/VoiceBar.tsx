@@ -6,8 +6,7 @@ export interface VoiceOption { value: string; name: string; group: string; note?
 
 const GROUPS = ["Favorites", "My voices", "Shared with you", "Presets"];
 
-// The voice of the editor: one button showing the current voice, opening a searchable list grouped by where the voice comes from.
-// `label` names the button; with `compact` it is only read out, not shown, so the picker fits in a row of a script.
+// With `compact`, `label` is only read out, not shown, so the picker fits in a row of a script.
 export default function VoiceBar({ options, value, onChange, onFavorite, label = "Voice", compact = false }:
   { options: VoiceOption[]; value: string; onChange: (v: string) => void; onFavorite: (v: string, favorite: boolean) => void; label?: string; compact?: boolean }) {
   const id = useId();
@@ -33,7 +32,6 @@ export default function VoiceBar({ options, value, onChange, onFavorite, label =
   const needle = q.trim().toLowerCase();
   const rows = useMemo(() => options.filter((o) => !needle || o.name.toLowerCase().includes(needle)), [options, needle]);
 
-  // Up and down move between the search box and the voices; Enter in the search box takes the first match.
   function onKeyDown(e: KeyboardEvent) {
     const search = sheet.current!.querySelector<HTMLInputElement>("input[type=search]")!;
     const picks = [...sheet.current!.querySelectorAll<HTMLButtonElement>(".vpick")];

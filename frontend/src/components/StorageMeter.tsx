@@ -46,7 +46,6 @@ function BreakdownCard({ id, storage }: { id: string; storage: Storage }) {
   );
 }
 
-// How much of their storage the person has used, with what it is made of in a card on hover, focus or tap.
 // Nothing is shown while the usage is unknown or when there is no limit.
 export default function StorageMeter({ storage, variant = "pill" }: { storage: Storage | null; variant?: "pill" | "side" }) {
   const [open, setOpen] = useState(false);

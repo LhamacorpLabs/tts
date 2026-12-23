@@ -1,4 +1,3 @@
-// How much storage you have used, fetched once for everything that shows it: the sidebar's meter and the Studio.
 import { useSyncExternalStore } from "react";
 import { Storage, getStorage } from "./api";
 

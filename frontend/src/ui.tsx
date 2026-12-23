@@ -4,7 +4,7 @@ import type { useAudioPlayer } from "./useAudioPlayer";
 
 type Player = ReturnType<typeof useAudioPlayer>;
 
-// Playhead position of clip `id`, 0..1. Only the clip that is playing re-renders as it moves.
+// Only the clip that is playing re-renders as it moves.
 function usePlayhead(player: Player | undefined, id: string | undefined): number {
   const [value, setValue] = useState(0);
   const playing = !!player && player.playing === id;
@@ -31,7 +31,6 @@ export function speakerPalette(keys: string[]): Map<string, string> {
   return new Map([...new Set(keys)].map((key, i) => [key, `var(--spk-${(i % 8) + 1})`]));
 }
 
-// A colour for each of `count` waveform bars: the voice speaking at that point of the clip, or none during a pause.
 export function speakerColors(lines: { kind: string; voice: string; span?: [number, number] }[], count: number): (string | undefined)[] {
   const palette = speakerPalette(lines.map((l) => `${l.kind}:${l.voice}`));
   return Array.from({ length: count }, (_, i) => {
@@ -41,7 +40,6 @@ export function speakerColors(lines: { kind: string; voice: string; span?: [numb
   });
 }
 
-/** A voice's picture when it has one, otherwise its gradient. */
 export function Avatar({ name, size = 20, square = false, src }: { name: string; size?: number; square?: boolean; src?: string | null }) {
   const style = { width: size, height: size, ...(square ? { borderRadius: size * 0.3 } : {}) };
   return src
@@ -51,13 +49,11 @@ export function Avatar({ name, size = 20, square = false, src }: { name: string;
 
 export interface Speaker { name: string; src?: string | null }
 
-// The voices of a conversation, each once, in the order they first speak. `imageFor` finds a cloned voice's picture.
 export function speakersOf(lines: { kind: string; voice: string; label: string }[], imageFor?: (id: string) => string | null): Speaker[] {
   const byVoice = new Map(lines.map((l) => [`${l.kind}:${l.voice}`, { name: l.label, src: l.kind === "clone" ? imageFor?.(l.voice) : null }]));
   return [...byVoice.values()];
 }
 
-/** Several avatars overlapping, the first speaker on top. Past `max`, the rest are counted in a last circle. */
 export function AvatarStack({ speakers, size = 20, max = 3 }: { speakers: Speaker[]; size?: number; max?: number }) {
   const shown = speakers.length > max ? speakers.slice(0, max - 1) : speakers;
   const rest = speakers.length - shown.length;
@@ -76,7 +72,6 @@ export function fmtDuration(seconds: number | null): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-// Shrink the server's peaks (0..100) to `count` bars, keeping the loudest value in each group.
 export function resamplePeaks(peaks: number[], count: number): number[] {
   return Array.from({ length: count }, (_, i) => {
     const from = Math.floor((i * peaks.length) / count);
@@ -85,12 +80,10 @@ export function resamplePeaks(peaks: number[], count: number): number[] {
   });
 }
 
-// The bars of a clip that have been played so far.
 export function playedBars(count: number, progress: number): number {
   return Math.min(count, Math.max(0, Math.floor(progress * count + 1e-9)));
 }
 
-// Bar heights for a clip: its real peaks when the server sent them, otherwise decorative bars derived from `seed`.
 export function waveHeights(seed: string, peaks: number[] | null | undefined, count: number, amp: number): number[] {
   let h = 7;
   for (const ch of seed) h = (h * 33 + ch.charCodeAt(0)) >>> 0;
@@ -99,7 +92,6 @@ export function waveHeights(seed: string, peaks: number[] | null | undefined, co
     : Array.from({ length: count }, (_, i) => 4 + Math.round(Math.abs(Math.sin(i * 0.8 + (h % 9)) + Math.sin(i * 0.31 + (h % 5))) * amp));
 }
 
-// With `play`, the bars fill as the clip plays and a click on the waveform jumps to that point.
 export function Wave({ seed, peaks, count = 18, amp = 7.5, big = false, play, colors }:
   { seed: string; peaks?: number[] | null; count?: number; amp?: number; big?: boolean; play?: { player: Player; id: string; path: string }; colors?: (string | undefined)[] }) {
   const real = !!peaks && peaks.length > 0;
@@ -121,6 +113,8 @@ export function Wave({ seed, peaks, count = 18, amp = 7.5, big = false, play, co
     </span>
   );
 }
+
+export const SUBMIT_KEYS = /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent) ? "⌘ ↵" : "Ctrl ↵";
 
 export function Mark({ size = 32 }: { size?: number }) {
   return <span className="mark" style={{ width: size, height: size }} aria-hidden="true"><i /><i /><i /><i /><i /></span>;

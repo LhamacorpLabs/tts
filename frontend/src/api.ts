@@ -1,8 +1,7 @@
-// Everything the UI says to the backend. Paths are relative: nginx (or the Vite dev proxy) routes /api to it.
-// Signing in happens on the shared login page (see session.ts).
+// Paths are relative: nginx (or the Vite dev proxy) routes /api to the backend.
 
 export interface Session { token: string; username: string; roles: string[]; expires: string }
-// One line of a conversation. `span` is where it sits in the finished clip, as fractions of its length.
+// `span` is a line's position in the finished clip, as fractions of its length.
 export interface ScriptLine { kind: "preset" | "clone"; voice: string; label: string; text: string; instruct: string | null; span?: [number, number] }
 export interface Job {
   lines?: ScriptLine[]; gap_seconds?: number
@@ -92,9 +91,11 @@ export const getVoices = () => json<Voices>("/api/voices").then((v) => ({
 }));
 // `voice` is "preset:<name>" or "clone:<id>".
 export const setVoiceFavorite = async (voice: string, favorite: boolean) => {
-  const [kind, id] = voice.split(/:(.*)/s);
+  const [kind, id] = splitVoice(voice);
   await call(`/api/favorite-voices/${kind}/${encodeURIComponent(id)}`, { method: favorite ? "PUT" : "DELETE" });
 };
+export const splitVoice = (value: string) => value.split(/:(.*)/s) as [kind: string, id: string];
+export const isShared = (v: CloneVoice) => !!v.visibility && v.visibility !== "private";
 export const getQueue = () => json<QueueStatus>("/api/queue");
 export interface JobQuery { limit?: number; offset?: number; all?: boolean; favorite?: boolean; state?: "all" | "active" | "done"; q?: string }
 const jobsPath = ({ limit = 50, offset = 0, all = false, favorite = false, state = "all", q = "" }: JobQuery = {}) =>
@@ -141,8 +142,6 @@ export function uploadVoice(form: { name: string; transcript: string; consent: b
   return json<CloneVoice>("/api/voices", { method: "POST", body });
 }
 
-// A suggested transcript for a clip. It is queued like a job (same GPUs, one at a time), so asking returns an id and
-// the answer is polled for. It is only a suggestion: the person reviews and edits it before creating the voice.
 export interface Transcription { id: string; state: "queued" | "running" | "done" | "failed"; text: string | null; error: string | null }
 export function transcribeVoice(file: File) {
   const body = new FormData();
@@ -170,7 +169,6 @@ export async function renderAudioUrl(jobId: string, fx: Effects): Promise<string
   return URL.createObjectURL(await res.blob());
 }
 
-/** Keep a rendering with effects as a clip of its own in the history. */
 export const saveEffectsClip = (jobId: string, fx: Effects) => json<Job>(`/api/jobs/${jobId}/effects-clip`, { method: "POST", body: JSON.stringify(fx) });
 
 // <audio src> cannot send an Authorization header, so audio is fetched with the token and played from a blob.
@@ -179,7 +177,9 @@ export async function fetchAudioUrl(path: string): Promise<string> {
   return URL.createObjectURL(blob);
 }
 export async function downloadAudio(path: string, filename: string) {
-  const url = await fetchAudioUrl(path);
+  saveFile(await fetchAudioUrl(path), filename);
+}
+export function saveFile(url: string, filename: string) {
   const a = document.createElement("a");
   a.href = url; a.download = filename; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
@@ -220,9 +220,10 @@ export const getShares = (jobId: string) => json<Share[]>(`/api/jobs/${jobId}/sh
 export const revokeShare = async (token: string) => { await call(`/api/shares/${token}`, { method: "DELETE" }); };
 export const shareUrl = (share: Pick<Share, "path">) => `${window.location.origin}${share.path}`;
 
-export const isNeutral = (fx: Effects) => (Object.keys(NEUTRAL_EFFECTS) as (keyof Effects)[]).every((k) => fx[k] === NEUTRAL_EFFECTS[k]);
+export const sameEffects = (a: Effects, b: Effects) => (Object.keys(NEUTRAL_EFFECTS) as (keyof Effects)[]).every((k) => a[k] === b[k]);
+export const isNeutral = (fx: Effects) => sameEffects(fx, NEUTRAL_EFFECTS);
 
-// What the listener's page gets. These calls are made without the login token: the link is the credential.
+// Made without the login token: the link is the credential.
 export interface PublicShare {
   requires_pin: boolean; locked_seconds?: number
   voice_label?: string; image_url?: string | null; speakers?: { name: string; image_url: string | null }[] | null; language?: string; duration_seconds?: number; peaks?: number[] | null
