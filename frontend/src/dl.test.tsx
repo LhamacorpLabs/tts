@@ -1,9 +1,11 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import DownloadDialog from "./components/DownloadDialog";
 import { Job } from "./api";
 
 const job = { id: "j1", voice_label: "Anna", duration_seconds: 7, size_bytes: 1048576, text: "Hello there." } as Job;
+
+afterEach(() => { cleanup(); localStorage.clear(); });
 
 test("the download dialog defaults to WAV and downloads the chosen format", async () => {
   const user = userEvent.setup();
@@ -24,4 +26,10 @@ test("Cancel and Escape close the download dialog", async () => {
   await user.click(screen.getByRole("button", { name: "Cancel" }));
   await user.keyboard("{Escape}");
   expect(onCancel).toHaveBeenCalledTimes(2);
+});
+
+test("the download dialog opens on the format picked last time", async () => {
+  localStorage.setItem("tts.downloadFormat", "mp3");
+  render(<DownloadDialog job={job} onPick={() => {}} onCancel={() => {}} />);
+  expect(screen.getByRole("button", { name: "Download MP3" })).toBeInTheDocument();
 });
