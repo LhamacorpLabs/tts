@@ -139,7 +139,7 @@ textarea.main:focus-visible { outline: none; }
 .seg button { border: 0; border-radius: 7px; padding: 4px 12px; font-size: 13px; font-weight: 500; background: transparent; color: var(--soft); }
 .seg button[aria-pressed=true] { background: rgba(var(--ink-rgb),.1); color: var(--text); }
 label.inline { display: flex; align-items: center; gap: 8px; color: var(--soft); }
-.list { background: var(--panel2); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.list { background: var(--panel2); border: 1px solid var(--line); border-radius: 16px; }   /* no overflow clipping: it would cut off the row menu */
 .job { position: relative; display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-bottom: 1px solid rgba(var(--ink-rgb),.05); }
 .job:last-child { border-bottom: 0; } .job:hover { background: rgba(var(--ink-rgb),.025); }
 .job.selected { background: rgba(var(--acc-rgb),.05); box-shadow: inset 3px 0 0 var(--accent); }
@@ -246,8 +246,6 @@ label.inline { display: flex; align-items: center; gap: 8px; color: var(--soft);
   .section-head { margin-bottom: 0; }
   .job { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "lead who more" "lead meta more" "excerpt excerpt excerpt"; align-items: center; gap: 0 12px; padding: 12px 14px; }
   .job > :first-child { grid-area: lead; } .who { grid-area: who; width: auto; min-width: 0; } .meta { grid-area: meta; text-align: left; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .list { overflow: visible; }   /* so the row menu is not cut off at the card edge */
-  .job:first-child { border-top-left-radius: 15px; border-top-right-radius: 15px; } .job:last-child { border-bottom-left-radius: 15px; border-bottom-right-radius: 15px; }
   .job > .moremenu { grid-area: more; margin-right: -8px; } .copy-text { position: absolute; right: 6px; bottom: 6px; }
   .excerpt { grid-area: excerpt; margin-top: 8px; padding-right: 40px; min-height: 2.9em; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .wave:not(.big) { display: none; }
@@ -656,6 +654,8 @@ h1 { font-size: 28px; font-weight: 650; letter-spacing: -.025em; line-height: 1.
 .btn.quiet { border-color: transparent; color: var(--soft); } .btn.quiet:hover:not(:disabled) { background: rgba(var(--ink-rgb),.06); color: var(--text); }
 .account-card, .w { border-radius: var(--radius-lg); }
 .list { border-radius: var(--radius-lg); background: var(--surface); }
+.job:first-child { border-top-left-radius: calc(var(--radius-lg) - 1px); border-top-right-radius: calc(var(--radius-lg) - 1px); }
+.job:last-child { border-bottom-left-radius: calc(var(--radius-lg) - 1px); border-bottom-right-radius: calc(var(--radius-lg) - 1px); }
 .job { padding: 13px 16px; }
 .job.selected { box-shadow: none; background: rgba(var(--acc-rgb),.07); }
 .play { background: var(--accent); color: var(--bg); } .play:hover { background: var(--accent-hi); }
