@@ -109,8 +109,11 @@ function DownloadButton({ url }: { url: string }) {
   const [format, setFormat] = useDownloadFormat();
   const href = `${url}${url.includes("?") ? "&" : "?"}download=true${format === "mp3" ? "&format=mp3" : ""}`;
   return (
-    <DownloadSplit format={format} onFormat={setFormat}>
-      <a className="btn primary dlbtn-main" href={href} download><Icon name="download" /> Download</a>
-    </DownloadSplit>
+    <>
+      <DownloadSplit format={format} onFormat={setFormat}>
+        <a className="btn primary dlbtn-main" href={href} download><Icon name="download" /> Download</a>
+      </DownloadSplit>
+      <p className="muted small dl-note">{format === "wav" ? "WAV: lossless" : "MP3: smaller file"}</p>
+    </>
   );
 }
