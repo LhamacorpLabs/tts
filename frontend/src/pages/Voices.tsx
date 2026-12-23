@@ -2,6 +2,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { AppConfig, CloneVoice, Voices as VoiceList, deleteVoice, exportAllVoices, exportVoice, getLibrary, getVoices, isShared, removeVoiceImage, renameVoice, getTranscription, transcribeVoice, uploadVoice, uploadVoiceImage } from "../api";
 import Library from "./Library";
 import { useModal } from "../a11y";
+import ClipPreview from "../components/ClipPreview";
 import ConfirmDialog from "../components/ConfirmDialog";
 import MoreMenu from "../components/MoreMenu";
 import ShareVoiceDialog from "../components/ShareVoiceDialog";
@@ -39,7 +40,6 @@ export default function Voices({ config, tab, onTab, onUse }: { config: AppConfi
   const [transcribing, setTranscribing] = useState(false);
   const [suggested, setSuggested] = useState(false);     // the text came from the speech model, not from the person
   const [checked, setChecked] = useState(false);         // ...and the person confirmed it matches the recording
-  const [clipUrl, setClipUrl] = useState("");
   const [note, setNote] = useState("");
   const attempt = useRef(0);
   const [error, setError] = useState("");
@@ -50,21 +50,13 @@ export default function Voices({ config, tab, onTab, onUse }: { config: AppConfi
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [libraryCount, setLibraryCount] = useState<number | null>(null);   // voices others shared, for the tab
-  const [step, setStep] = useState(0);   // the clone dialog: 0 closed, then 1 recording, 2 words, 3 details
+  const [cloning, setCloning] = useState(false);
 
   const refresh = useCallback(async () => {
     getLibrary("").then((l) => setLibraryCount(l.length)).catch(() => {});   // a count that cannot load is simply left off
     setVoices(await getVoices());
   }, []);
   usePoll(refresh, 60000);
-
-  // A preview of the chosen clip, so the person can listen while checking the suggested words.
-  useEffect(() => {
-    if (!file || typeof URL.createObjectURL !== "function") { setClipUrl(""); return; }
-    const url = URL.createObjectURL(file);
-    setClipUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
 
   async function suggest(chosen: File) {
     const mine = ++attempt.current;                      // a newer pick makes an older answer stale
@@ -86,8 +78,7 @@ export default function Voices({ config, tab, onTab, onUse }: { config: AppConfi
     } finally { if (mine === attempt.current) setTranscribing(false); }
   }
 
-  // Choosing a recording never starts a transcription: some people type the words themselves. The "Transcribe" button
-  // appears once there is a recording. A new file only discards a suggestion, never words the person typed.
+  // Choosing a recording never starts a transcription: some people type the words themselves. A new file only discards a suggestion, never words the person typed.
   function pick(chosen: File | null) {
     attempt.current++; setTranscribing(false);            // an answer still on its way belongs to the old file
     if (suggested) setTranscript("");
@@ -102,13 +93,13 @@ export default function Voices({ config, tab, onTab, onUse }: { config: AppConfi
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!file) return;
+    if (!ready || !file) return;
     setBusy(true); setError("");
     try {
       await uploadVoice({ name: name.trim(), transcript: transcript.trim(), consent, file });
       attempt.current++;
       setName(""); setTranscript(""); setFile(null); setConsent(false); setSuggested(false); setChecked(false); setNote("");
-      setStep(0); onTab("mine"); setPresetsTab(false); setQuery(""); setFilter("all");   // so the new voice is in view
+      setCloning(false); onTab("mine"); setPresetsTab(false); setQuery(""); setFilter("all");   // so the new voice is in view
       await refresh();
     } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
   }
@@ -148,19 +139,26 @@ export default function Voices({ config, tab, onTab, onUse }: { config: AppConfi
   const clones = voices?.clones ?? [];
   const wanted = query.trim().toLowerCase();
   const visible = clones.filter((v) => FILTERS.find((f) => f.id === filter)!.match(v) && v.name.toLowerCase().includes(wanted));
-  const wordsOk = !!transcript.trim() && !transcribing && !(suggested && !checked);
-  const canNext = step === 1 ? !!file : step === 2 ? wordsOk : false;
-  const closeWizard = () => { attempt.current++; setTranscribing(false); setStep(0); };
-  const STEPS = ["Recording", "Words", "Details"];
-  const wizard = useRef<HTMLFormElement>(null);
-  useModal(wizard, closeWizard, step > 0);
-  // Each step starts in its own field: the button that led here is disabled or gone.
-  useEffect(() => { wizard.current?.querySelector<HTMLElement>(`[data-step="${step}"]`)?.focus(); }, [step]);
+  // What the dialog still needs, said next to the button it is holding back.
+  const missing = !file ? "Takes about a minute."
+    : transcribing ? "Transcribing your recording…"
+    : !transcript.trim() ? "Add the words spoken"
+    : suggested && !checked ? "Confirm the text matches"
+    : !name.trim() ? "Name your voice"
+    : !consent ? "Confirm permission" : "";
+  const ready = !missing;
+  const closeClone = () => { attempt.current++; setTranscribing(false); setCloning(false); };
+  const dialog = useRef<HTMLFormElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  useModal(dialog, closeClone, cloning);
+  // The drop area had focus and is gone once a recording is in: carry on from the player.
+  const hasFile = !!file;
+  useEffect(() => { if (hasFile) dialog.current?.querySelector<HTMLElement>("[data-clip-play]")?.focus(); }, [hasFile]);
   return (
     <div className="studio">
       <section className="center">
         <header className="pagehead"><h1>Voices</h1>
-          <div className="pageactions"><button className="btn primary" onClick={() => setStep(1)}><Icon name="plus" size={16} />Clone a voice</button></div></header>
+          <div className="pageactions"><button className="btn primary" onClick={() => setCloning(true)}><Icon name="plus" size={16} />Clone a voice</button></div></header>
 
         <div className="tabs" role="group" aria-label="Voices">
           <button aria-pressed={shown === "mine"} onClick={() => goTab("mine")}>My voices<span className="count" aria-hidden="true">{voices?.clones.length ?? 0}</span></button>
@@ -205,7 +203,7 @@ export default function Voices({ config, tab, onTab, onUse }: { config: AppConfi
               })}
             </div>
             {!!clones.length && !visible.length && <p className="empty">No voices match.</p>}
-            {voices && !clones.length && <button className="newtile" onClick={() => setStep(1)}><span className="newtile-icon"><Icon name="plus" size={22} /></span><b>Clone a new voice</b>
+            {voices && !clones.length && <button className="newtile" onClick={() => setCloning(true)}><span className="newtile-icon"><Icon name="plus" size={22} /></span><b>Clone a new voice</b>
               <span className="muted small">Upload {min} to {max} seconds of clean speech. It takes about a minute.</span></button>}
             {player.error && <p className="error" role="alert">{player.error}</p>}
           </>
@@ -223,66 +221,63 @@ export default function Voices({ config, tab, onTab, onUse }: { config: AppConfi
         )}
       </section>
 
-      {step > 0 && (
-        <div className="modal-scrim" onClick={closeWizard}>
-          <form ref={wizard} className="dialog wizard" role="dialog" aria-modal="true" aria-labelledby="clone-title" onClick={(e) => e.stopPropagation()}
-            onSubmit={(e) => { e.preventDefault(); if (step === 3) void submit(e); else if (canNext) setStep(step + 1); }}>
-            <div className="wiz-head">
-              <div><h2 id="clone-title">Clone a voice</h2><p className="muted small">{step === 1 ? "One speaker, a clean recording." : step === 2 ? "The exact words said in the recording." : "Name it and confirm you may use this voice."}</p></div>
-              <button type="button" className="icon-btn" aria-label="Close" onClick={closeWizard}><Icon name="x" /></button>
-            </div>
-            <ol className="wiz-steps" aria-label="Progress">
-              {STEPS.map((l, i) => <li key={l} className={step === i + 1 ? "on" : step > i + 1 ? "done" : ""} aria-current={step === i + 1 ? "step" : undefined}><i />{i + 1}. {l}</li>)}
-            </ol>
-
-            <div className="wiz-body" hidden={step !== 1}>
-              <label className="step"><span className="stephead">Recording</span>
-                <span className="dropzone">
-                  <span className="dz-icon"><Icon name="upload" size={17} /></span>
-                  <span className="ellip">{file ? <><strong>{file.name}</strong><br /><span className="muted small">click to replace</span></>
-                    : <><strong>Choose an audio file</strong><br /><span className="muted small">{min} to {max} seconds · one speaker</span></>}</span>
-                  <input data-autofocus data-step="1" type="file" accept="audio/*" onChange={(e) => pick(e.target.files?.[0] ?? null)} />
-                </span>
-              </label>
-              {clipUrl && <audio className="clip" controls src={clipUrl} aria-label="Preview of the recording" />}
-              <p className="tip"><Icon name="info" size={15} />Use a quiet room and no music. Clear, natural speech clones best.</p>
+      {cloning && (
+        <div className="modal-scrim" onClick={closeClone}>
+          <form ref={dialog} className="dialog clone" role="dialog" aria-modal="true" aria-labelledby="clone-title" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
+            <div className="clone-head">
+              <div><h2 id="clone-title">Clone a voice</h2><p className="muted">One short recording of one person is all it takes.</p></div>
+              <button type="button" className="icon-btn" aria-label="Close" onClick={closeClone}><Icon name="x" /></button>
             </div>
 
-            <div className="wiz-body" hidden={step !== 2}>
-              {clipUrl && <audio className="clip" controls src={clipUrl} aria-label="Preview of the recording" />}
-              <label className="step"><span className="stephead">Exact words spoken</span>
-                <textarea data-step="2" value={transcript} onChange={(e) => { setTranscript(e.target.value); setChecked(false); }} rows={5}
-                  disabled={transcribing} placeholder={transcribing ? "Waiting for the GPU, then transcribing…" : "Type the words, or use Transcribe automatically"} />
+            <div className="clone-body">
+              <label className="dropzone" hidden={!!file}>
+                <span className="dz-icon"><Icon name="upload" size={22} /></span>
+                <b>Drop a recording, or browse</b>
+                <span className="muted small">{min} to {max} seconds · one speaker · no music</span>
+                <input ref={fileInput} data-autofocus type="file" accept="audio/*" aria-label="Recording" tabIndex={file ? -1 : 0}
+                  onChange={(e) => { const chosen = e.target.files?.[0]; if (chosen) pick(chosen); e.target.value = ""; }} />
               </label>
-              <button type="button" className="btn" disabled={transcribing || !file} onClick={transcribe}><Icon name="wand" size={15} />
-                {transcribing ? "Transcribing…" : suggested ? "Transcribe again" : "Transcribe automatically"}
-              </button>
-              {note && <p className="muted small" role="status">{note}</p>}
-              {suggested && (
-                <label className="consent">
-                  <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
-                  <span>Suggested automatically. I listened to the recording and these are the exact words spoken.</span>
-                </label>
+
+              {file && (
+                <>
+                  <ClipPreview file={file} onReplace={() => fileInput.current?.click()} />
+
+                  <div className="field">
+                    <div className="field-head">
+                      <label htmlFor="clone-words">What is said in the recording</label>
+                      <button type="button" className="btn small pillbtn" disabled={transcribing} onClick={transcribe}><Icon name="wand" size={14} />
+                        {transcribing ? "Transcribing…" : suggested ? "Redo" : "Transcribe for me"}
+                      </button>
+                    </div>
+                    <textarea id="clone-words" value={transcript} onChange={(e) => { setTranscript(e.target.value); setChecked(false); }} rows={3}
+                      disabled={transcribing} placeholder={transcribing ? "Waiting for the GPU, then transcribing…" : "Type the exact words"} />
+                    {note && <p className="muted small" role="status">{note}</p>}
+                    {suggested && (
+                      <label className="check">
+                        <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
+                        <span>I listened, and the text matches word for word</span>
+                      </label>
+                    )}
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor="clone-name">Voice name</label>
+                    <input id="clone-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="e.g. Maria, narration" />
+                  </div>
+
+                  <label className="check consent">
+                    <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+                    <span>{config.consent_text}</span>
+                  </label>
+                </>
               )}
-            </div>
-
-            <div className="wiz-body" hidden={step !== 3}>
-              <label className="step"><span className="stephead">Name</span>
-                <input data-step="3" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="e.g. Narration" />
-              </label>
-              <label className="consent">
-                <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-                <span>{config.consent_text}</span>
-              </label>
               {error && <p className="error" role="alert">{error}</p>}
             </div>
 
-            <div className="dialog-actions">
-              <button type="button" className="btn quiet" onClick={() => (step === 1 ? closeWizard() : setStep(step - 1))}>{step === 1 ? "Cancel" : "Back"}</button>
-              <span className="spacer" />
-              {step < 3
-                ? <button type="submit" className="btn primary" disabled={!canNext}>Continue</button>
-                : <button type="submit" className="btn primary" disabled={busy || transcribing || !consent || !file || !name.trim() || !transcript.trim() || (suggested && !checked)}>{busy ? "Uploading…" : "Create voice"}</button>}
+            <div className="clone-foot">
+              <span className="muted small grow" role="status">{missing || "Ready to create"}</span>
+              <button type="button" className="btn quiet" onClick={closeClone}>Cancel</button>
+              <button type="submit" className="btn primary" disabled={busy || !ready}>{busy ? "Uploading…" : "Create voice"}</button>
             </div>
           </form>
         </div>
