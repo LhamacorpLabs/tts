@@ -31,14 +31,22 @@ Type text, pick or clone a voice, get audio back. The GPU work runs on your own 
 
 ## Run it yourself
 
-This is standalone mode: no external services, just Docker.
+This is standalone mode: no external services, just Docker. The images are prebuilt, so there is nothing to compile.
 
-**You need**
+### Requirements
 
-- A Linux server with Docker and the Compose plugin.
-- An NVIDIA GPU with a current driver and the [NVIDIA Container Toolkit](gpu-worker/README.md#requirements). It can be in the same server or another one.
+Linux with Docker and the Compose plugin.
 
-### 1. Get the code
+| | Main host (frontend and backend) | Worker (GPU server) |
+| --- | --- | --- |
+| GPU | None | NVIDIA with 8 GB VRAM (12 GB recommended) |
+| CPU | 2 cores, x86-64 or ARM64 | 4 cores, x86-64 only |
+| RAM | 512 MB | 8 GB |
+| Disk | 10 GB, plus your audio | 30 GB |
+
+The CPU and disk figures are estimates. The worker also needs a current NVIDIA driver and the [NVIDIA Container Toolkit](gpu-worker/README.md#requirements). Both can run on one server: use the worker's column and add room for your audio.
+
+### 1. Get the files
 
 ```sh
 git clone https://github.com/LhamacorpLabs/tts.git
@@ -46,47 +54,41 @@ cd tts
 cp .env.example .env
 ```
 
-You don't need to edit `.env` yet.
-
 ### 2. Start the app
 
 ```sh
-docker compose up -d --build
+docker compose up -d
 docker compose logs tts-backend | grep "setup code"
 ```
 
 ### 3. Create your admin account
 
-Open `http://<server-ip>:8080`, enter the setup code and choose a username and password.
-
-The next screen shows a line starting with `WORKER_TOKEN=`. Keep that screen open.
+Open `http://<server-ip>:8080`, enter the setup code and choose a username and password. The next screen shows a `WORKER_TOKEN=` line. Keep it open.
 
 ### 4. Start the GPU worker
 
-**GPU in the same server:** in `.env`, replace the empty `WORKER_TOKEN=` with that line, then run:
+**Same server:** in `.env`, replace the empty `WORKER_TOKEN=` with that line, then run:
 
 ```sh
-docker compose --profile gpu up -d --build tts-gpu-worker
+docker compose --profile gpu up -d tts-gpu-worker
 ```
 
-Keep the default worker address on the screen.
+Keep the default worker address.
 
-**GPU in another server:** run this there, and paste the line into `.env` before the last command:
+**Another server:** run this there, and paste the line into `.env` before the last command:
 
 ```sh
 git clone https://github.com/LhamacorpLabs/tts.git
 cd tts/gpu-worker
 cp .env.example .env
-./deploy.sh
+docker compose up -d --no-build
 ```
 
 Use `http://<gpu-server-ip>:9000` as the worker address, and keep port 9000 on your private network.
 
 ### 5. Finish
 
-Press **Test connection**, then **Save and continue**. Generate your first clip. It is slow the first time, because the model has to download.
-
-Add other people on the **Users** page.
+Press **Test connection**, then **Save and continue**. The first clip is slow, because the model has to download. Add other people on the **Users** page.
 
 ### Afterwards
 
@@ -94,7 +96,8 @@ Add other people on the **Users** page.
 | --- | --- |
 | Open it outside your network | Put a reverse proxy with **HTTPS** in front of port 8080. Without it, passwords travel in plain text. |
 | Back up | Save the `tts-data` volume: it holds the accounts, voices and audio. |
-| Update | `git pull`, then `docker compose up -d --build`. Add `--profile gpu` if the worker is in the same server. A worker in another server: run `./deploy.sh` there. |
+| Update | `git pull`, `docker compose pull`, then `docker compose up -d`. Add `--profile gpu` to both if the worker is in the same server. |
+| Update a worker in another server | In `gpu-worker/`: `git pull`, `docker compose pull`, then `docker compose up -d --no-build`. |
 | Change the port | Set `TTS_PORT` in `.env`. |
 | Reset a lost password | `docker compose exec tts-backend python -m app.accounts reset-password <username>` |
 

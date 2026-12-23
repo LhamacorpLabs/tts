@@ -1,5 +1,6 @@
 services:
   tts-gpu-worker:
+    image: lhamacorp/tts-gpu-worker:latest   # `up -d --no-build` pulls it; deploy.sh builds it here instead
     build: .
     env_file: .env
     environment:

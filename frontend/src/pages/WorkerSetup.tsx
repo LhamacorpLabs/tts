@@ -50,7 +50,7 @@ export default function WorkerSetup({ onDone }: { onDone: () => void }) {
           <label className="step"><span className="stephead">Token</span><input autoComplete="off" spellCheck={false} className="mono" required value={token} onChange={(e) => { setToken(e.target.value); setProbe(null); }} />
             <span className="muted small">Already have a worker running? Paste its token instead.</span></label>
           <div className="tokenline"><code className="mono">{line}</code><CopyTextButton text={line} label="Copy the line" onFail={setError} /></div>
-          <p className="muted small">Put that line in <code>.env</code> and run <code>docker compose --profile gpu up -d --build tts-gpu-worker</code>. On another machine, put it in <code>gpu-worker/.env</code> there, run <code>./deploy.sh</code> and use that machine's address below.</p>
+          <p className="muted small">Put that line in <code>.env</code> and run <code>docker compose --profile gpu up -d tts-gpu-worker</code>. On another machine, put it in <code>gpu-worker/.env</code> there, run <code>docker compose up -d --no-build</code> in that folder and use that machine's address below.</p>
           <label className="step"><span className="stephead">Worker address</span><input required value={url} onChange={(e) => { setUrl(e.target.value); setProbe(null); }} /></label>
           <ProbeLine result={probe} />
           {error && <p className="error" role="alert">{error}</p>}
@@ -58,7 +58,7 @@ export default function WorkerSetup({ onDone }: { onDone: () => void }) {
             <button type="button" className="btn" disabled={busy || !url.trim() || !token.trim()} onClick={test}>Test connection</button>
             <button className="btn primary" disabled={busy}>Save and continue</button>
           </div>
-          <p className="muted small">The first build and model download take a while; you can save before the worker answers, and jobs wait for it.</p>
+          <p className="muted small">The first image and model downloads take a while; you can save before the worker answers, and jobs wait for it.</p>
         </form>
         <button type="button" className="textbtn underline" onClick={onDone}>Skip, I'll add it later on the GPUs page</button>
       </main>
