@@ -112,24 +112,22 @@ test("the page is kept in the URL, so a refresh stays on it", async () => {
   expect(await screen.findByRole("button", { name: "Clone a voice" })).toBeInTheDocument();
 });
 
-// The clone dialog: Recording, then the words, then the name and consent.
+// The clone dialog is one screen: the other fields appear once there is a recording.
 async function openClone(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole("button", { name: "Voices" }));
   await user.click(await screen.findByRole("button", { name: "Clone a voice" }));
 }
-const next = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole("button", { name: "Continue" }));
 const wav = () => new File(["x"], "a.wav", { type: "audio/wav" });
 
 test("creating a voice needs the consent box ticked", async () => {
   transcript = null;                                   // transcription fails: the person types the words
   const user = await signIn();
   await openClone(user);
-  expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();   // no recording yet
+  expect(screen.getByRole("button", { name: "Create voice" })).toBeDisabled();   // no recording yet
+  expect(screen.queryByLabelText(/What is said/)).not.toBeInTheDocument();
   await user.upload(screen.getByLabelText(/Recording/), wav());
-  await next(user);
-  await user.type(screen.getByLabelText(/Exact words/), "hello");
-  await next(user);
-  await user.type(screen.getByLabelText(/Name$/), "Mine");
+  await user.type(screen.getByLabelText(/What is said/), "hello");
+  await user.type(screen.getByLabelText("Voice name"), "Mine");
   const create = screen.getByRole("button", { name: "Create voice" });
   expect(create).toBeDisabled();
   await user.click(screen.getByRole("checkbox"));
@@ -140,28 +138,26 @@ test("choosing a recording does not transcribe it; a button appears to ask for i
   const user = await signIn();
   await openClone(user);
   await user.upload(await screen.findByLabelText(/Recording/), wav());
-  await next(user);
-  expect(await screen.findByRole("button", { name: "Transcribe automatically" })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Transcribe for me" })).toBeInTheDocument();
   const asked = (globalThis.fetch as unknown as { mock: { calls: [unknown, RequestInit?][] } }).mock.calls
     .filter(([url, init]) => String(url) === "/api/voices/transcribe" && init?.method === "POST");
   expect(asked).toHaveLength(0);
-  expect(screen.getByLabelText(/Exact words/)).toHaveValue("");
-  expect(screen.getByLabelText(/Exact words/)).toBeEnabled();                                             // type it yourself
+  expect(screen.getByLabelText(/What is said/)).toHaveValue("");
+  expect(screen.getByLabelText(/What is said/)).toBeEnabled();                                             // type it yourself
 });
 
 test("words the person typed are only replaced after they agree", async () => {
   const user = await signIn();
   await openClone(user);
   await user.upload(await screen.findByLabelText(/Recording/), wav());
-  await next(user);
-  const words = screen.getByLabelText(/Exact words/);
+  const words = screen.getByLabelText(/What is said/);
   await user.type(words, "my own words");
   const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
-  await user.click(screen.getByRole("button", { name: "Transcribe automatically" }));
+  await user.click(screen.getByRole("button", { name: "Transcribe for me" }));
   expect(confirm).toHaveBeenCalled();
   expect(words).toHaveValue("my own words");
   confirm.mockReturnValue(true);
-  await user.click(screen.getByRole("button", { name: "Transcribe automatically" }));
+  await user.click(screen.getByRole("button", { name: "Transcribe for me" }));
   await waitFor(() => expect(words).toHaveValue("hello there"));
 });
 
@@ -169,21 +165,19 @@ test("a transcript is suggested on request and must be confirmed before the voic
   const user = await signIn();
   await openClone(user);
   await user.upload(await screen.findByLabelText(/Recording/), wav());
-  await next(user);
-  await user.click(await screen.findByRole("button", { name: "Transcribe automatically" }));
-  const words = screen.getByLabelText(/Exact words/);
+  await user.click(await screen.findByRole("button", { name: "Transcribe for me" }));
+  const words = screen.getByLabelText(/What is said/);
   await waitFor(() => expect(words).toHaveValue("hello there"));        // filled in, but still editable
-  const cont = screen.getByRole("button", { name: "Continue" });
-  expect(cont).toBeDisabled();                                           // not confirmed yet
-  await user.click(screen.getByLabelText(/I listened to the recording/));
-  expect(cont).toBeEnabled();
-  await user.type(words, "!");                                           // editing asks for a new confirmation
-  expect(cont).toBeDisabled();
-  await user.click(screen.getByLabelText(/I listened to the recording/));
-  await next(user);
-  await user.type(screen.getByLabelText(/Name$/), "Mine");
+  await user.type(screen.getByLabelText("Voice name"), "Mine");
   await user.click(screen.getByLabelText(/I have permission/));
-  expect(screen.getByRole("button", { name: "Create voice" })).toBeEnabled();
+  const create = screen.getByRole("button", { name: "Create voice" });
+  expect(create).toBeDisabled();                                         // not confirmed yet
+  await user.click(screen.getByLabelText(/I listened/));
+  expect(create).toBeEnabled();
+  await user.type(words, "!");                                           // editing asks for a new confirmation
+  expect(create).toBeDisabled();
+  await user.click(screen.getByLabelText(/I listened/));
+  expect(create).toBeEnabled();
 });
 
 test("when transcription is unavailable the reason is shown and the person types the words", async () => {
@@ -191,11 +185,10 @@ test("when transcription is unavailable the reason is shown and the person types
   const user = await signIn();
   await openClone(user);
   await user.upload(await screen.findByLabelText(/Recording/), wav());
-  await next(user);
-  await user.click(await screen.findByRole("button", { name: "Transcribe automatically" }));
+  await user.click(await screen.findByRole("button", { name: "Transcribe for me" }));
   expect(await screen.findByText("The transcription took longer than 60 seconds.")).toBeInTheDocument();
-  expect(screen.queryByLabelText(/I listened to the recording/)).not.toBeInTheDocument();
-  expect(screen.getByLabelText(/Exact words/)).toBeEnabled();
+  expect(screen.queryByLabelText(/I listened/)).not.toBeInTheDocument();
+  expect(screen.getByLabelText(/What is said/)).toBeEnabled();
 });
 
 
