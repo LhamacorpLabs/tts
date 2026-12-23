@@ -270,6 +270,19 @@ test("an admin sees the per-user table, and it goes away for 'Just me'", async (
   await waitFor(() => expect(screen.queryByRole("heading", { name: "Top users" })).not.toBeInTheDocument());
 });
 
+test("the Analytics range and scope are remembered", async () => {
+  withStats(stats.users);
+  const user = await signIn("ADMIN");
+  await user.click(await screen.findByRole("button", { name: "Analytics" }));
+  await user.click(screen.getByRole("button", { name: "7 days" }));
+  await user.click(screen.getByRole("button", { name: "Just me" }));
+  cleanup();
+  window.history.replaceState(null, "", "/analytics");
+  render(<App />);
+  expect(await screen.findByRole("button", { name: "7 days" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: "Just me" })).toHaveAttribute("aria-pressed", "true");
+});
+
 test("an admin registers a GPU worker and can test, disable and remove it", async () => {
   let workers = [{ id: "w1", name: "default", url: "http://gpu-1:9000", enabled: true, token_set: true, state: "online", loaded: null, job: null }];
   const calls: string[] = [];
