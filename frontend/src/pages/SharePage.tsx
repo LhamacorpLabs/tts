@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { ApiError, PublicShare, getPublicShare, unlockShare } from "../api";
 import { Avatar, AvatarStack, Icon, Mark, Wave, fmtDuration } from "../ui";
+import DownloadSplit from "../components/DownloadSplit";
 import { useDownloadFormat } from "../downloadFormat";
 import { usePublicPlayer } from "../usePublicPlayer";
 
@@ -104,19 +105,12 @@ function Listen({ share }: { share: PublicShare }) {
   );
 }
 
-const FORMATS = [{ id: "wav", note: "lossless" }, { id: "mp3", note: "smaller file" }] as const;
-
 function DownloadButton({ url }: { url: string }) {
   const [format, setFormat] = useDownloadFormat();
   const href = `${url}${url.includes("?") ? "&" : "?"}download=true${format === "mp3" ? "&format=mp3" : ""}`;
   return (
-    <div className="dlbtn">
+    <DownloadSplit format={format} onFormat={setFormat}>
       <a className="btn primary dlbtn-main" href={href} download><Icon name="download" /> Download</a>
-      <div className="dlbtn-formats" role="group" aria-label="Format">
-        {FORMATS.map((f) => (
-          <button key={f.id} type="button" title={`${f.id.toUpperCase()}, ${f.note}`} aria-pressed={format === f.id} onClick={() => setFormat(f.id)}>.{f.id}</button>
-        ))}
-      </div>
-    </div>
+    </DownloadSplit>
   );
 }
