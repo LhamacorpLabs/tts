@@ -4,7 +4,6 @@ import { waveHeights } from "../ui";
 const RING = 2 * Math.PI * 16;
 const BARS = 22;
 
-// The leading ring of a running job: the share done, or a spinning arc while that is not known.
 export function GenRing({ done, total }: { done: number; total: number }) {
   const pct = useEstimate(done, total);
   return (
@@ -19,7 +18,6 @@ export function GenRing({ done, total }: { done: number; total: number }) {
   );
 }
 
-// The waveform of the clip being made: its bars rise from left to right as the job advances.
 export function GenWave({ id, done, total }: { id: string; done: number; total: number }) {
   const pct = useEstimate(done, total);
   const full = waveHeights(id, null, BARS, 9);

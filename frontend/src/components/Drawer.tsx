@@ -2,7 +2,6 @@ import { ReactNode, useEffect, useRef, useState } from "react";
 import { useModal } from "../a11y";
 import { Icon } from "../ui";
 
-// A side panel that slides shut on a wide screen (remembered per `key`) and is a bottom sheet on a narrow one.
 export function useDrawer(key: string, defaultHidden = false) {
   const [hidden, setHidden] = useState(() => { try { const v = localStorage.getItem(key); return v === null ? defaultHidden : v === "1"; } catch { return defaultHidden; } });
   const [sheet, setSheet] = useState(false);   // the bottom sheet, which always starts closed

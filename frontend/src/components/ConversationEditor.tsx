@@ -1,6 +1,6 @@
 import { CSSProperties, KeyboardEvent, useState } from "react";
-import { AppConfig, Job, NewConversation } from "../api";
-import { Icon, speakerPalette } from "../ui";
+import { AppConfig, Job, NewConversation, splitVoice } from "../api";
+import { Icon, SUBMIT_KEYS, speakerPalette } from "../ui";
 import VoiceBar, { VoiceOption } from "./VoiceBar";
 
 // `voice` is "preset:aiden" or "clone:<id>", as in the single-voice editor; empty until one is picked.
@@ -27,7 +27,7 @@ export const draftFromJob = (job: Job): ScriptDraft => ({
   lines: (job.lines ?? []).map((l) => newLine(`${l.kind}:${l.voice}`, l.text, l.instruct ?? "")),
 });
 
-/** "Name: words" lines. A line without a name carries on what the previous speaker was saying. */
+// A line without a name carries on what the previous speaker was saying.
 export function parseScript(source: string): { name: string; text: string }[] {
   const turns: { name: string; text: string }[] = [];
   for (const row of source.split("\n").map((r) => r.trim()).filter(Boolean)) {
@@ -77,7 +77,7 @@ export default function ConversationEditor({ config, draft, onChange, options, o
   function generate() {
     if (!canGenerate) return;
     onGenerate(filled.map((l) => {
-      const [kind, voice] = l.voice.split(/:(.*)/s);
+      const [kind, voice] = splitVoice(l.voice);
       return { kind, voice, text: l.text, ...(kind === "preset" && l.tone.trim() ? { instruct: l.tone.trim() } : {}) };
     }));
   }
@@ -147,7 +147,7 @@ export default function ConversationEditor({ config, draft, onChange, options, o
         {slots && <span className="slots mono small" title="Jobs you can have waiting at once">{slots}</span>}
         <span className={`counter mono${tooLong ? " error" : ""}`}>{chars.toLocaleString()} / {config.max_conversation_chars.toLocaleString()}</span>
         <button type="button" className="btn primary" disabled={!canGenerate} onClick={generate}>
-          Generate<kbd className="mono" aria-hidden="true">{/mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent) ? "⌘ ↵" : "Ctrl ↵"}</kbd>
+          Generate<kbd className="mono" aria-hidden="true">{SUBMIT_KEYS}</kbd>
         </button>
       </div>
     </div>

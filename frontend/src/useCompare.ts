@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-// The effects panel's own player. `src` can change while it plays (original to edited, or a fresh rendering);
-// playback carries on from the same point in the new audio.
+// `src` can change while it plays (original to edited, or a fresh rendering); playback carries on from the same point.
 export function useCompare(src: string | null, fallbackSeconds: number) {
   const audio = useRef<HTMLAudioElement | null>(null);
   const at = useRef(0);   // how far through, 0..1, kept across a change of source

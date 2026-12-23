@@ -6,8 +6,7 @@ import { useProfile } from "../avatar";
 type Note = { kind: "ok" | "error"; text: string } | null;
 const Notice = ({ note }: { note: Note }) => note && <p className={`note ${note.kind}`} role={note.kind === "error" ? "alert" : "status"}>{note.text}</p>;
 
-// Mockup of a profile page against auth-service: picture, display name and email. Name and email changes
-// need the current password (POST /api/users/update-profile); the picture is its own upload endpoint.
+// Name and email changes need the current password; the picture is its own upload endpoint.
 export default function Account({ session, onChanged }: { session: Session; onChanged: () => void }) {
   const { avatar } = useProfile(session.token);
   const [user, setUser] = useState<AuthUser | null>(null);

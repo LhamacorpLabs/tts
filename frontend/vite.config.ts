@@ -2,7 +2,6 @@ import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import type { Plugin } from "vite";
 
-// In dev, /api goes to the backend (the same path nginx uses in the container).
 const backend = process.env.DEV_BACKEND ?? "http://localhost:8000";
 
 // Identifies this build. The page compares its own copy with /version.json on the server to notice a newer deploy.

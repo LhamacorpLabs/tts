@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { copyText } from "../copyText";
 import { Icon } from "../ui";
 
-// An icon button that copies `text`, and says so: the icon turns into a tick for a moment.
 export default function CopyTextButton({ text, label, onFail, className = "" }: { text: string; label: string; onFail?: (message: string) => void; className?: string }) {
   const [done, setDone] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>();

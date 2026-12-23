@@ -36,13 +36,11 @@ export function useAudioPlayer() {
     } catch (e) { current.current = null; setPlaying(null); setError((e as Error).message); }
   }, []);
 
-  // How far through clip `id` the player is, 0..1. Zero unless it is the clip in the audio element.
   const progress = useCallback((id: string) => {
     const a = audio.current;
     return a && loaded.current === id && a.duration > 0 ? Math.min(1, a.currentTime / a.duration) : 0;
   }, []);
 
-  // Jump to a point in a clip, starting it if it is not the one playing.
   const seek = useCallback(async (id: string, path: string, fraction: number) => {
     if (current.current !== id) {
       // Keys repeat while the clip is still being fetched; a second toggle would pause it again.

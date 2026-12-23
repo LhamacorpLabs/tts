@@ -4,7 +4,7 @@ import { Mark } from "../ui";
 // Bar heights (px) that spell 4 · 0 · 4 as a waveform; the speech then cuts out into a flat line.
 const GLYPHS = [[36, 64, 96, 120, 60, 120], [60, 100, 116, 100, 60], [36, 64, 96, 120, 60, 120]];
 
-/** Shown for any address the app does not know. It needs no session, so signed-out visitors get it too. */
+/** Needs no session, so signed-out visitors get it too. */
 export default function NotFound() {
   useEffect(() => {
     const before = document.title;

@@ -4,7 +4,6 @@ import { Icon } from "../ui";
 
 export interface MenuItem { label: string; icon: ReactNode; onSelect: () => void; danger?: boolean }
 
-// A "more actions" button with a small menu. Escape or a click elsewhere closes it; the arrow keys move between items.
 export default function MoreMenu({ label, items }: { label: string; items: MenuItem[] }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);

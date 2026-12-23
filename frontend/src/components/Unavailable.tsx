@@ -2,7 +2,6 @@ import { useEffect } from "react";
 import { Mark } from "../ui";
 import { useBackendDown } from "../useBackendDown";
 
-/** Full-page screen for when the backend is down and the app cannot start. Retries by itself and reloads the data when it is back. */
 export function UnavailablePage({ onBack }: { onBack: () => void }) {
   const { down, nextIn, retryNow } = useBackendDown();
   // The first call that failed is not repeated by the probe, so tell the parent as soon as the backend answers again.
@@ -26,7 +25,6 @@ export function UnavailablePage({ onBack }: { onBack: () => void }) {
   );
 }
 
-/** Slim bar for when the backend drops while the app is already open. Disappears when it is back. */
 export function ConnectionBanner() {
   const { down, nextIn, retryNow } = useBackendDown();
   if (!down) return null;

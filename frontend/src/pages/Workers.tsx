@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { GpuWorker, ProbeResult, getWorkers, probeWorker, removeWorker, updateWorker } from "../api";
+import ProbeLine from "../components/ProbeLine";
 import WorkerDialog from "../components/WorkerDialog";
 import { Icon } from "../ui";
 import { usePoll } from "../usePoll";
@@ -7,16 +8,6 @@ import { usePoll } from "../usePoll";
 const STATE_LABEL: Record<GpuWorker["state"], string> = {
   online: "Online", offline: "Offline", disabled: "Disabled", starting: "Starting",
 };
-
-function ProbeLine({ result }: { result: ProbeResult | null }) {
-  if (!result) return null;
-  return (
-    <div role="status" className="probe">
-      <span className={result.ok ? "ok" : "error"}>{result.message}</span>
-      {result.warnings?.map((w) => <span key={w} className="warn">{w}</span>)}
-    </div>
-  );
-}
 
 function WorkerRow({ worker, onChange, onError, onEdit }: { worker: GpuWorker; onChange: () => Promise<void>; onError: (m: string) => void; onEdit: () => void }) {
   const [probe, setProbe] = useState<ProbeResult | null>(null);
@@ -50,7 +41,7 @@ function WorkerRow({ worker, onChange, onError, onEdit }: { worker: GpuWorker; o
         <button type="button" role="switch" aria-checked={worker.enabled} className={`sw ${worker.enabled ? "on" : ""}`} disabled={busy}
           onClick={() => run(() => updateWorker(worker.id, { enabled: !worker.enabled }))}><b />Enabled</button>
         <span className="sep" aria-hidden="true" />
-        <button className={`btn`} disabled={busy}
+        <button className="btn" disabled={busy}
           onClick={() => run(async () => setProbe(await probeWorker({ url: worker.url, id: worker.id })))}>Test</button>
         <button className="iconbtn" aria-label="Edit" title="Edit" disabled={busy} onClick={onEdit}><Icon name="edit" size={16} /></button>
         <button className="iconbtn danger" aria-label="Remove" title="Remove" disabled={busy} onClick={remove}><Icon name="trash" size={16} /></button>
