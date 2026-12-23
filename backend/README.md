@@ -6,7 +6,7 @@ API, database and audio storage. Users sign in through your auth-service; every 
 
 `APP_MODE=external` (the default) is what this page describes: accounts in auth-service, the queue in SMQ, voice pictures in the image service (`IMG_API`).
 
-`APP_MODE=standalone` needs none of them: accounts, queue and pictures live in the database and under `DATA_DIR`. `AUTH_API`, `SMQ_*` and `IMG_API` are ignored. Set `ADMIN_USERNAME` and `ADMIN_PASSWORD` (or `ADMIN_PASSWORD_FILE`) for the first start; `SESSION_HOURS` (default 168) is how long a sign-in lasts. After 5 wrong passwords a username is locked for 5 minutes. The easiest way to run it is the root `docker-compose.yml`.
+`APP_MODE=standalone` needs none of them: accounts, queue and pictures live in the database and under `DATA_DIR`. `AUTH_API`, `SMQ_*` and `IMG_API` are ignored. On the first start the app shows a setup screen for the first admin, which needs the setup code from the backend's logs (a restart makes a new code). For unattended installs, set `ADMIN_PASSWORD` (or `ADMIN_PASSWORD_FILE`) and optionally `ADMIN_USERNAME` instead; `SESSION_HOURS` (default 168) is how long a sign-in lasts. After 5 wrong passwords a username is locked for 5 minutes. The easiest way to run it is the root `docker-compose.yml`.
 
 Switching an existing install between modes is not supported: users have different ids in each.
 

@@ -89,6 +89,8 @@ class Accounts:
         self._clock = clock
         self._failures: dict[str, tuple[int, float]] = {}   # username -> failed sign-ins, locked until
         self._lock = threading.Lock()
+        self._setup_code: str | None = None
+        self._setup_lock = threading.Lock()
         # Checked when the name is unknown, so that answering takes as long as for a wrong password.
         self._dummy_hash = hash_password(secrets.token_hex(16))
         with closing(self._connect()) as conn, conn:
@@ -137,16 +139,38 @@ class Accounts:
             raise AccountError("That username is taken.", 409)
         return self.get(user_id)  # type: ignore[return-value]
 
+    def has_users(self) -> bool:
+        return self._one("SELECT 1 FROM users LIMIT 1") is not None
+
     def bootstrap(self, username: str, password: str) -> None:
-        """Create the first admin. Does nothing once any user exists, so these settings can stay or be removed."""
-        if self._one("SELECT 1 FROM users LIMIT 1"):
+        """On a start with no users: create the admin from the settings, or, without a password there, log a code that
+        lets whoever can read the logs create it in the app. Does nothing once any user exists."""
+        if self.has_users():
             return
-        if not username or not password:
-            raise RuntimeError("There are no users yet. Set ADMIN_USERNAME and ADMIN_PASSWORD to create the first admin.")
-        if len(password) < MIN_PASSWORD:
-            log.warning("ADMIN_PASSWORD is shorter than %d characters; change it after signing in", MIN_PASSWORD)
-        self.create(username, password, "ADMIN", check_length=False)
-        log.info("created the first admin, %s", username)
+        if password:
+            if len(password) < MIN_PASSWORD:
+                log.warning("ADMIN_PASSWORD is shorter than %d characters; change it after signing in", MIN_PASSWORD)
+            self.create(username or "admin", password, "ADMIN", check_length=False)
+            log.info("created the first admin, %s", username or "admin")
+            return
+        # Kept in memory only, so a restart makes a new one.
+        self._setup_code = "-".join(secrets.token_hex(2) for _ in range(4))
+        log.warning("No users yet. Open TTS Studio and create the admin with this setup code: %s", self._setup_code)
+
+    def needs_setup(self) -> bool:
+        return self._setup_code is not None and not self.has_users()
+
+    def set_up(self, code: str, username: str, password: str) -> dict:
+        """Create the first admin from the app and sign them in. Works once."""
+        with self._setup_lock:   # two requests at once must not make two admins
+            if not self.needs_setup():
+                raise AccountError("Setup is already done. Reload the page and sign in.", 409)
+            typed = code.strip().lower().replace("-", "")
+            if not hmac.compare_digest(typed.encode(), self._setup_code.replace("-", "").encode()):  # type: ignore[union-attr]
+                raise AccountError("Wrong setup code. Copy it from the backend's logs.", 403)
+            self.create(username, password, "ADMIN")
+            self._setup_code = None
+        return self.sign_in(username, password)
 
     def set_password(self, user_id: str, password: str, *, keep_token: str | None = None) -> None:
         """Changing a password signs the account out everywhere, except the session in `keep_token`."""

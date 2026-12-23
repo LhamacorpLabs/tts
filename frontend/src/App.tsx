@@ -11,6 +11,7 @@ import { Theme, applyTheme, loadTheme } from "./theme";
 import Login from "./pages/Login";
 import LocalAccount from "./pages/LocalAccount";
 import Users from "./pages/Users";
+import WorkerSetup from "./pages/WorkerSetup";
 import { signOut as endSession } from "./localApi";
 import { Mode, useMode } from "./mode";
 import Studio from "./pages/Studio";
@@ -131,7 +132,9 @@ export default function App() {
 }
 
 function Signed() {
-  const mode = useMode();
+  const { mode, needsSetup, setupDone } = useMode();
+  const [connectWorker, setConnectWorker] = useState(false);   // the step after creating the first admin
+  const workerStepDone = useCallback(() => setConnectWorker(false), []);
   const [callback] = useState(() => consumeCallback());
   const [session, setSession] = useState<Session | null>(() => callback.session ?? loadSession());
   const [config, setConfig] = useState<AppConfig | null>(null);
@@ -182,9 +185,10 @@ function Signed() {
   }, [session, verified]);
 
   if (mode === null) return <p className="muted pad" role="status">Loading…</p>;
-  if (!session) return <Login mode={mode} onSignedIn={setSession} error={callback.failed ? "Sign-in did not complete. Try again." : undefined} />;
+  if (!session) return <Login mode={mode} needsSetup={needsSetup} onSignedIn={(s) => { if (needsSetup) setConnectWorker(true); setupDone(); setSession(s); }} error={callback.failed ? "Sign-in did not complete. Try again." : undefined} />;
 
   if (verified === false) return <VerifyEmail session={session} onCheck={checkVerified} onSignOut={signOut} />;
+  if (connectWorker) return <WorkerSetup onDone={workerStepDone} />;
   if (verified === null && isBackendDown()) return <UnavailablePage onBack={checkVerified} />;
   if (verified === null) return <p className="muted pad" role={error ? "alert" : "status"}>{error || "Loading…"}</p>;
 

@@ -18,6 +18,7 @@ async function request<T>(path: string, init: RequestInit = {}, token?: string):
 const send = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
 
 export const signIn = (username: string, password: string) => request<Session>("/api/auth/login", send("POST", { username, password }));
+export const setUp = (body: { code: string; username: string; password: string }) => request<Session>("/api/auth/setup", send("POST", body));
 export const signOut = (token: string) => request<void>("/api/auth/logout", { method: "POST" }, token);
 
 export type Profile = { id: string; username: string; displayName: string | null; avatarUpdatedAt: string | null };

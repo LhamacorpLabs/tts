@@ -345,7 +345,9 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
 
     @app.get("/api/mode")
     def mode():
-        """No login: it is how the UI knows which sign-in to show."""
+        """No login: it is how the UI knows which sign-in to show, or whether the first admin is still to be made."""
+        if isinstance(auth, LocalAuth):
+            return {"mode": settings.app_mode, "setup": auth.accounts.needs_setup()}
         return {"mode": settings.app_mode}
 
     if isinstance(images, LocalImages):

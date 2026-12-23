@@ -18,6 +18,12 @@ class SignIn(BaseModel):
     password: str
 
 
+class Setup(BaseModel):
+    code: str
+    username: str
+    password: str
+
+
 class ProfileUpdate(BaseModel):
     display_name: str
 
@@ -64,6 +70,10 @@ def add_account_routes(app: FastAPI, accounts: Accounts, avatars: LocalImages,
 
     def mine(user: User) -> dict:
         return accounts.get(user.id)  # type: ignore[return-value]
+
+    @app.post("/api/auth/setup", status_code=201)
+    def setup(body: Setup):
+        return attempt(lambda: accounts.set_up(body.code, body.username, body.password))
 
     @app.post("/api/auth/login")
     def login(body: SignIn):

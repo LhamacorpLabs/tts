@@ -31,11 +31,12 @@ Type text, pick or clone a voice, get audio back. The GPU work runs on your own 
 
 Standalone mode needs only Docker, and an NVIDIA GPU with the [container toolkit](gpu-worker/README.md#requirements) for the speech models. No external services.
 
-1. `cp .env.example .env` and set `ADMIN_PASSWORD` and `WORKER_TOKEN`.
-2. `docker compose --profile gpu up -d --build`
-3. Open `http://localhost:8080` and sign in as `admin`. Add other people on the **Users** page.
+1. `cp .env.example .env`
+2. `docker compose up -d --build`
+3. `docker compose logs tts-backend` prints a setup code. Open `http://localhost:8080` and use it to create the admin account.
+4. The next screen generates a worker token. Put the `WORKER_TOKEN=` line in `.env`, run `docker compose --profile gpu up -d --build tts-gpu-worker` and save the worker. Then add other people on the **Users** page.
 
-With the GPU on another machine, leave out `--profile gpu`, start [`gpu-worker/`](gpu-worker/README.md) there and set `WORKER_URL`.
+With the GPU on another machine, start [`gpu-worker/`](gpu-worker/README.md) there with that token and enter its address instead.
 
 To reach it from other machines, put a reverse proxy with **HTTPS** in front: passwords and session tokens must not cross a network in plain text. Back up the `tts-data` volume; it holds the accounts, voices and audio. If an admin password is lost, run `docker compose exec tts-backend python -m app.accounts reset-password admin`.
 

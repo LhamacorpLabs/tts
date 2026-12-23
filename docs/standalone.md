@@ -15,7 +15,7 @@ An existing deployment does not set `APP_MODE` and behaves as before.
 - The backend already takes its auth, queue and image clients as arguments to `create_app`. Standalone adds a second implementation of each with the same methods: `LocalAuth`, `DbQueue`, `LocalImages`.
 - `GET /api/mode` (no login) tells the frontend which sign-in to show. A backend without it counts as `external`.
 - Local accounts: passwords hashed with scrypt, random session tokens (only their hash is stored), login lockout after repeated failures, roles `USER`, `TESTER`, `MODERATOR`, `ADMIN`.
-- Registration is closed. The first admin comes from `ADMIN_USERNAME` / `ADMIN_PASSWORD`; admins create the other users, reset passwords and disable accounts. Accounts are disabled rather than deleted, so their audio keeps an owner. No email server is needed.
+- Registration is closed. The first admin is made in a setup screen that asks for a one-time code from the backend's logs, so a stranger cannot claim a fresh install (or from `ADMIN_USERNAME` / `ADMIN_PASSWORD` when set). If no worker is registered, the screen then generates a worker token for the person to give the GPU worker, and registers it; admins create the other users, reset passwords and disable accounts. Accounts are disabled rather than deleted, so their audio keeps an owner. No email server is needed.
 - The account routes exist only in standalone mode.
 
 ## Steps

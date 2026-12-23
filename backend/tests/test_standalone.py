@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import dataclasses
+import re
 
 import pytest
 from fastapi.testclient import TestClient
@@ -60,7 +61,7 @@ def drain(app) -> None:
 
 def test_a_job_runs_without_external_services(site):
     app, client = site
-    assert client.get("/api/mode").json() == {"mode": "standalone"}
+    assert client.get("/api/mode").json() == {"mode": "standalone", "setup": False}
     admin = sign_in(client, "demo", "demo")
     alice = new_user(client, admin)
     job = client.post("/api/jobs", headers=alice, json={"kind": "preset", "voice": "aiden", "text": "Hello"}).json()
@@ -155,9 +156,26 @@ def test_profile_and_avatar(site):
     assert client.delete("/api/account/avatar", headers=admin).json()["avatarUpdatedAt"] is None
 
 
-def test_first_start_needs_an_admin(standalone):
-    with pytest.raises(RuntimeError, match="ADMIN_USERNAME"):
-        make(dataclasses.replace(standalone, admin_password=""))
+def test_setup_wizard_creates_the_first_admin_once(standalone, caplog):
+    _app, client = make(dataclasses.replace(standalone, admin_password=""))
+    assert client.get("/api/mode").json()["setup"] is True
+    code = re.search(r"setup code: ([0-9a-f-]+)", caplog.text).group(1)
+    body = {"code": "wrong-é", "username": "demo", "password": "password-1"}
+    assert client.post("/api/auth/setup", json=body).status_code == 403
+    body["code"] = f"  {code.upper()} "
+    assert client.post("/api/auth/setup", json={**body, "password": "short"}).status_code == 422
+    done = client.post("/api/auth/setup", json=body)
+    assert done.status_code == 201 and done.json()["roles"] == ["ADMIN"]
+    assert client.get("/api/me", headers={"Authorization": f"Bearer {done.json()['token']}"}).status_code == 200
+    assert client.get("/api/mode").json()["setup"] is False
+    assert client.post("/api/auth/setup", json={**body, "username": "other"}).status_code == 409
+
+
+def test_no_setup_when_the_admin_comes_from_the_settings(site):
+    _app, client = site
+    assert client.get("/api/mode").json()["setup"] is False
+    body = {"code": "", "username": "other", "password": "password-1"}
+    assert client.post("/api/auth/setup", json=body).status_code == 409
 
 
 def test_queue_redelivers_what_was_not_deleted(tmp_path):

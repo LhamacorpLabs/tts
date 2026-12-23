@@ -960,3 +960,6 @@ h1 { font-size: 28px; font-weight: 650; letter-spacing: -.025em; line-height: 1.
 .login label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; }
 .login label input { background: var(--field); border: 1px solid var(--line2); border-radius: 10px; padding: 11px 12px; }
 .login form { display: flex; flex-direction: column; gap: 14px; }
+.tokenline { display: flex; align-items: center; gap: 8px; }
+.tokenline code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 12px; }
+.verify .account-card { text-align: left; }
