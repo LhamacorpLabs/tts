@@ -65,6 +65,16 @@ test("a pasted script becomes lines, matching names to voices", async () => {
     .toEqual([["ryan", "One."], ["ryan", "Two."], ["ryan", "Three."]]);
 });
 
+test("a conversation line over the single-voice limit cannot be generated", async () => {
+  const user = await open();
+  await user.click(screen.getByRole("button", { name: "Paste script" }));
+  await user.click(screen.getByRole("textbox", { name: /One line per turn/ }));
+  await user.paste(`Ana: ${"a".repeat(501)}`);
+  await user.click(screen.getByRole("button", { name: "Replace lines with this" }));
+  expect(await screen.findByText("Each line can be at most 500 characters.")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Generate" })).toBeDisabled();
+});
+
 test("parseScript keeps unnamed rows with the speaker above and ignores times like 10:30", () => {
   expect(parseScript("Ana: We meet at\n10:30 sharp.\n\nBen: Fine.")).toEqual([{ name: "Ana", text: "We meet at 10:30 sharp." }, { name: "Ben", text: "Fine." }]);
 });

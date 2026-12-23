@@ -636,6 +636,9 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         texts = [line.text.strip() for line in body.lines]
         if not all(texts):
             raise HTTPException(422, "Every line needs some text.")
+        limit = user.max_text_chars(settings)
+        if any(len(text) > limit for text in texts):
+            raise HTTPException(422, f"Each line can be at most {limit} characters.")
         if sum(map(len, texts)) > settings.max_conversation_chars:
             raise HTTPException(422, f"The conversation is longer than {settings.max_conversation_chars} characters.")
         return [{"kind": line.kind, "voice": line.voice, "label": voice_label_for(user.id, line.kind, line.voice, line.instruct),

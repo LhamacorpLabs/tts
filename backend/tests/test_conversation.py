@@ -59,7 +59,7 @@ def test_bad_conversations_are_refused(client, tokens):
     assert talk(client, alice, [line("nobody")]).status_code == 404
     assert talk(client, alice, [line(kind="conversation")]).status_code == 422
     assert talk(client, alice, [line()] * 41).status_code == 422
-    assert talk(client, alice, [line(text="a" * 300), line(text="b" * 301)]).status_code == 422
+    assert talk(client, alice, [line(text="a" * 301), line(text="b")]).status_code == 422
     assert talk(client, alice, [line(text="a" * 300), line(text="b" * 300)]).status_code == 201
     assert talk(client, alice, [line()], gap_seconds=9).status_code == 422
     theirs = add_voice(client, tokens["bob"]).json()
