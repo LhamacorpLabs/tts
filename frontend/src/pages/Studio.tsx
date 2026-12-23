@@ -244,8 +244,8 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
             onFocus={() => setOpen(true)} onClick={() => setOpen(true)} aria-expanded={open}
             placeholder={phone && !open ? "Type or paste…" : "Type or paste what you want to hear…"} maxLength={config.max_text_chars} rows={open ? 5 : 1} aria-label="Text" />
           {!open && (
-            <button type="button" className="go-round" aria-label="Generate speech" disabled={!canGenerate} onClick={generate}>
-              <Icon name="play" size={14} />
+            <button type="button" className="go-round" aria-label="Generate speech" title="Generate speech" disabled={!canGenerate} onClick={generate}>
+              <Icon name="wand" size={20} />
             </button>
           )}
           {!open && <button type="button" className="icon-btn expand-btn" aria-label="Expand" title="Expand" onClick={expand}><Icon name="expand" /></button>}
