@@ -9,6 +9,10 @@ import { usePoll } from "./usePoll";
 import { reloadStorage, resetStorage, useStorage } from "./storageStore";
 import { Theme, applyTheme, loadTheme } from "./theme";
 import Login from "./pages/Login";
+import LocalAccount from "./pages/LocalAccount";
+import Users from "./pages/Users";
+import { signOut as endSession } from "./localApi";
+import { Mode, useMode } from "./mode";
 import Studio from "./pages/Studio";
 import Voices from "./pages/Voices";
 import Workers from "./pages/Workers";
@@ -20,10 +24,10 @@ import Account from "./pages/Account";
 import SharePage, { shareTokenFromPath } from "./pages/SharePage";
 import NotFound from "./pages/NotFound";
 
-type Page = "studio" | "voices" | "library" | "gpus" | "analytics" | "account";
+type Page = "studio" | "voices" | "library" | "gpus" | "analytics" | "users" | "account";
 
 // The current page lives in the URL path so a refresh (or a shared link) stays on it.
-const TITLES: Record<Page, string> = { studio: "Studio", voices: "Voices", library: "Library", gpus: "GPU workers", analytics: "Analytics", account: "Account" };
+const TITLES: Record<Page, string> = { studio: "Studio", voices: "Voices", library: "Library", gpus: "GPU workers", analytics: "Analytics", users: "Users", account: "Account" };
 const segment = (path: string) => path.replace(/^\/+|\/+$/g, "");
 const isSubPage = (p: string): p is Page => p !== "studio" && Object.keys(TITLES).includes(p);
 const pageFromPath = (path = window.location.pathname): Page => {
@@ -62,14 +66,14 @@ function UserMenu({ shownName, avatar, admin, onAccount, onSignOut }: { shownNam
   );
 }
 
-function Sidebar({ page, setPage, session, onSignOut, profileVersion }: { page: Page; setPage: (p: Page) => void; session: Session; onSignOut: () => void; profileVersion: number }) {
+function Sidebar({ page, setPage, session, onSignOut, profileVersion, mode }: { page: Page; setPage: (p: Page) => void; session: Session; onSignOut: () => void; profileVersion: number; mode: Mode }) {
   const [queue, setQueue] = useState<QueueStatus | null>(null);
   usePoll(async () => setQueue(await getQueue()), 5000);
   const storage = useStorage();
   usePoll(reloadStorage, 15000);
   const waiting = queue ? queue.queue.available + queue.queue.inFlight : 0;
 
-  const { avatar, displayName } = useProfile(session.token, profileVersion);
+  const { avatar, displayName } = useProfile(session.token, profileVersion, mode);
   const shownName = displayName ?? session.username;
   const online = !!queue && queue.gpu !== false;
   const canManageGpus = isStaff(session);
@@ -86,6 +90,7 @@ function Sidebar({ page, setPage, session, onSignOut, profileVersion }: { page: 
         {canManageGpus && <div className="navlabel admin">Admin</div>}
         {canManageGpus && <button className={`navlink ${page === "analytics" ? "active" : ""}`} onClick={() => setPage("analytics")}><Icon name="chart" size={18} />Analytics</button>}
         {canManageGpus && <button className={`navlink ${page === "gpus" ? "active" : ""}`} onClick={() => setPage("gpus")}><Icon name="server" size={18} />GPUs</button>}
+        {mode === "standalone" && session.roles.includes("ADMIN") && <button className={`navlink ${page === "users" ? "active" : ""}`} onClick={() => setPage("users")}><Icon name="user" size={18} />Users</button>}
       </nav>
       <span className="spacer" />
       <div className="status">
@@ -126,6 +131,7 @@ export default function App() {
 }
 
 function Signed() {
+  const mode = useMode();
   const [callback] = useState(() => consumeCallback());
   const [session, setSession] = useState<Session | null>(() => callback.session ?? loadSession());
   const [config, setConfig] = useState<AppConfig | null>(null);
@@ -155,8 +161,13 @@ function Signed() {
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
-  const signOut = useCallback(() => { clearSession(); resetStorage(); setSession(null); setConfig(null); setVerified(null); }, []);
-  useEffect(() => setUnauthorizedHandler(signOut), [signOut]);
+  const forget = useCallback(() => { clearSession(); resetStorage(); setSession(null); setConfig(null); setVerified(null); }, []);
+  useEffect(() => setUnauthorizedHandler(forget), [forget]);
+  // In standalone mode the server keeps the session, so signing out ends it there too.
+  const signOut = useCallback(() => {
+    if (mode === "standalone" && session) void endSession(session.token).catch(() => { /* it expires by itself */ });
+    forget();
+  }, [mode, session, forget]);
 
   // Only users with a verified email may use the app, so find out first.
   const checkVerified = useCallback(async () => {
@@ -170,7 +181,8 @@ function Signed() {
     getConfig().then(setConfig).catch((e) => setError(e.message));
   }, [session, verified]);
 
-  if (!session) return <Login error={callback.failed ? "Sign-in did not complete. Try again." : undefined} />;
+  if (mode === null) return <p className="muted pad" role="status">Loading…</p>;
+  if (!session) return <Login mode={mode} onSignedIn={setSession} error={callback.failed ? "Sign-in did not complete. Try again." : undefined} />;
 
   if (verified === false) return <VerifyEmail session={session} onCheck={checkVerified} onSignOut={signOut} />;
   if (verified === null && isBackendDown()) return <UnavailablePage onBack={checkVerified} />;
@@ -179,14 +191,16 @@ function Signed() {
   return (
     <div className="app">
       <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); main.current?.focus(); }}>Skip to content</a>
-      <Sidebar page={page} setPage={setPage} session={session} onSignOut={signOut} profileVersion={profileVersion} />
+      <Sidebar page={page} setPage={setPage} session={session} onSignOut={signOut} profileVersion={profileVersion} mode={mode} />
       <main id="main" ref={main} tabIndex={-1} className="content">
         <ConnectionBanner />
         <UpdateBanner />
         {error && !isBackendDown() && <p className="error pad" role="alert">{error}</p>}
         {!config ? <p className="muted pad">Loading…</p> : page === "studio"
           ? <Studio config={config} isAdmin={session.roles.includes("ADMIN")} initialVoice={useVoice} />
+          : page === "account" && mode === "standalone" ? <LocalAccount session={session} onChanged={() => setProfileVersion((v) => v + 1)} />
           : page === "account" ? <Account session={session} onChanged={() => setProfileVersion((v) => v + 1)} />
+          : page === "users" && mode === "standalone" && session.roles.includes("ADMIN") ? <Users session={session} />
           : page === "gpus" && isStaff(session) ? <Workers />
           : page === "analytics" && isStaff(session) ? <Analytics isAdmin={session.roles.includes("ADMIN")} />
           : <Voices config={config} tab={page === "library" ? "library" : "mine"} onTab={(t) => setPage(t === "library" ? "library" : "voices")} onUse={(id) => { setUseVoice(`clone:${id}`); setPage("studio"); }} />}

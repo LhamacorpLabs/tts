@@ -949,3 +949,14 @@ h1 { font-size: 28px; font-weight: 650; letter-spacing: -.025em; line-height: 1.
 /* the share page's format names are explained by hover titles, so say it in words where there is no hover */
 .dl-note { display: none; }
 @media (hover: none) { .dl-note { display: block; margin: -6px 0 0; text-align: center; } }
+
+/* Users page (standalone mode) */
+.userlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.userrow { gap: 12px; }
+.userrow-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.userrow .btnline { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.userrow input:not([type=file]):not([type=checkbox]) { width: auto; flex: 1 1 200px; }
+.account-card select { background: var(--field); border: 1px solid var(--line2); border-radius: 10px; padding: 9px 12px; }
+.login label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; }
+.login label input { background: var(--field); border: 1px solid var(--line2); border-radius: 10px; padding: 11px 12px; }
+.login form { display: flex; flex-direction: column; gap: 14px; }
