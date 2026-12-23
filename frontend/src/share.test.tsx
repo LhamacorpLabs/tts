@@ -127,7 +127,7 @@ function ownerApp(job: unknown, shares: unknown[] = []) {
 test("creating a PIN link posts the choices and shows the link and PIN once", async () => {
   const { posted, user } = ownerApp(done());
   await user.click(await screen.findByRole("button", { name: "Share Anna" }));
-  expect(screen.getByRole("checkbox", { name: /Include current effects/ })).toBeDisabled();   // no effects set: the original is shared
+  expect(screen.getByRole("checkbox", { name: /Include effects/ })).toBeDisabled();   // no effects set: the original is shared
   await user.click(screen.getByRole("button", { name: "PIN protected" }));
   const pin = screen.getByLabelText("PIN") as HTMLInputElement;
   expect(pin.value).toMatch(/^\d{6}$/);
@@ -158,12 +158,12 @@ test("a job that already has links opens on the list, where one can be revoked a
     show_text: false, expires_at: null, expired: false, created_at: new Date().toISOString(), opened: 4 };
   const { revoked, user } = ownerApp(done({ shares: 1 }), [link]);
   await user.click(await screen.findByRole("button", { name: "Share Anna" }));
-  expect(await screen.findByText("Opened 4 times")).toBeInTheDocument();
+  expect(await screen.findByText(/Opened 4 times/)).toBeInTheDocument();
   expect(within(screen.getByRole("dialog")).getByText("With effects")).toBeInTheDocument();
   expect(screen.getByLabelText("Link")).toHaveValue(`${window.location.origin}/s/AAAA1111222233334444`);
   await user.click(screen.getByRole("button", { name: "Revoke" }));
   expect(revoked).toEqual([]);                                                                 // the first click only asks
-  await user.click(screen.getByRole("button", { name: "Confirm" }));
+  await user.click(screen.getByRole("button", { name: "Revoke link" }));
   await waitFor(() => expect(revoked).toEqual(["AAAA1111222233334444"]));
 });
 

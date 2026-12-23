@@ -2,11 +2,12 @@ import { useEffect, useState, useRef } from "react";
 import { useModal } from "../a11y";
 import { Effects, Job, Share, createShare, getShares, isNeutral, revokeShare, shareUrl } from "../api";
 import { copyText } from "../copyText";
-import { Icon } from "../ui";
+import { Avatar, AvatarStack, Icon, fmtDuration, speakersOf } from "../ui";
+import type { useAudioPlayer } from "../useAudioPlayer";
 
 const EXPIRY: { label: string; hours: number | null }[] = [
-  { label: "Never (until I revoke it)", hours: null }, { label: "In 1 hour", hours: 1 }, { label: "In 24 hours", hours: 24 },
-  { label: "In 7 days", hours: 24 * 7 }, { label: "In 30 days", hours: 24 * 30 },
+  { label: "1 hour", hours: 1 }, { label: "24 hours", hours: 24 }, { label: "7 days", hours: 24 * 7 },
+  { label: "30 days", hours: 24 * 30 }, { label: "Never", hours: null },
 ];
 
 export function describeEffects(fx: Effects): string {
@@ -37,45 +38,108 @@ function left(iso: string): string {
   return `${d} day${d === 1 ? "" : "s"} left`;
 }
 
-function Tags({ share }: { share: Share }) {
+function Facts({ share }: { share: Share }) {
   return (
-    <div className="tagrow">
-      {share.expired && <span className="tag bad">Expired</span>}
-      <span className={`tag ${share.has_pin ? "" : "on"}`}><Icon name={share.has_pin ? "lock" : "globe"} size={12} />{share.has_pin ? "PIN" : "Public"}</span>
-      <span className="tag"><Icon name="clock" size={12} />{share.expires_at ? (share.expired ? "Expired" : left(share.expires_at)) : "Never expires"}</span>
-      <span className="tag"><Icon name={share.allow_download ? "download" : "play"} size={12} />{share.allow_download ? "Download" : "Play only"}</span>
-      <span className="tag"><Icon name="sliders" size={12} />{share.with_effects ? "Effects" : "Original audio"}</span>
-    </div>
+    <dl className="sh-facts">
+      <div><dt>Expires</dt><dd>{share.expires_at ? left(share.expires_at) : "Never"}</dd></div>
+      <div><dt>Download</dt><dd>{share.allow_download ? "Allowed" : "Play only"}</dd></div>
+      <div><dt>Audio</dt><dd>{share.with_effects ? "With effects" : "Original"}</dd></div>
+    </dl>
   );
 }
 
-function CopyButton({ text, label = "Copy", light = false, small = false }: { text: string; label?: string; light?: boolean; small?: boolean }) {
+function CopyButton({ text, label, className = "btn small quiet", icon = false }: { text: string; label: string; className?: string; icon?: boolean }) {
   const [done, setDone] = useState(false);
   async function copy() {
     if (await copyText(text)) { setDone(true); setTimeout(() => setDone(false), 1800); }
   }
-  return <button type="button" className={`btn ${light ? "light" : ""} ${small ? "small" : ""}`} onClick={copy}>{done ? "Copied" : label}</button>;
+  return <button type="button" className={className} onClick={copy}>{icon && <Icon name={done ? "check" : "copy"} size={14} />}{done ? "Copied" : label}</button>;
+}
+
+function LinkField({ url }: { url: string }) {
+  return (
+    <div className="sh-url">
+      <input readOnly className="mono" value={url} aria-label="Link" onFocus={(e) => e.target.select()} />
+      <CopyButton text={url} label="Copy link" className="btn small primary" icon />
+    </div>
+  );
 }
 
 // Hidden until asked for, so it is not on screen for anyone looking over their shoulder.
 function PinRow({ pin }: { pin: string | null }) {
   const [shown, setShown] = useState(false);
-  if (!pin) return <p className="lc-pin missing small muted">This link was made before PINs could be looked up, so its PIN is not saved. Revoke it and make a new link to get one you can see.</p>;
+  if (!pin) return <p className="sh-pin missing small muted">This link was made before PINs could be looked up, so its PIN is not saved. Revoke it and make a new link to get one you can see.</p>;
   return (
-    <div className="lc-pin">
+    <div className="sh-pin">
       <span className="small muted">PIN</span>
-      <span className="mono pinval" aria-label={shown ? `PIN ${pin}` : "PIN hidden"}>{shown ? pin : "•".repeat(pin.length)}</span>
-      <span className="btnline">
-        <button className="btn small" aria-pressed={shown} onClick={() => setShown((v) => !v)}>{shown ? "Hide" : "Show PIN"}</button>
-        <CopyButton text={pin} label="Copy PIN" small />
-      </span>
+      <span className="mono sh-pinval" aria-label={shown ? `PIN ${pin}` : "PIN hidden"}>{shown ? pin : "•".repeat(pin.length)}</span>
+      <button className="btn small quiet" aria-pressed={shown} onClick={() => setShown((v) => !v)}>{shown ? "Hide" : "Show PIN"}</button>
+      <CopyButton text={pin} label="Copy PIN" />
     </div>
+  );
+}
+
+function LinkCard({ share, confirming, onAsk, onKeep, onRevoke }: { share: Share; confirming: boolean; onAsk: () => void; onKeep: () => void; onRevoke: () => void }) {
+  const meta = `${share.opened ? `Opened ${share.opened} ${share.opened === 1 ? "time" : "times"}` : "Not opened yet"} · ${ago(share.created_at)}`;
+  const title = share.has_pin ? "PIN protected" : "Public link";
+  const icon = <span className={`sh-ic ${share.expired ? "off" : share.has_pin ? "pin" : ""}`}><Icon name={share.has_pin ? "lock" : "globe"} size={18} /></span>;
+  if (share.expired) {
+    // Nothing left to copy or look up, so an expired link takes one line.
+    return (
+      <div className="sh-card sh-row sh-pad expired">
+        {icon}
+        <span className="sh-title"><span><b>{title}</b> <span className="tag bad">Expired</span></span><span className="muted small">{meta}</span></span>
+        <button className="btn small quiet sh-danger" onClick={onRevoke}>Remove</button>
+      </div>
+    );
+  }
+  return (
+    <div className="sh-card">
+      <div className="sh-pad sh-stack">
+        <div className="sh-row">
+          {icon}
+          <span className="sh-title"><b>{title}</b><span className="muted small">{share.has_pin ? "Listeners need the PIN to play" : "Anyone with the link can listen"}</span></span>
+          <span className="tag good">Active</span>
+        </div>
+        <LinkField url={shareUrl(share)} />
+        {share.has_pin && <PinRow pin={share.pin} />}
+      </div>
+      <Facts share={share} />
+      {confirming ? (
+        <div className="sh-foot confirm">
+          <span className="small">Anyone using this link loses access.</span>
+          <span className="btnline">
+            <button className="btn small quiet" onClick={onKeep}>Keep</button>
+            <button className="btn small destructive" onClick={onRevoke}>Revoke link</button>
+          </span>
+        </div>
+      ) : (
+        <div className="sh-foot">
+          <span className="muted small">{meta}</span>
+          <span className="btnline">
+            <a className="btn small quiet" href={shareUrl(share)} target="_blank" rel="noreferrer"><Icon name="external" size={14} />Open</a>
+            <button className="btn small quiet sh-danger" onClick={onAsk}>Revoke</button>
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Option({ title, note, checked, disabled, onChange }: { title: string; note: string; checked: boolean; disabled?: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className={`sh-opt ${disabled ? "off" : ""}`}>
+      <span className="sh-title"><b>{title}</b><span className="muted small">{note}</span></span>
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+    </label>
   );
 }
 
 type Step = { kind: "create" } | { kind: "created"; share: Share; pin: string | null } | { kind: "manage" };
 
-export default function ShareDialog({ job, fx, onClose, onChanged }: { job: Job; fx: Effects; onClose: () => void; onChanged: () => void }) {
+export default function ShareDialog({ job, fx, player, imageFor, onClose, onChanged }: {
+  job: Job; fx: Effects; player: ReturnType<typeof useAudioPlayer>; imageFor: (id: string) => string | null; onClose: () => void; onChanged: () => void
+}) {
   const [step, setStep] = useState<Step>(job.shares ? { kind: "manage" } : { kind: "create" });
   const [shares, setShares] = useState<Share[] | null>(null);
   const [error, setError] = useState("");
@@ -114,56 +178,77 @@ export default function ShareDialog({ job, fx, onClose, onChanged }: { job: Job;
     try { await revokeShare(token); onChanged(); await reload(); } catch (e) { setError((e as Error).message); }
   }
 
-  const title = step.kind === "create" ? "Share this generation" : step.kind === "created" ? "Link ready" : "Shared links";
-  const active = shares?.filter((s) => !s.expired).length ?? 0;
+  const expired = shares?.filter((s) => s.expired).length ?? 0;
+  const active = (shares?.length ?? 0) - expired;
+  const title = step.kind === "create" ? "New link" : step.kind === "created" ? "Link ready" : "Share";
+  const subtitle = step.kind === "create" ? "No account needed to listen"
+    : step.kind === "created" ? (step.pin ? "Send your listener both the link and the PIN" : "Copy it and send it to anyone")
+    : shares ? `${active} active ${active === 1 ? "link" : "links"}${expired ? `, ${expired} expired` : ""}` : "Loading…";
+  const playing = player.playing === job.id;
+  const clip = (
+    <div className="sh-clip">
+      {job.lines
+        ? <AvatarStack speakers={speakersOf(job.lines, imageFor)} size={36} />
+        : <Avatar name={job.voice_label} size={36} src={job.kind === "clone" ? imageFor(job.voice) : null} />}
+      <span className="sh-title">
+        <span className="ellip"><b>{job.voice_label}</b> <span className="muted small">· {fmtDuration(job.duration_seconds)}</span></span>
+        <span className="muted small ellip">{job.text}</span>
+      </span>
+      {job.audio_url && (
+        <button className="sh-play" aria-label={playing ? "Pause clip" : "Play clip"} onClick={() => player.toggle(job.id, job.audio_url!)}>
+          <Icon name={playing ? "pause" : "play"} size={12} />
+        </button>
+      )}
+    </div>
+  );
+
   return (
     <div className="modal-scrim" onClick={onClose}>
       <div className="dialog sharedlg" ref={box} role="dialog" aria-modal="true" aria-labelledby="share-title" onClick={(e) => e.stopPropagation()}>
-        <div className="dialog-head">
+        <div className="sh-head">
           <div>
             <h2 id="share-title">{title}</h2>
-            <p className="muted">{step.kind === "create" ? "Anyone with the link can listen. No account needed."
-              : step.kind === "created" ? (step.pin ? "Copy it now. The PIN is shown only once." : "Anyone with this link can listen.")
-              : shares ? `${active} active ${active === 1 ? "link" : "links"} for this generation.` : "Loading…"}</p>
+            <p className="muted small">{subtitle}</p>
           </div>
           <button className="icon-btn" aria-label="Close" onClick={onClose}><Icon name="x" /></button>
         </div>
 
         {step.kind === "create" && (
           <>
-            <div className="quote"><span className="eyebrow">{job.voice_label} · {Math.round(job.duration_seconds ?? 0)}s</span><span className="txt">{job.text}</span></div>
-
-            <label className={`switch ${hasFx ? "" : "off"}`}>
-              <input type="checkbox" checked={withFx && hasFx} disabled={!hasFx} onChange={(e) => setWithFx(e.target.checked)} />
-              <span>Include current effects<small>{hasFx
-                ? `Shares the audio exactly as you hear it now: ${describeEffects(fx)}. The original is not touched.`
-                : "No effects are set, so the original audio is shared. Adjust the sliders first to share an edited copy."}</small></span>
-            </label>
-
-            <div className="field"><span>Access</span>
-              <div className="seg" role="group" aria-label="Access">
-                <button aria-pressed={access === "public"} onClick={() => setAccess("public")}>Public link</button>
-                <button aria-pressed={access === "pin"} onClick={() => setAccess("pin")}>PIN protected</button>
-              </div></div>
-            {access === "pin" && (
-              <label className="field">PIN <span className="muted small">6 to 10 digits. Locked for 15 min after 5 wrong tries.</span>
-                <span className="row">
-                  <input className="mono" inputMode="numeric" maxLength={10} value={pin} aria-label="PIN" onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} />
-                  <button type="button" className="btn" onClick={() => setPin(randomPin())}>Generate</button></span></label>
-            )}
-
-            <label className="field">Expires
-              <select value={String(hours)} onChange={(e) => setHours(e.target.value === "null" ? null : Number(e.target.value))}>
-                {EXPIRY.map((o) => <option key={o.label} value={String(o.hours)}>{o.label}</option>)}</select></label>
-
-            <label className="switch"><input type="checkbox" checked={download} onChange={(e) => setDownload(e.target.checked)} />
-              <span>Allow download<small>Shows a Download button on the shared page. Off hides it, but anyone determined can still capture audio they can play.</small></span></label>
-            <label className="switch"><input type="checkbox" checked={showText} onChange={(e) => setShowText(e.target.checked)} />
-              <span>Show the text<small>Displays what was said under the player. Off by default.</small></span></label>
-
-            {error && <p className="error" role="alert">{error}</p>}
-            <div className="dialog-actions">
-              {job.shares ? <button className="btn" onClick={() => setStep({ kind: "manage" })}>Back</button> : <button className="btn" onClick={onClose}>Cancel</button>}
+            <div className="sh-body">
+              {clip}
+              <div className="field"><label>Access</label>
+                <div className="sh-seg" role="group" aria-label="Access">
+                  <button aria-pressed={access === "public"} onClick={() => setAccess("public")}><Icon name="globe" size={15} />Public</button>
+                  <button aria-pressed={access === "pin"} onClick={() => setAccess("pin")}><Icon name="lock" size={15} />PIN protected</button>
+                </div>
+                {access === "pin" && (
+                  <>
+                    <div className="sh-url">
+                      <input className="mono sh-pininput" inputMode="numeric" maxLength={10} value={pin} aria-label="PIN" onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} />
+                      <button type="button" className="btn small quiet" onClick={() => setPin(randomPin())}>New PIN</button>
+                    </div>
+                    <span className="muted small">6 to 10 digits. Locked for 15 min after 5 wrong tries.</span>
+                  </>
+                )}
+              </div>
+              <div className="field"><label>Expires after</label>
+                <div className="sh-chips" role="group" aria-label="Expires after">
+                  {EXPIRY.map((o) => <button key={o.label} aria-pressed={hours === o.hours} onClick={() => setHours(o.hours)}>{o.label}</button>)}
+                </div>
+              </div>
+              <div className="sh-card sh-opts">
+                <Option title="Allow download" note="Adds a download button. Audio that plays can still be captured." checked={download} onChange={setDownload} />
+                <Option title="Show the text" note="Displays the script under the player" checked={showText} onChange={setShowText} />
+                <Option title="Include effects" checked={withFx && hasFx} disabled={!hasFx} onChange={setWithFx}
+                  note={hasFx ? `Shared as you hear it now: ${describeEffects(fx)}` : "No effects set, so the original is shared"} />
+              </div>
+              {error && <p className="error" role="alert">{error}</p>}
+            </div>
+            <div className="sh-bar">
+              {job.shares
+                ? <button className="btn quiet" onClick={() => setStep({ kind: "manage" })}>Back</button>
+                : <button className="btn quiet" onClick={onClose}>Cancel</button>}
               <button className="btn primary" disabled={busy || !pinOk} onClick={create}>{busy ? (withFx && hasFx ? "Rendering…" : "Creating…") : "Create link"}</button>
             </div>
           </>
@@ -171,56 +256,42 @@ export default function ShareDialog({ job, fx, onClose, onChanged }: { job: Job;
 
         {step.kind === "created" && (
           <>
-            <div className="field"><span>Link</span>
-              <div className="linkbox"><input readOnly value={shareUrl(step.share)} aria-label="Link" onFocus={(e) => e.target.select()} /><CopyButton text={shareUrl(step.share)} light /></div></div>
-            {step.pin && (
-              <div className="field"><span>PIN</span>
-                <div className="linkbox"><input readOnly className="mono pinshow" value={step.pin} aria-label="PIN" /><CopyButton text={step.pin} /></div></div>
-            )}
-            <Tags share={step.share} />
-            <div className="dialog-actions"><button className="btn primary" onClick={onClose}>Done</button></div>
+            <div className="sh-body">
+              <div className="sh-done">
+                <span className="sh-ic"><Icon name="check" size={24} /></span>
+                <b>{step.pin ? "PIN protected link created" : "Public link created"}</b>
+              </div>
+              <LinkField url={shareUrl(step.share)} />
+              {step.pin && (
+                <div className="sh-url">
+                  <input readOnly className="mono sh-pininput" value={step.pin} aria-label="PIN" />
+                  <CopyButton text={step.pin} label="Copy PIN" />
+                </div>
+              )}
+              <div className="sh-card"><Facts share={step.share} /></div>
+            </div>
+            <div className="sh-bar">
+              <a className="btn quiet" href={shareUrl(step.share)} target="_blank" rel="noreferrer"><Icon name="external" size={15} />Open page</a>
+              <button className="btn" onClick={onClose}>Done</button>
+            </div>
           </>
         )}
 
         {step.kind === "manage" && (
           <>
-            <div className="linklist">
+            <div className="sh-body">
+              {clip}
               {shares?.map((s) => (
-                <div key={s.id} className={`linkcard ${s.expired ? "expired" : ""}`}>
-                  <div className="lc-head">
-                    <span className={`lc-ic ${s.has_pin ? "" : "pub"}`}><Icon name={s.has_pin ? "lock" : "globe"} size={16} /></span>
-                    <div className="lc-title">
-                      <b>{s.has_pin ? "PIN protected" : "Public link"}</b>
-                      <span className="muted small"><span>{ago(s.created_at)}</span><i aria-hidden="true">·</i><span>Opened {s.opened} {s.opened === 1 ? "time" : "times"}</span></span>
-                    </div>
-                    {s.expired && <span className="tag bad">Expired</span>}
-                  </div>
-                  <div className="lc-meta">
-                    <span><Icon name="clock" size={13} />{s.expires_at ? (s.expired ? "Expired" : left(s.expires_at)) : "Never expires"}</span>
-                    <span><Icon name={s.allow_download ? "download" : "play"} size={13} />{s.allow_download ? "Download allowed" : "Play only"}</span>
-                    <span><Icon name="sliders" size={13} />{s.with_effects ? "With effects" : "Original audio"}</span>
-                  </div>
-                  {s.has_pin && !s.expired && <PinRow pin={s.pin} />}
-                  {!s.expired && (
-                    <div className="linkbox"><input readOnly value={shareUrl(s)} aria-label="Link" onFocus={(e) => e.target.select()} /><CopyButton text={shareUrl(s)} label="Copy link" /></div>
-                  )}
-                  <div className="lc-foot">
-                    {confirming === s.id ? (
-                      <>
-                        <span className="small muted">Anyone using this link loses access.</span>
-                        <span className="btnline">
-                          <button className="btn small" onClick={() => setConfirming(null)}>Cancel</button>
-                          <button className="btn small destructive" onClick={() => revoke(s.id)}>Confirm</button>
-                        </span>
-                      </>
-                    ) : <button className="textbtn danger" onClick={() => setConfirming(s.id)}>Revoke</button>}
-                  </div>
-                </div>
+                <LinkCard key={s.id} share={s} confirming={confirming === s.id}
+                  onAsk={() => setConfirming(s.id)} onKeep={() => setConfirming(null)} onRevoke={() => revoke(s.id)} />
               ))}
+              {shares?.length === 0 && <p className="empty">No links yet.</p>}
+              {error && <p className="error" role="alert">{error}</p>}
             </div>
-            {shares?.length === 0 && <p className="empty">No links yet.</p>}
-            {error && <p className="error" role="alert">{error}</p>}
-            <button className="btn wide newlink" onClick={() => { setError(""); setStep({ kind: "create" }); }}><Icon name="plus" size={14} /> New link</button>
+            <div className="sh-bar">
+              <button className="btn" onClick={() => { setError(""); setStep({ kind: "create" }); }}><Icon name="plus" size={15} />New link</button>
+              <button className="btn quiet" onClick={onClose}>Done</button>
+            </div>
           </>
         )}
       </div>

@@ -379,7 +379,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
           }} />
       )}
       {sharing && (
-        <ShareDialog job={sharing} fx={liveFx.id === sharing.id ? liveFx.fx : NEUTRAL_EFFECTS}
+        <ShareDialog job={sharing} player={player} imageFor={imageFor} fx={liveFx.id === sharing.id ? liveFx.fx : NEUTRAL_EFFECTS}
           onClose={() => setSharing(null)} onChanged={() => void refresh()} />
       )}
     </div>
