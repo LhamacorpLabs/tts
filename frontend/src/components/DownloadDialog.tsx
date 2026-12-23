@@ -1,11 +1,10 @@
 import { useRef } from "react";
 import { useModal } from "../a11y";
 import { Job } from "../api";
+import { DownloadFormat, useDownloadFormat } from "../downloadFormat";
 import { Icon, fmtDuration } from "../ui";
 import DownloadSplit from "./DownloadSplit";
 import { fmtBytes } from "./StorageMeter";
-
-import { DownloadFormat, useDownloadFormat } from "../downloadFormat";
 
 export default function DownloadDialog({ job, onPick, onCancel }: { job: Job; onPick: (format: DownloadFormat) => void; onCancel: () => void }) {
   const [format, setFormat] = useDownloadFormat();

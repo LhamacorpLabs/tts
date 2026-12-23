@@ -49,7 +49,7 @@ class ImageClient:
             raise ImageError("The picture service is not available right now. Try again later.") from exc
         if res.status_code in (400, 413, 415):
             raise ImageError(BAD_PICTURE, bad_picture=True)
-        if res.status_code != 200 and res.status_code != 201:
+        if res.status_code not in (200, 201):
             log.warning("image upload failed: %s %s", res.status_code, res.text[:200])
             raise ImageError("The picture service is not available right now. Try again later.")
         return str(res.json()["id"])

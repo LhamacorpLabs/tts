@@ -35,6 +35,10 @@ MAX_REF_BYTES = 10_000_000
 MAX_CACHED_REFS = 50
 
 
+class Stuck(Exception):
+    """A GPU call ran past its time limit: the worker answers 504 and restarts."""
+
+
 def create_app(config: dict | None = None, *, token: str | None = None, idle_unload_seconds: float | None = None,
                max_chunk_chars: int | None = None, clock=time.monotonic, start_unloader: bool = True,
                synthesis_timeout_seconds: float | None = None, transcribe_timeout_seconds: float | None = None, exit_fn=None, restart_delay: float = 1.0,
@@ -118,9 +122,9 @@ def create_app(config: dict | None = None, *, token: str | None = None, idle_unl
             path.write_bytes(data)
         return str(path)
 
-    def limited(fn, seconds: float):
-        """Run fn in its own thread so this request can stop waiting. Returns ("done", result), ("error", exception)
-        or ("timeout", None). A thread stuck in a GPU call cannot be killed, which is why a timeout ends in a restart."""
+    def limited(fn, seconds: float, what: str):
+        """Run fn in its own thread so this request can stop waiting. A thread stuck in a GPU call cannot be killed,
+        which is why a timeout raises Stuck and ends in a restart."""
         outcome: dict = {}
 
         def run() -> None:
@@ -133,8 +137,10 @@ def create_app(config: dict | None = None, *, token: str | None = None, idle_unl
         thread.start()
         thread.join(seconds or None)
         if thread.is_alive():
-            return "timeout", None
-        return ("error", outcome["error"]) if "error" in outcome else ("done", outcome["value"])
+            raise Stuck(f"{what} took longer than {seconds:g} s")
+        if "error" in outcome:
+            raise outcome["error"]
+        return outcome["value"]
 
     def abandon(reason: str) -> JSONResponse:
         """Give up on a stuck GPU call: answer 504, then exit so Docker's restart policy starts a clean process."""
@@ -200,18 +206,10 @@ def create_app(config: dict | None = None, *, token: str | None = None, idle_unl
             if stuck.is_set():
                 raise HTTPException(503, "The worker is restarting after a stuck job. Try again shortly.")
             try:
-                state, value = limited(lambda: manager.engine_for(kind), load_limit)   # may load, or swap a model
-                if state == "timeout":
-                    return abandon(f"Loading the model took longer than {load_limit:g} s")
-                if state == "error":
-                    raise value
-                engine = value
-                state, value = limited(lambda: engine.synthesize(request, [text], lambda done, total: None), synth_limit)
-                if state == "timeout":
-                    return abandon(f"The synthesis took longer than {synth_limit:g} s")
-                if state == "error":
-                    raise value
-                audio, rate = value
+                engine = limited(lambda: manager.engine_for(kind), load_limit, "Loading the model")   # may load, or swap a model
+                audio, rate = limited(lambda: engine.synthesize(request, [text], lambda done, total: None), synth_limit, "The synthesis")
+            except Stuck as exc:
+                return abandon(str(exc))
             except Exception as exc:
                 log.exception("synthesis failed")
                 return JSONResponse({"detail": describe(exc)}, status_code=500)
@@ -240,18 +238,10 @@ def create_app(config: dict | None = None, *, token: str | None = None, idle_unl
             if stuck.is_set():
                 raise HTTPException(503, "The worker is restarting after a stuck job. Try again shortly.")
             try:
-                state, value = limited(manager.transcriber_for, load_limit)      # loads Whisper if it is not there
-                if state == "timeout":
-                    return abandon(f"Loading the transcription model took longer than {load_limit:g} s")
-                if state == "error":
-                    raise value
-                transcriber = value
-                state, value = limited(lambda: transcriber.transcribe(path), transcribe_limit)
-                if state == "timeout":
-                    return abandon(f"The transcription took longer than {transcribe_limit:g} s")
-                if state == "error":
-                    raise value
-                text, language = value
+                transcriber = limited(manager.transcriber_for, load_limit, "Loading the transcription model")   # loads Whisper if it is not there
+                text, language = limited(lambda: transcriber.transcribe(path), transcribe_limit, "The transcription")
+            except Stuck as exc:
+                return abandon(str(exc))
             except Exception as exc:
                 log.exception("transcription failed")
                 return JSONResponse({"detail": describe(exc)}, status_code=500)
