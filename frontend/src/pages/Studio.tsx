@@ -12,7 +12,7 @@ import EffectsPanel from "../components/EffectsPanel";
 import ConversationEditor, { ScriptDraft, draftFromJob, loadScript, saveScript } from "../components/ConversationEditor";
 import { GenRing, GenWave } from "../components/GenProgress";
 import LanguagePicker from "../components/LanguagePicker";
-import { Avatar, AvatarStack, Icon, SUBMIT_KEYS, Wave, fmtDuration, speakerColors, speakersOf } from "../ui";
+import { Avatar, AvatarStack, Icon, IconName, SUBMIT_KEYS, Wave, fmtDuration, speakerColors, speakersOf } from "../ui";
 import { useAudioPlayer } from "../useAudioPlayer";
 import { usePoll } from "../usePoll";
 import { reloadStorage, useStorage } from "../storageStore";
@@ -63,7 +63,15 @@ const FILTERS = [
   { id: "favorites", label: "★ Favorites" },
 ] as const;
 type Filter = (typeof FILTERS)[number]["id"];
-type JobMenuItem = MenuItem & { inline?: boolean };
+type JobMenuItem = {
+  label: string;
+  iconName: IconName;
+  onSelect: () => void;
+  danger?: boolean;
+  inline?: { label?: string; title?: string; className?: string; pressed?: boolean; text?: string; iconSize?: number };
+};
+const asMenuItems = (items: JobMenuItem[]): MenuItem[] =>
+  items.map((it) => ({ label: it.label, icon: <Icon name={it.iconName} />, onSelect: it.onSelect, danger: it.danger }));
 
 export default function Studio({ config, isAdmin, initialVoice }: { config: AppConfig; isAdmin: boolean; initialVoice: string | null }) {
   const [voices, setVoices] = useState<Voices | null>(null);
@@ -222,6 +230,33 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   async function act(fn: () => Promise<unknown>) {
     try { await fn(); await refresh(); } catch (e) { setError((e as Error).message); }
   }
+  function rowItems(j: Job): JobMenuItem[] {
+    const active = j.state === "queued" || j.state === "running";
+    const items: JobMenuItem[] = [];
+    if (j.state === "done") {
+      items.push(
+        { label: j.favorite ? "Unfavorite" : "Favorite", iconName: "star", onSelect: () => act(() => setFavorite(j.id, !j.favorite)),
+          inline: { label: `${j.favorite ? "Unfavorite" : "Favorite"} ${j.voice_label}`, pressed: !!j.favorite,
+            className: `icon-btn${j.favorite ? " fav" : ""}`, title: j.favorite ? "Remove from favorites" : "Add to favorites" } },
+        { label: "Effects", iconName: "sliders", onSelect: () => openFx(j.id) },
+        { label: "Share", iconName: "link", onSelect: () => setSharing(j),
+          inline: { label: `Share ${j.voice_label}`, className: `icon-btn${j.shares ? " shared" : ""}`,
+            title: j.shares ? `${j.shares} active ${j.shares === 1 ? "link" : "links"}` : "Share" } },
+      );
+    }
+    if (j.state === "done" && j.audio_url) {
+      items.push({ label: "Download", iconName: "download", onSelect: () => setDownloading(j),
+        inline: { className: "icon-btn", title: "Download" } });
+    }
+    if (j.kind !== "conversation" || conversations) items.push({ label: "Edit", iconName: "edit", onSelect: () => editJob(j) });
+    if (j.state === "failed" || j.state === "cancelled") {
+      items.push({ label: "Retry", iconName: "retry", onSelect: () => act(() => retryJob(j.id)),
+        inline: { className: "btn small", title: "Run this again", text: "Retry", iconSize: 14 } });
+    }
+    items.push({ label: active ? "Cancel" : "Delete", iconName: active ? "x" : "trash", danger: true,
+      onSelect: () => (active ? act(() => cancelJob(j.id)) : setPendingDelete(j)) });
+    return items;
+  }
 
   return (
     <div className="studio">
@@ -298,18 +333,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
           : jobs.length === 0 ? <p className="empty">No jobs match{needle ? " your search" : " this filter"}.</p> : (
           <div className="list" ref={listRef}>
             {jobs.map((j) => {
-              const active = j.state === "queued" || j.state === "running";
-              const rowItems = (j: Job): JobMenuItem[] => [
-                ...(j.state === "done" ? [
-                  { label: j.favorite ? "Unfavorite" : "Favorite", icon: <Icon name="star" />, inline: true, onSelect: () => act(() => setFavorite(j.id, !j.favorite)) },
-                  { label: "Effects", icon: <Icon name="sliders" />, onSelect: () => openFx(j.id) },
-                  { label: "Share", icon: <Icon name="link" />, inline: true, onSelect: () => setSharing(j) },
-                ] : []),
-                ...(j.state === "done" && j.audio_url ? [{ label: "Download", icon: <Icon name="download" />, inline: true, onSelect: () => setDownloading(j) }] : []),
-                ...(j.kind !== "conversation" || conversations ? [{ label: "Edit", icon: <Icon name="edit" />, onSelect: () => editJob(j) }] : []),
-                ...(j.state === "failed" || j.state === "cancelled" ? [{ label: "Retry", icon: <Icon name="retry" />, inline: true, onSelect: () => act(() => retryJob(j.id)) }] : []),
-                { label: active ? "Cancel" : "Delete", icon: <Icon name={active ? "x" : "trash"} />, danger: true, onSelect: () => (active ? act(() => cancelJob(j.id)) : setPendingDelete(j)) },
-              ];
+              const items = rowItems(j);
               return (
                 <div key={j.id} className={`job ${j.state} ${selected?.id === j.id ? "selected" : ""}`}>
                   {j.state === "done" && j.audio_url ? (
@@ -327,22 +351,17 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
                   {j.state === "running" && <GenWave id={j.id} done={j.progress.done} total={j.progress.total} />}
                   {j.state === "done" && <Wave seed={j.id} peaks={j.peaks} play={j.audio_url ? { player, id: j.id, path: j.audio_url } : undefined} count={22} amp={9} colors={j.lines && speakerColors(j.lines, 22)} />}
                   <span className={`meta mono ${j.state}`}>{meta(j)}{all ? ` · ${j.owner}` : ""}</span>
-                  {phone ? <MoreMenu label={`More actions for ${j.voice_label}`} items={rowItems(j)} /> : <span className="acts">
-                    {j.state === "done" && (
-                      <button className={`icon-btn ${j.favorite ? "fav" : ""}`} aria-pressed={!!j.favorite} aria-label={`${j.favorite ? "Unfavorite" : "Favorite"} ${j.voice_label}`}
-                        title={j.favorite ? "Remove from favorites" : "Add to favorites"} onClick={() => act(() => setFavorite(j.id, !j.favorite))}><Icon name="star" /></button>
-                    )}
-                    {j.state === "done" && (
-                      <button className={`icon-btn ${j.shares ? "shared" : ""}`} aria-label={`Share ${j.voice_label}`} title={j.shares ? `${j.shares} active ${j.shares === 1 ? "link" : "links"}` : "Share"}
-                        onClick={() => setSharing(j)}><Icon name="link" /></button>
-                    )}
-                    {j.state === "done" && j.audio_url && (
-                      <button className="icon-btn" aria-label="Download" title="Download" onClick={() => setDownloading(j)}><Icon name="download" /></button>
-                    )}
-                    {(j.state === "failed" || j.state === "cancelled") && (
-                      <button className="btn small" aria-label="Retry" title="Run this again" onClick={() => act(() => retryJob(j.id))}><Icon name="retry" size={14} />Retry</button>
-                    )}
-                    <MoreMenu label={`More actions for ${j.voice_label}`} items={rowItems(j).filter((it) => !it.inline)} />
+                  {phone ? <MoreMenu label={`More actions for ${j.voice_label}`} items={asMenuItems(items)} /> : <span className="acts">
+                    {items.filter((it) => it.inline).map((it) => {
+                      const inline = it.inline!;
+                      return (
+                        <button key={it.label} type="button" className={inline.className} aria-label={inline.label ?? it.label}
+                          aria-pressed={inline.pressed} title={inline.title ?? inline.label ?? it.label} onClick={it.onSelect}>
+                          <Icon name={it.iconName} size={inline.iconSize} />{inline.text}
+                        </button>
+                      );
+                    })}
+                    <MoreMenu label={`More actions for ${j.voice_label}`} items={asMenuItems(items.filter((it) => !it.inline))} />
                   </span>}
                 </div>
               );
