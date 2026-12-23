@@ -13,6 +13,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import numpy as np
 import soundfile as sf
 import yaml
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, Response, UploadFile
@@ -330,11 +331,27 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
             raise HTTPException(422, "The voice name must be 1 to 60 characters.")
         return name
 
+    def read_clip(file: UploadFile) -> tuple[np.ndarray, int]:
+        data = file.file.read(settings.max_ref_bytes + 1)
+        if len(data) > settings.max_ref_bytes:
+            raise HTTPException(413, "The audio file is too large.")
+        try:
+            return sf.read(io.BytesIO(data), dtype="float32", always_2d=True)
+        except Exception:
+            raise HTTPException(422, "Could not read the audio. Send a WAV, FLAC or OGG file.") from None
+
     def check_storage(user: User, extra: int = 0) -> None:
         """Refuse when the user's stored audio plus `extra` bytes would go over the storage quota."""
         quota = settings.storage_quota_bytes
         if quota and store.storage_used(user.id) + extra > quota:
             raise HTTPException(413, f"This would go over your {quota / 1_000_000:g} MB of storage. Delete some audio to make room.")
+
+    def render_to_file(target: Path, raw: str, fx: Effects, user: User) -> int:
+        rendered = render_wav(raw, fx)
+        check_storage(user, len(rendered))
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(rendered)
+        return len(rendered)
 
     def check_job_quota(user: User) -> None:
         if store.count_active(user.id) >= settings.max_queued_per_user:
@@ -430,13 +447,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         name, transcript = check_voice_name(name), transcript.strip()
         if not transcript:
             raise HTTPException(422, "Type the exact words spoken in the clip.")
-        data = file.file.read(settings.max_ref_bytes + 1)
-        if len(data) > settings.max_ref_bytes:
-            raise HTTPException(413, "The audio file is too large.")
-        try:
-            audio, rate = sf.read(io.BytesIO(data), dtype="float32", always_2d=True)
-        except Exception:
-            raise HTTPException(422, "Could not read the audio. Send a WAV, FLAC or OGG file.")
+        audio, rate = read_clip(file)
         audio = audio.mean(axis=1)  # the cloning model wants mono
         seconds = len(audio) / rate
         if not settings.min_ref_seconds <= seconds <= settings.max_ref_seconds:
@@ -460,13 +471,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         """Ask for a suggested transcript of a clip. It is queued like a job (same queue, same GPUs, one at a time), so
         this answers at once with an id to poll. It is only a suggestion: the form shows it for review, and the voice
         is created from whatever text the person confirms."""
-        data = file.file.read(settings.max_ref_bytes + 1)
-        if len(data) > settings.max_ref_bytes:
-            raise HTTPException(413, "The audio file is too large.")
-        try:
-            audio, rate = sf.read(io.BytesIO(data), dtype="float32", always_2d=True)
-        except Exception:
-            raise HTTPException(422, "Could not read the audio. Send a WAV, FLAC or OGG file.")
+        audio, rate = read_clip(file)
         if len(audio) / rate > settings.max_ref_seconds:
             raise HTTPException(422, f"The clip is longer than {settings.max_ref_seconds:g} seconds.")
         if store.count_pending_transcriptions(user.id) >= MAX_PENDING_TRANSCRIPTIONS:
@@ -745,16 +750,13 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         raw = audio_path(source)
         if fx == Effects():
             raise HTTPException(422, "Set at least one effect first.")
-        rendered = render_wav(raw, fx)
-        check_storage(user, len(rendered))
         clip_id = new_id()
         target = settings.data_dir / "jobs" / clip_id / "raw.wav"
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(rendered)
+        size_bytes = render_to_file(target, raw, fx, user)
         job = store.create_finished_job(
             owner_id=user.id, owner_name=user.username, kind=source["kind"], voice=source["voice"], voice_label=source["voice_label"],
             text=source["text"], language=source["language"], instruct=source["instruct"], raw_path=str(target),
-            duration=sf.info(target).duration, peaks=waveform.dumps(waveform.peaks_for_file(str(target))), size_bytes=len(rendered), job_id=clip_id,
+            duration=sf.info(target).duration, peaks=waveform.dumps(waveform.peaks_for_file(str(target))), size_bytes=size_bytes, job_id=clip_id,
             script=source["script"])
         return jview(job)
 
@@ -780,12 +782,8 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         copy: str | None = None
         copy_size: int | None = None
         if body.effects is not None and body.effects != Effects():
-            rendered = render_wav(raw, body.effects)
-            check_storage(user, len(rendered))
             target = settings.data_dir / "jobs" / job_id / "shares" / f"{token}.wav"
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(rendered)
-            copy, copy_size = str(target), len(rendered)
+            copy, copy_size = str(target), render_to_file(target, raw, body.effects, user)
         expires = None
         if body.expires_in_hours:
             expires = (datetime.now(timezone.utc) + timedelta(hours=body.expires_in_hours)).isoformat(timespec="microseconds")

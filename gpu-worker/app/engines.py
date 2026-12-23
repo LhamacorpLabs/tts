@@ -73,6 +73,15 @@ def _to_numpy(wave) -> np.ndarray:
     return np.asarray(wave, dtype=np.float32).reshape(-1)
 
 
+def _free_cuda() -> None:
+    gc.collect()
+    try:
+        import torch
+        torch.cuda.empty_cache()
+    except Exception:                          # torch missing or no CUDA: nothing to free
+        pass
+
+
 class _QwenBase(Engine):
     model = None
 
@@ -89,12 +98,7 @@ class _QwenBase(Engine):
 
     def unload(self) -> None:
         self.model = None
-        gc.collect()
-        try:
-            import torch
-            torch.cuda.empty_cache()
-        except Exception:  # torch missing or no CUDA: nothing to free
-            pass
+        _free_cuda()
 
 
 class QwenPresetEngine(_QwenBase):
@@ -203,12 +207,7 @@ class WhisperTranscriber(Transcriber):
 
     def unload(self) -> None:
         self.model = None                          # drop the weights from the GPU
-        gc.collect()
-        try:
-            import torch
-            torch.cuda.empty_cache()
-        except Exception:                          # torch missing or no CUDA: nothing more to free
-            pass
+        _free_cuda()
 
     def transcribe(self, path):
         segments, info = self.model.transcribe(load_audio_16k(path), vad_filter=True,
@@ -288,11 +287,12 @@ class ModelManager:
         self.config = config
         self.presets: list[str] = list(config.get("presets", []))
         self.languages: list[str] = list(config.get("languages", ["English"]))
-        self._engines = {kind: ENGINE_CLASSES[spec["engine"]](spec) for kind, spec in config["engines"].items()}
+        engines = config["engines"]
+        self._engines = {kind: ENGINE_CLASSES[spec["engine"]](spec) for kind, spec in engines.items()}
         spec = config.get("transcriber")
         self.transcriber: Transcriber | None = TRANSCRIBER_CLASSES[spec["engine"]](spec) if spec else None
         self._models: dict[str, Engine | Transcriber] = dict(self._engines)
-        specs = {kind: s for kind, s in config["engines"].items()}
+        specs = dict(engines)
         if self.transcriber:
             self._models[TRANSCRIBE] = self.transcriber
             specs[TRANSCRIBE] = spec
@@ -301,8 +301,8 @@ class ModelManager:
         self.vram_gb = {name: float(s.get("vram_gb", DEFAULT_VRAM_GB.get(s["engine"], 0.0))) for name, s in specs.items()}
         self.clock = clock
         self.gpu = gpu or GpuMemory()
-        self.reserve_gb = float(reserve_gb if reserve_gb is not None else (config.get("gpu") or {}).get("reserve_gb", 0))
         gpu_cfg = config.get("gpu") or {}
+        self.reserve_gb = float(reserve_gb if reserve_gb is not None else gpu_cfg.get("reserve_gb", 0))
         # Without the hard cap, only the fit check at load time protects the reserve: a running model may use the free
         # memory (and grow into another service's) instead of failing with an out-of-memory error at the cap.
         self.hard_cap = bool(hard_cap if hard_cap is not None else gpu_cfg.get("hard_cap", True))

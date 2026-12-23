@@ -56,6 +56,15 @@ function loadPageSize(): number {
   try { const n = Number(localStorage.getItem(PAGE_SIZE_KEY)); return PAGE_SIZES.includes(n) ? n : PAGE_SIZES[0]; } catch { return PAGE_SIZES[0]; }
 }
 
+const FILTERS = [
+  { id: "all", label: "All" },
+  { id: "active", label: "Active" },
+  { id: "done", label: "Done" },
+  { id: "favorites", label: "★ Favorites" },
+] as const;
+type Filter = (typeof FILTERS)[number]["id"];
+type JobMenuItem = MenuItem & { inline?: boolean };
+
 export default function Studio({ config, isAdmin, initialVoice }: { config: AppConfig; isAdmin: boolean; initialVoice: string | null }) {
   const [voices, setVoices] = useState<Voices | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -67,7 +76,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const storage = useStorage();
   const [all, setAll] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [filter, setFilter] = useState<"all" | "active" | "done" | "favorites">("all");
+  const [filter, setFilter] = useState<Filter>("all");
   const [pendingDelete, setPendingDelete] = useState<Job | null>(null);
   const phone = useIsPhone();   // on a phone the row actions collapse into a "more" menu
   const drawer = useDrawer("tts.fxHidden");
@@ -275,8 +284,8 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
 
         <div className="section-head" ref={listHead}>
           <div className="seg" role="group" aria-label="Filter jobs">
-            {(["all", "active", "done", "favorites"] as const).map((f) => (
-              <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>{f === "all" ? "All" : f === "active" ? "Active" : f === "done" ? "Done" : "★ Favorites"}</button>
+            {FILTERS.map((f) => (
+              <button key={f.id} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>{f.label}</button>
             ))}
           </div>
           <input className="search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search…" aria-label="Search jobs" />
@@ -290,15 +299,15 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
           <div className="list" ref={listRef}>
             {jobs.map((j) => {
               const active = j.state === "queued" || j.state === "running";
-              const rowItems = (j: Job): MenuItem[] => [
+              const rowItems = (j: Job): JobMenuItem[] => [
                 ...(j.state === "done" ? [
-                  { label: j.favorite ? "Unfavorite" : "Favorite", icon: <Icon name="star" />, onSelect: () => act(() => setFavorite(j.id, !j.favorite)) },
+                  { label: j.favorite ? "Unfavorite" : "Favorite", icon: <Icon name="star" />, inline: true, onSelect: () => act(() => setFavorite(j.id, !j.favorite)) },
                   { label: "Effects", icon: <Icon name="sliders" />, onSelect: () => openFx(j.id) },
-                  { label: "Share", icon: <Icon name="link" />, onSelect: () => setSharing(j) },
+                  { label: "Share", icon: <Icon name="link" />, inline: true, onSelect: () => setSharing(j) },
                 ] : []),
-                ...(j.state === "done" && j.audio_url ? [{ label: "Download", icon: <Icon name="download" />, onSelect: () => setDownloading(j) }] : []),
+                ...(j.state === "done" && j.audio_url ? [{ label: "Download", icon: <Icon name="download" />, inline: true, onSelect: () => setDownloading(j) }] : []),
                 ...(j.kind !== "conversation" || conversations ? [{ label: "Edit", icon: <Icon name="edit" />, onSelect: () => editJob(j) }] : []),
-                ...(j.state === "failed" || j.state === "cancelled" ? [{ label: "Retry", icon: <Icon name="retry" />, onSelect: () => act(() => retryJob(j.id)) }] : []),
+                ...(j.state === "failed" || j.state === "cancelled" ? [{ label: "Retry", icon: <Icon name="retry" />, inline: true, onSelect: () => act(() => retryJob(j.id)) }] : []),
                 { label: active ? "Cancel" : "Delete", icon: <Icon name={active ? "x" : "trash"} />, danger: true, onSelect: () => (active ? act(() => cancelJob(j.id)) : setPendingDelete(j)) },
               ];
               return (
@@ -333,7 +342,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
                     {(j.state === "failed" || j.state === "cancelled") && (
                       <button className="btn small" aria-label="Retry" title="Run this again" onClick={() => act(() => retryJob(j.id))}><Icon name="retry" size={14} />Retry</button>
                     )}
-                    <MoreMenu label={`More actions for ${j.voice_label}`} items={rowItems(j).filter((it) => !["Favorite", "Unfavorite", "Share", "Download", "Retry"].includes(it.label))} />
+                    <MoreMenu label={`More actions for ${j.voice_label}`} items={rowItems(j).filter((it) => !it.inline)} />
                   </span>}
                 </div>
               );

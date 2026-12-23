@@ -18,7 +18,6 @@ from typing import Callable
 import httpx
 import numpy as np
 import soundfile as sf
-import yaml
 
 
 log = logging.getLogger("remote")
@@ -94,10 +93,6 @@ class RemoteManager:
     def close(self) -> None:
         if self._owns_http:
             self.http.close()
-
-    @classmethod
-    def from_file(cls, path: Path, url: str, token: str, **kwargs) -> "RemoteManager":
-        return cls(yaml.safe_load(Path(path).read_text()), url, token, **kwargs)
 
     # --- health ---------------------------------------------------------------------------------------------
 
@@ -175,6 +170,16 @@ class RemoteManager:
     def engine_for(self, kind: str) -> RemoteEngine:
         return RemoteEngine(self)
 
+    def _check_response(self, res: httpx.Response) -> None:
+        if res.status_code in (502, 503, 504):
+            self._up = False
+            raise WorkerUnavailable(_detail(res) if "detail" in res.text else f"The GPU worker is unavailable ({res.status_code}).")
+        if res.status_code in (401, 403):
+            raise WorkerError("The GPU worker rejected the backend's token (check the worker's token in the admin page).")
+        if res.status_code != 200:
+            raise WorkerError(_detail(res))
+        self._up = True
+
     def synthesize_chunk(self, request: SpeechRequest, text: str, ref: bytes | None) -> tuple[np.ndarray, int]:
         data = {"kind": request.kind, "text": text, "language": request.language}
         for key, value in (("speaker", request.speaker), ("instruct", request.instruct), ("ref_text", request.ref_text)):
@@ -186,14 +191,7 @@ class RemoteManager:
         except httpx.HTTPError as exc:
             self._up = False
             raise WorkerUnavailable(f"The GPU worker is unreachable ({type(exc).__name__})") from exc
-        if res.status_code in (502, 503, 504):
-            self._up = False
-            raise WorkerUnavailable(_detail(res) if "detail" in res.text else f"The GPU worker is unavailable ({res.status_code}).")
-        if res.status_code in (401, 403):
-            raise WorkerError("The GPU worker rejected the backend's token (check the worker's token in the admin page).")
-        if res.status_code != 200:
-            raise WorkerError(_detail(res))
-        self._up = True
+        self._check_response(res)
         self.loaded_kind = res.headers.get("x-loaded-kind") or None
         audio, rate = sf.read(io.BytesIO(res.content), dtype="float32", always_2d=True)
         return audio.mean(axis=1), rate
@@ -204,16 +202,9 @@ class RemoteManager:
             res = self.http.post("/v1/transcribe", files={"ref_audio": ("ref.wav", audio, "audio/wav")},
                                  headers=self.headers, timeout=self.transcribe_timeout)
         except httpx.TimeoutException:
-            raise WorkerError("The GPU worker did not answer the transcription in time.")
+            raise WorkerError("The GPU worker did not answer the transcription in time.") from None
         except httpx.HTTPError as exc:
             self._up = False
             raise WorkerUnavailable(f"The GPU worker is unreachable ({type(exc).__name__})") from exc
-        if res.status_code in (502, 503, 504):
-            self._up = False
-            raise WorkerUnavailable(_detail(res) if "detail" in res.text else f"The GPU worker is unavailable ({res.status_code}).")
-        if res.status_code in (401, 403):
-            raise WorkerError("The GPU worker rejected the backend's token (check the worker's token in the admin page).")
-        if res.status_code != 200:
-            raise WorkerError(_detail(res))
-        self._up = True
+        self._check_response(res)
         return str(res.json().get("text", "")).strip()
