@@ -65,7 +65,8 @@ export default function ConversationEditor({ config, draft, onChange, options, o
   const palette = speakerPalette([...filled.map((l) => l.voice), ...lines.map(voiceOf)]);
   const missing = ready && filled.some((l) => !known(l.voice));
   const tooLong = chars > config.max_conversation_chars;
-  const canGenerate = canSubmit && ready && filled.length > 0 && !missing && !tooLong && filled.length <= config.max_conversation_lines;
+  const lineTooLong = filled.some((l) => l.text.length > config.max_text_chars);
+  const canGenerate = canSubmit && ready && filled.length > 0 && !missing && !tooLong && !lineTooLong && filled.length <= config.max_conversation_lines;
   const hasText = lines.some((l) => l.text);
 
   const patch = (id: number, change: Partial<Line>) => onChange({ gap, lines: lines.map((l) => (l.id === id ? { ...l, ...change } : l)) });
@@ -115,7 +116,7 @@ export default function ConversationEditor({ config, draft, onChange, options, o
           <div className="script-line" key={line.id} style={{ "--spk": palette.get(voice) } as CSSProperties}>
             <div className="script-voice"><VoiceBar compact label={`Voice of line ${i + 1}`} value={voice} options={options} onFavorite={onFavorite} onChange={(v) => patch(line.id, { voice: v })} /></div>
             <textarea className="script-text" rows={1} value={line.text} placeholder="What do they say?" aria-label={`Text of line ${i + 1}`}
-              onChange={(e) => patch(line.id, { text: e.target.value })} />
+              maxLength={config.max_text_chars} onChange={(e) => patch(line.id, { text: e.target.value })} />
             <div className="script-tone">
               {voice.startsWith("clone:")
                 ? <span className="muted small">Cloned voice: no tone</span>
@@ -130,6 +131,7 @@ export default function ConversationEditor({ config, draft, onChange, options, o
         <button type="button" className="btn" disabled={lines.length >= config.max_conversation_lines} onClick={addLine}><Icon name="plus" size={14} />Add line</button>
       </div>
       {missing && <p className="error small script-add" role="alert">A voice in this script is no longer available. Pick another for that line.</p>}
+      {lineTooLong && <p className="error small script-add" role="alert">Each line can be at most {config.max_text_chars} characters.</p>}
       <div className="toolbar">
         <LanguagePicker value={language} options={config.languages} onChange={onLanguage} />
         <label className="chip">

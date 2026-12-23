@@ -400,7 +400,6 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         return {"kinds": catalog["kinds"], "presets": catalog["presets"], "languages": catalog["languages"],
                 "consent_text": settings.consent_text, "max_text_chars": user.max_text_chars(settings),
                 "max_queued_per_user": settings.max_queued_per_user,
-                "conversation_enabled": user.can_converse(settings),
                 "max_conversation_chars": settings.max_conversation_chars,
                 "max_conversation_lines": settings.max_conversation_lines,
                 "reference_seconds": {"min": settings.min_ref_seconds, "max": settings.max_ref_seconds}}
@@ -629,12 +628,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
             raise HTTPException(422, "Style instructions only work with preset voices.")
         return voice_for_use(user_id, voice)["name"]
 
-    def check_conversation_access(user: User) -> None:
-        if not user.can_converse(settings):
-            raise HTTPException(403, "Conversations are not available for your account yet.")
-
     def script_for(user: User, body: JobCreate) -> list[dict]:
-        check_conversation_access(user)
         if not body.lines:
             raise HTTPException(422, "Add at least one line.")
         if len(body.lines) > settings.max_conversation_lines:
@@ -642,6 +636,9 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         texts = [line.text.strip() for line in body.lines]
         if not all(texts):
             raise HTTPException(422, "Every line needs some text.")
+        limit = user.max_text_chars(settings)
+        if any(len(text) > limit for text in texts):
+            raise HTTPException(422, f"Each line can be at most {limit} characters.")
         if sum(map(len, texts)) > settings.max_conversation_chars:
             raise HTTPException(422, f"The conversation is longer than {settings.max_conversation_chars} characters.")
         return [{"kind": line.kind, "voice": line.voice, "label": voice_label_for(user.id, line.kind, line.voice, line.instruct),
@@ -688,8 +685,6 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         job = job_for(user, job_id)
         if job["state"] not in ("failed", "cancelled"):
             raise HTTPException(409, "Only a failed or cancelled job can be retried.")
-        if job["kind"] == "conversation":
-            check_conversation_access(user)
         used = json.loads(job["script"])["lines"] if job["kind"] == "conversation" else [job]
         for line in used:
             if line["kind"] != "clone":

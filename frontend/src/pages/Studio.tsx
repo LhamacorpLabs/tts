@@ -120,9 +120,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
     document.addEventListener("keydown", onKey, true);   // before a dialog or the voice list closes itself
     return () => document.removeEventListener("keydown", onKey, true);
   }, [open, fold]);
-  const conversations = !!config.conversation_enabled;   // behind a toggle: the server says who has it, and enforces it
-  const [chosenMode, setMode] = useState<Draft["mode"]>(initialVoice ? "single" : draft.mode ?? "single");   // "Use in Studio" means one voice
-  const mode = conversations ? chosenMode : "single";
+  const [mode, setMode] = useState<Draft["mode"]>(initialVoice ? "single" : draft.mode ?? "single");   // "Use in Studio" means one voice
   const [script, setScript] = useState<ScriptDraft>(loadScript);
   useEffect(() => saveScript(script), [script]);
   const [query, setQuery] = useState("");
@@ -130,8 +128,8 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   useEffect(() => { const t = setTimeout(() => setNeedle(query.trim()), 250); return () => clearTimeout(t); }, [query]);
   useEffect(() => { setPage(0); }, [filter, needle, all]);
   useEffect(() => {
-    try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ voice, language, instruct, text, mode: chosenMode })); } catch { /* storage unavailable */ }
-  }, [voice, language, instruct, text, chosenMode]);
+    try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ voice, language, instruct, text, mode })); } catch { /* storage unavailable */ }
+  }, [voice, language, instruct, text, mode]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const player = useAudioPlayer();
@@ -248,7 +246,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
       items.push({ label: "Download", iconName: "download", onSelect: () => setDownloading(j),
         inline: { className: "icon-btn", title: "Download" } });
     }
-    if (j.kind !== "conversation" || conversations) items.push({ label: "Edit", iconName: "edit", onSelect: () => editJob(j) });
+    items.push({ label: "Edit", iconName: "edit", onSelect: () => editJob(j) });
     if (j.state === "failed" || j.state === "cancelled") {
       items.push({ label: "Retry", iconName: "retry", onSelect: () => act(() => retryJob(j.id)),
         inline: { className: "btn small", title: "Run this again", text: "Retry", iconSize: 14 } });
@@ -262,13 +260,11 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
     <div className="studio">
       <section className="center">
         <header className="pagehead">
-          <div><h1>Studio</h1><p className="muted">{conversations ? "Turn text into natural speech with one voice, or write a conversation between several." : "Turn text into natural speech with a preset or your own cloned voice."}</p></div>
-          {conversations && (
-            <div className="seg" role="group" aria-label="Mode">
-              <button aria-pressed={mode === "single"} onClick={() => setMode("single")}>Single voice</button>
-              <button aria-pressed={mode === "conversation"} onClick={() => setMode("conversation")}>Conversation</button>
-            </div>
-          )}
+          <div><h1>Studio</h1><p className="muted">Turn text into natural speech with one voice, or write a conversation between several.</p></div>
+          <div className="seg" role="group" aria-label="Mode">
+            <button aria-pressed={mode === "single"} onClick={() => setMode("single")}>Single voice</button>
+            <button aria-pressed={mode === "conversation"} onClick={() => setMode("conversation")}>Conversation</button>
+          </div>
         </header>
         {mode === "conversation" ? (
           <ConversationEditor config={config} draft={script} onChange={setScript} options={voiceOptions} onFavorite={favoriteVoice} ready={!!voices}
