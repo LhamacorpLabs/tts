@@ -11,6 +11,7 @@ import Drawer, { useDrawer } from "../components/Drawer";
 import EffectsPanel from "../components/EffectsPanel";
 import ConversationEditor, { ScriptDraft, draftFromJob, loadScript, saveScript } from "../components/ConversationEditor";
 import { GenRing, GenWave } from "../components/GenProgress";
+import LanguagePicker from "../components/LanguagePicker";
 import { Avatar, AvatarStack, Icon, SUBMIT_KEYS, Wave, fmtDuration, speakerColors, speakersOf } from "../ui";
 import { useAudioPlayer } from "../useAudioPlayer";
 import { usePoll } from "../usePoll";
@@ -249,12 +250,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
           )}
           {!open && <button type="button" className="icon-btn expand-btn" aria-label="Expand" title="Expand" onClick={expand}><Icon name="expand" /></button>}
           <div className="toolbar">
-            <label className="chip">
-              <Icon name="globe" size={15} />
-              <select value={language} onChange={(e) => setLanguage(e.target.value)} aria-label="Language">
-                {config.languages.map((l) => <option key={l}>{l}</option>)}
-              </select>
-            </label>
+            <LanguagePicker value={language} options={config.languages} onChange={setLanguage} />
             {isPreset && (
               <label className="chip grow">
                 <Icon name="spark" size={15} />

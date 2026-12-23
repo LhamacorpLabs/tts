@@ -889,3 +889,20 @@ h1 { font-size: 28px; font-weight: 650; letter-spacing: -.025em; line-height: 1.
 .wave.seek:focus-visible, .fx-bars:focus-visible { border-radius: 4px; }
 .an-heat .c.sel { outline: 2px solid var(--text); }
 .an-read { min-height: 1.5em; }
+.langpick { position: relative; display: flex; }
+.langpick .chip { flex: 1; min-width: 0; font-weight: 500; white-space: nowrap; }
+.langpick .chip svg { flex: none; color: var(--muted); }
+.langpick .chip svg:last-child { margin-left: auto; transition: transform .15s ease-out; }
+.langpick .chip.on { border-color: rgba(var(--ink-rgb),.28); background: rgba(var(--ink-rgb),.06); }
+.langpick .chip.on svg:last-child { transform: rotate(180deg); }
+.langpick .chip:focus-within:not(:focus-visible) { outline: none; }
+.langpick .menu { left: 0; right: auto; top: calc(100% + 6px); width: max(100%, 200px); overflow-y: auto; overscroll-behavior: contain; }
+.langpick .menu.up { top: auto; bottom: calc(100% + 6px); }
+.langpick .menu button { justify-content: space-between; min-height: 38px; }
+.langpick .menu button[aria-checked=true] { color: var(--accent); background: rgba(var(--acc-rgb),.1); font-weight: 600; }
+.editor:has(.langpick .menu) { overflow: visible; }
+@media (max-width: 700px) {
+  .toolbar .langpick:not(:has(~ .chip.grow)) { grid-column: 1 / -1; }
+  .langpick .menu button { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) { .langpick .chip svg:last-child { transition: none; } }
