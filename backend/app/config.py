@@ -41,6 +41,8 @@ def _bool(value: str) -> bool:
 
 @dataclass(frozen=True)
 class Settings:
+    # "external": auth-service, SMQ and the image service below. "standalone": local accounts, a queue in the database
+    # and pictures on disk; none of those services are used.
     # auth_api is the same value your other apps use (it ends in /api); smq_api is the bare base URL.
     auth_api: str
     smq_api: str
@@ -48,6 +50,10 @@ class Settings:
     smq_password: str
     img_api: str = "https://i.aboba.app"   # the shared image service that holds voice pictures
     queue: str = "tts/requests"
+    app_mode: str = "external"
+    admin_username: str = ""    # standalone: the first admin, created when there are no users yet
+    admin_password: str = ""
+    session_hours: int = 168     # standalone: how long a sign-in lasts
     data_dir: Path = Path("/data")
     worker_url: str = ""         # optional: registered as the first GPU worker when none exist yet
     worker_token: str = ""
@@ -78,20 +84,37 @@ class Settings:
     max_ref_seconds: float = 30.0
     consent_text: str = CONSENT_TEXT
 
+    @property
+    def standalone(self) -> bool:
+        return self.app_mode == "standalone"
+
     @classmethod
     def from_env(cls) -> "Settings":
         env = os.environ
-        secrets = {name: _secret(env, name) for name in ("SMQ_USERNAME", "SMQ_PASSWORD", "WORKER_TOKEN")}
-        required = {"AUTH_API": env.get("AUTH_API"), "SMQ_API": env.get("SMQ_API"), **{k: v for k, v in secrets.items() if k != "WORKER_TOKEN"}}
-        missing = [name for name, value in required.items() if not value]
-        if missing:
-            raise RuntimeError("Missing environment variables (a secret can also be given as NAME_FILE): " + ", ".join(missing))
+        mode = env.get("APP_MODE", "").strip().lower() or "external"
+        if mode not in ("external", "standalone"):
+            raise RuntimeError(f"APP_MODE must be 'external' or 'standalone', not '{mode}'.")
+        external = mode == "external"
+        names = ("WORKER_TOKEN", *(("SMQ_USERNAME", "SMQ_PASSWORD") if external else ("ADMIN_PASSWORD",)))
+        secrets = {name: _secret(env, name) for name in names}
+        if external:
+            required = {"AUTH_API": env.get("AUTH_API"), "SMQ_API": env.get("SMQ_API"),
+                        "SMQ_USERNAME": secrets["SMQ_USERNAME"], "SMQ_PASSWORD": secrets["SMQ_PASSWORD"]}
+            missing = [name for name, value in required.items() if not value]
+            if missing:
+                raise RuntimeError("Missing environment variables (a secret can also be given as NAME_FILE): "
+                                   + ", ".join(missing)
+                                   + ". To run without these services, set APP_MODE=standalone.")
         return cls(
-            auth_api=env["AUTH_API"].rstrip("/"),
-            smq_api=env["SMQ_API"].rstrip("/"),
-            smq_username=secrets["SMQ_USERNAME"],
-            smq_password=secrets["SMQ_PASSWORD"],
-            img_api=env.get("IMG_API", "https://i.aboba.app").strip().rstrip("/"),
+            app_mode=mode,
+            auth_api=env["AUTH_API"].rstrip("/") if external else "",
+            smq_api=env["SMQ_API"].rstrip("/") if external else "",
+            smq_username=secrets.get("SMQ_USERNAME", ""),
+            smq_password=secrets.get("SMQ_PASSWORD", ""),
+            admin_username=env.get("ADMIN_USERNAME", "").strip(),
+            admin_password=secrets.get("ADMIN_PASSWORD", ""),
+            session_hours=int(env.get("SESSION_HOURS", "168")),
+            img_api=env.get("IMG_API", "https://i.aboba.app").strip().rstrip("/") if external else "",
             queue=env.get("QUEUE_NAME", "tts/requests").strip("/"),
             data_dir=Path(env.get("DATA_DIR", "/data")),
             worker_url=env.get("WORKER_URL", "").strip().rstrip("/"),

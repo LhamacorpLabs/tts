@@ -1,4 +1,4 @@
-"""HTTP API. Users reach this through the frontend; SMQ is an internal detail they never see."""
+"""HTTP API. Users reach this through the frontend; the queue is an internal detail they never see."""
 from __future__ import annotations
 
 import io
@@ -20,11 +20,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+from .account_routes import add_account_routes
+from .accounts import Accounts, LocalAuth
 from .auth import AuthClient, AuthUnavailable, Unauthorized, User
 from .config import Settings
 from .db import Store, new_id, now_iso
+from .dbqueue import DbQueue
 from . import peaks as waveform
-from .images import ALLOWED_TYPES, MAX_BYTES as MAX_IMAGE_BYTES, ImageClient, ImageError
+from .images import ALLOWED_TYPES, MAX_BYTES as MAX_IMAGE_BYTES, ImageClient, ImageError, LocalImages
 from .effects import Effects, render_wav, to_mp3
 from .remote import RemoteManager
 from . import conversation
@@ -190,9 +193,18 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
     catalog = yaml.safe_load(Path(settings.catalog_path).read_text())
     manager_factory = manager_factory or (
         lambda row: RemoteManager(catalog, row["url"], row["token"], timeout=settings.worker_timeout))
-    smq = smq or SmqClient(settings.auth_api, settings.smq_api, settings.smq_username, settings.smq_password)
-    auth = auth or AuthClient(settings.auth_api, settings.token_cache_seconds)
-    images = images or ImageClient(settings.img_api)
+    if settings.standalone:
+        smq = smq or DbQueue(store.path)
+        smq.ensure_queue(settings.queue, settings.visibility_seconds)
+        images = images or LocalImages(settings.data_dir / "images")
+        if auth is None:
+            accounts = Accounts(store.path, session_seconds=settings.session_hours * 3600)
+            accounts.bootstrap(settings.admin_username, settings.admin_password)
+            auth = LocalAuth(accounts)
+    else:
+        smq = smq or SmqClient(settings.auth_api, settings.smq_api, settings.smq_username, settings.smq_password)
+        images = images or ImageClient(settings.img_api)
+        auth = auth or AuthClient(settings.auth_api, settings.token_cache_seconds)
     run_consumer = settings.run_consumer if start_consumer is None else start_consumer
     pool = WorkerPool(settings, store, smq, manager_factory, run_threads=run_consumer)
     pool.seed()
@@ -246,6 +258,9 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         if not user.can_manage_workers:
             raise HTTPException(403, "Only admins and moderators can use this.")
         return user
+
+    if isinstance(auth, LocalAuth):
+        add_account_routes(app, auth.accounts, LocalImages(settings.data_dir / "avatars"), get_user)
 
     def stored_peaks(table: str, row: dict, path: str | None) -> list[int] | None:
         """The row's peaks. Rows from before peaks existed are computed once from the audio and saved."""
@@ -327,6 +342,22 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         check_storage(user)  # the size of the new audio is not known yet, so this only stops users already at the limit
 
     # --- general --------------------------------------------------------------------------------------------
+
+    @app.get("/api/mode")
+    def mode():
+        """No login: it is how the UI knows which sign-in to show, or whether the first admin is still to be made."""
+        if isinstance(auth, LocalAuth):
+            return {"mode": settings.app_mode, "setup": auth.accounts.needs_setup()}
+        return {"mode": settings.app_mode}
+
+    if isinstance(images, LocalImages):
+        @app.get("/api/images/{image_id}")
+        def picture(image_id: str):
+            found = images.read(image_id)
+            if found is None:
+                raise HTTPException(404, "Picture not found")
+            return Response(found[0], media_type=found[1],
+                            headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=86400"})
 
     def gpu_state() -> dict:
         """Is any GPU worker answering, and what does the first one that does have loaded."""
@@ -486,12 +517,16 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
             image_id = images.upload(data, file.filename or "voice", file.content_type or "image/png", authorization)
         except ImageError as exc:
             raise HTTPException(422 if exc.bad_picture else 503, str(exc))
-        return vview(store.set_voice_image(voice["id"], image_id))
+        updated = store.set_voice_image(voice["id"], image_id)
+        images.delete(voice["image_id"])
+        return vview(updated)
 
     @app.delete("/api/voices/{voice_id}/image")
     def remove_voice_image(voice_id: str, user: User = Depends(get_user)):
-        voice_for_owner(user, voice_id)
-        return vview(store.set_voice_image(voice_id, None))
+        voice = voice_for_owner(user, voice_id)
+        updated = store.set_voice_image(voice_id, None)
+        images.delete(voice["image_id"])
+        return vview(updated)
 
     # --- the shared voice library ---------------------------------------------------------------------------
 
@@ -572,6 +607,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         voice = voice_for(user, voice_id)
         shutil.rmtree(Path(voice["ref_path"]).parent, ignore_errors=True)
         store.delete_voice(voice_id)
+        images.delete(voice["image_id"])
         return Response(status_code=204)
 
     # --- jobs -----------------------------------------------------------------------------------------------

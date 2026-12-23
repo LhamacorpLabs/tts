@@ -1,47 +1,25 @@
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { Session } from "../api";
 import { AuthUser, getAuthUser, removeAvatar, resendVerification, updateProfile, uploadAvatar } from "../authApi";
 import { useProfile } from "../avatar";
-
-type Note = { kind: "ok" | "error"; text: string } | null;
-const Notice = ({ note }: { note: Note }) => note && <p className={`note ${note.kind}`} role={note.kind === "error" ? "alert" : "status"}>{note.text}</p>;
+import ProfilePicture, { Note, Notice } from "../components/ProfilePicture";
 
 // Name and email changes need the current password; the picture is its own upload endpoint.
 export default function Account({ session, onChanged }: { session: Session; onChanged: () => void }) {
   const { avatar } = useProfile(session.token);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [version, setVersion] = useState(0);
-  const [preview, setPreview] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [picNote, setPicNote] = useState<Note>(null);
   const [note, setNote] = useState<Note>(null);
   const [busy, setBusy] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     getAuthUser(session.token).then((u) => { setUser(u); setDisplayName(u.displayName ?? ""); setEmail(u.email ?? ""); })
       .catch((e) => setNote({ kind: "error", text: (e as Error).message }));
   }, [session.token, version]);
-  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
-  async function pick(file: File | undefined) {
-    if (!file) return;
-    setPicNote(null);
-    if (!/^image\/(jpeg|png|gif)$/.test(file.type)) return setPicNote({ kind: "error", text: "Use a JPEG, PNG or GIF." });
-    if (file.size > 1_048_576) return setPicNote({ kind: "error", text: "The picture must be 1 MB or smaller." });
-    setBusy(true);
-    try { await uploadAvatar(session.token, file); setPreview(URL.createObjectURL(file)); setPicNote({ kind: "ok", text: "Picture updated." }); onChanged(); }
-    catch (e) { setPicNote({ kind: "error", text: (e as Error).message }); }
-    finally { setBusy(false); if (fileRef.current) fileRef.current.value = ""; }
-  }
-  async function remove() {
-    setBusy(true); setPicNote(null);
-    try { await removeAvatar(session.token); setPreview(null); setPicNote({ kind: "ok", text: "Picture removed." }); onChanged(); }
-    catch (e) { setPicNote({ kind: "error", text: (e as Error).message }); }
-    finally { setBusy(false); }
-  }
   async function save(e: FormEvent) {
     e.preventDefault();
     if (!user) return;
@@ -64,26 +42,13 @@ export default function Account({ session, onChanged }: { session: Session; onCh
 
   const dirty = !!user && (displayName.trim() !== (user.displayName ?? "") || (!!email.trim() && email.trim() !== (user.email ?? "")));
   const shown = displayName.trim() || user?.username || session.username;
-  const pic = preview ?? (user?.avatarUpdatedAt ? avatar : null);
   return (
     <section className="center account">
       <header className="pagehead"><div><h1>Account</h1><p className="muted">Your profile is shared across every app that uses this sign-in.</p></div></header>
 
-      <section className="account-card">
-        <h2>Profile picture</h2>
-        <div className="account-pic">
-          <span className="initial big" aria-hidden="true">{pic ? <img src={pic} alt="" /> : shown.slice(0, 1).toUpperCase()}</span>
-          <div>
-            <div className="btnline">
-              <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/gif" hidden onChange={(e) => pick(e.target.files?.[0])} />
-              <button className="btn" disabled={busy} onClick={() => fileRef.current?.click()}>Upload new picture</button>
-              {user?.avatarUpdatedAt && <button className="btn" disabled={busy} onClick={remove}>Remove</button>}
-            </div>
-            <p className="muted small">JPEG, PNG or GIF, up to 1 MB. It is cropped to a square.</p>
-          </div>
-        </div>
-        <Notice note={picNote} />
-      </section>
+      <ProfilePicture current={avatar} hasPicture={!!user?.avatarUpdatedAt} initial={shown.slice(0, 1).toUpperCase()}
+        onUpload={async (file) => { await uploadAvatar(session.token, file); setVersion((v) => v + 1); onChanged(); }}
+        onRemove={async () => { await removeAvatar(session.token); setVersion((v) => v + 1); onChanged(); }} />
 
       <form className="account-card fx" onSubmit={save}>
         <h2>Details</h2>

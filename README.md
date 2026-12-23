@@ -24,23 +24,39 @@ Type text, pick or clone a voice, get audio back. The GPU work runs on your own 
 - **Queued jobs**: one queue, one job at a time per GPU, with retry, cancel and history.
 - **Effects** (speed, pitch, EQ, reverb and more) applied on the CPU to the stored audio, so sliders never use the GPU.
 - **Several GPU workers**: an admin registers them in the UI; if one is off, jobs wait in the queue.
-- **Multiple users** through a shared login page, with an `ADMIN` role for admin views.
+- **Multiple users**, with `ADMIN` and `MODERATOR` roles for admin views.
+- **Two modes**: self-contained with its own accounts, or connected to an existing auth-service, SMQ and image service.
+
+## Run it yourself
+
+Standalone mode needs only Docker, and an NVIDIA GPU with the [container toolkit](gpu-worker/README.md#requirements) for the speech models. No external services.
+
+1. `cp .env.example .env`
+2. `docker compose up -d --build`
+3. `docker compose logs tts-backend` prints a setup code. Open `http://localhost:8080` and use it to create the admin account.
+4. The next screen generates a worker token. Put the `WORKER_TOKEN=` line in `.env`, run `docker compose --profile gpu up -d --build tts-gpu-worker` and save the worker. Then add other people on the **Users** page.
+
+With the GPU on another machine, start [`gpu-worker/`](gpu-worker/README.md) there with that token and enter its address instead.
+
+To reach it from other machines, put a reverse proxy with **HTTPS** in front: passwords and session tokens must not cross a network in plain text. Back up the `tts-data` volume; it holds the accounts, voices and audio. If an admin password is lost, run `docker compose exec tts-backend python -m app.accounts reset-password admin`.
 
 ## Architecture
 
 ![Architecture diagram](docs/architecture.svg)
 
+The diagram shows external mode; in standalone mode the queue and accounts live inside the backend.
+
 Browser → frontend (nginx) → backend → SMQ queue → consumer → GPU worker → Qwen3-TTS. The three parts can run on three different machines. Users never talk to SMQ or the GPU: the backend owns the queue, storage and auth checks, and the worker is a thin stateless model server.
 
 | Folder | Role |
 | --- | --- |
-| [`backend/`](backend/README.md) | API, database, audio storage and queue consumer (needs auth-service and SMQ; no GPU) |
+| [`backend/`](backend/README.md) | API, database, audio storage and queue consumer (no GPU) |
 | [`gpu-worker/`](gpu-worker/README.md) | Thin model server for the GPU machine |
 | [`frontend/`](frontend/README.md) | Web UI |
 
-More in [`PLAN.md`](PLAN.md): design decisions, phases and open questions.
+More in [`PLAN.md`](PLAN.md): design decisions, phases and open questions. The two modes are described in [`docs/standalone.md`](docs/standalone.md).
 
-## Run
+## Run in external mode
 
 1. Start the GPU worker on the GPU server and check it with curl: see `gpu-worker/README.md`.
 2. Start the backend on any server that can reach the worker: see `backend/README.md`.
@@ -53,8 +69,14 @@ GitHub Actions builds each service separately, and only when that service change
 
 | Service | Pull request (tests) | Push to `main` (test, build, push, redeploy) | Image | Platform |
 | --- | --- | --- | --- | --- |
-| `backend/` | `backend-build.yml` | `backend-deploy.yml` | `lhamacorp/tts-be` | arm64 |
-| `frontend/` | `frontend-build.yml` | `frontend-deploy.yml` | `lhamacorp/tts-fe` | arm64 |
+| `backend/` | `backend-build.yml` | `backend-deploy.yml` | `lhamacorp/tts-be` | amd64, arm64 |
+| `frontend/` | `frontend-build.yml` | `frontend-deploy.yml` | `lhamacorp/tts-fe` | amd64, arm64 |
 | `gpu-worker/` | `gpu-worker-build.yml` | `gpu-worker-deploy.yml` (tests only; built and deployed by hand on the GPU server) | `lhamacorp/tts-gpu-worker` | amd64 (the CUDA PyTorch build has no arm64) |
 
 The worker image is split in two so its builds are fast: the slow part (PyTorch and dependencies, `gpu-worker/Dockerfile.base`) is rebuilt by hand, and only needed when `Dockerfile.base`, `requirements.txt` or `constraints.txt` change, and every other change just adds the app code on top (seconds, no emulation). A change under `backend/` only builds the backend, and so on. Docs, scripts and the other services' files start nothing. Each image gets `latest` and a short-commit tag for rollbacks. A workflow can also be run by hand from the Actions tab.
+
+## License
+
+[GNU Affero General Public License v3.0](LICENSE). If you change TTS and let other people use it over a network, you must offer them the source of your version.
+
+The models the GPU worker downloads (Qwen3-TTS, Whisper) and the third-party libraries keep their own licenses.
