@@ -40,11 +40,15 @@ test("a shared conversation shows the avatars of everyone in it", async () => {
 
 test("the download button appears only when the owner allowed it", async () => {
   openShare(() => json(READY));
-  const link = await screen.findByRole("link", { name: /Download WAV/ });
+  const link = await screen.findByRole("link", { name: "Download" });
   expect(link).toHaveAttribute("href", "/api/public/tok/audio?download=true");
-  await userEvent.click(screen.getByRole("button", { name: "Choose format" }));
-  await userEvent.click(screen.getByRole("menuitemradio", { name: /MP3/ }));
-  expect(screen.getByRole("link", { name: /Download MP3/ })).toHaveAttribute("href", "/api/public/tok/audio?download=true&format=mp3");
+  expect(screen.getByRole("button", { name: ".wav" })).toHaveAttribute("aria-pressed", "true");
+  await userEvent.click(screen.getByRole("button", { name: ".mp3" }));
+  expect(screen.getByRole("button", { name: ".mp3" })).toHaveAttribute("aria-pressed", "true");
+  expect(link).toHaveAttribute("href", "/api/public/tok/audio?download=true&format=mp3");
+  cleanup();
+  openShare(() => json(READY));                                                             // the choice is remembered
+  expect(await screen.findByRole("link", { name: "Download" })).toHaveAttribute("href", "/api/public/tok/audio?download=true&format=mp3");
   cleanup();
   openShare(() => json({ ...READY, allow_download: false, text: null }));
   await screen.findByText("Anna");

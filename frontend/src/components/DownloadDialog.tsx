@@ -1,13 +1,13 @@
-import { useState, useRef } from "react";
+import { useRef } from "react";
 import { useModal } from "../a11y";
 import { Job } from "../api";
 import { Icon, fmtDuration } from "../ui";
 import { fmtBytes } from "./StorageMeter";
 
-export type DownloadFormat = "wav" | "mp3";
+import { DownloadFormat, useDownloadFormat } from "../downloadFormat";
 
 export default function DownloadDialog({ job, onPick, onCancel }: { job: Job; onPick: (format: DownloadFormat) => void; onCancel: () => void }) {
-  const [format, setFormat] = useState<DownloadFormat>("wav");
+  const [format, setFormat] = useDownloadFormat();
   const box = useRef<HTMLDivElement>(null);
   useModal(box, onCancel);
 

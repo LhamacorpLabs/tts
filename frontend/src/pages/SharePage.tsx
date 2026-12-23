@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { ApiError, PublicShare, getPublicShare, unlockShare } from "../api";
-import { useMenu } from "../a11y";
 import { Avatar, AvatarStack, Icon, Mark, Wave, fmtDuration } from "../ui";
+import { useDownloadFormat } from "../downloadFormat";
 import { usePublicPlayer } from "../usePublicPlayer";
 
 export const shareTokenFromPath = (path = window.location.pathname): string | null => {
@@ -98,38 +98,25 @@ function Listen({ share }: { share: PublicShare }) {
       </div>
       {player.error && <p className="error small" role="alert">{player.error}</p>}
       {share.allow_download && share.audio_url && (
-        <DownloadSplit url={share.audio_url} />
+        <DownloadButton url={share.audio_url} />
       )}
     </div>
   );
 }
 
-const FORMATS = [{ id: "wav", label: "WAV", note: "lossless" }, { id: "mp3", label: "MP3", note: "smaller file" }] as const;
+const FORMATS = [{ id: "wav", note: "lossless" }, { id: "mp3", note: "smaller file" }] as const;
 
-function DownloadSplit({ url }: { url: string }) {
-  const [format, setFormat] = useState<"wav" | "mp3">("wav");
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  useMenu(open, setOpen, box, trigger);
+function DownloadButton({ url }: { url: string }) {
+  const [format, setFormat] = useDownloadFormat();
   const href = `${url}${url.includes("?") ? "&" : "?"}download=true${format === "mp3" ? "&format=mp3" : ""}`;
   return (
-    <div className="split" ref={box}>
-      <div className="split-row">
-        <a className="btn primary split-main" href={href} download><Icon name="download" /> Download {format.toUpperCase()}</a>
-        <button ref={trigger} type="button" className="btn primary split-caret" aria-label="Choose format" aria-haspopup="menu" aria-expanded={open}
-          onClick={() => setOpen(!open)} onKeyDown={(e) => { if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); } }}><Icon name="chevron" /></button>
+    <div className="dlbtn">
+      <a className="btn primary dlbtn-main" href={href} download><Icon name="download" /> Download</a>
+      <div className="dlbtn-formats" role="group" aria-label="Format">
+        {FORMATS.map((f) => (
+          <button key={f.id} type="button" title={`${f.id.toUpperCase()}, ${f.note}`} aria-pressed={format === f.id} onClick={() => setFormat(f.id)}>.{f.id}</button>
+        ))}
       </div>
-      {open && (
-        <div className="split-menu" role="menu">
-          {FORMATS.map((f) => (
-            <button key={f.id} type="button" role="menuitemradio" aria-checked={format === f.id} className={format === f.id ? "on" : ""}
-              onClick={() => { setFormat(f.id); setOpen(false); trigger.current?.focus(); }}>
-              <span>{f.label} <small>· {f.note}</small></span>{format === f.id && <Icon name="check" size={15} />}
-            </button>
-          ))}
-        </div>
-      )}
     </div>
   );
 }

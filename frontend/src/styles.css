@@ -369,17 +369,13 @@ label.inline { display: flex; align-items: center; gap: 8px; color: var(--soft);
 .share-quote { color: var(--soft); border-left: 2px solid var(--line2); padding-left: 12px; margin: 0; overflow-wrap: anywhere; }
 .share-player { display: flex; align-items: center; gap: 14px; }
 .share-player .wave.big { flex: 1; }
-.split { position: relative; }
-.split-row { display: flex; gap: 2px; }
-.split-main { flex: 1; border-radius: 11px 0 0 11px; padding: 13px 14px; }
-.split-caret { width: 52px; border-radius: 0 11px 11px 0; padding: 0; }
-.split-menu { position: absolute; left: 0; right: 0; top: calc(100% + 8px); z-index: 5; display: flex; flex-direction: column; gap: 2px; padding: 6px;
-  background: var(--pop); border: 1px solid var(--line2); border-radius: 14px; box-shadow: 0 12px 32px rgba(0,0,0,.45); }
-.split-menu button { display: flex; align-items: center; justify-content: space-between; height: 44px; padding: 0 14px; border: 0; border-radius: 10px;
-  background: transparent; color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
-.split-menu button:hover, .split-menu button.on { background: rgba(var(--ink-rgb),.07); }
-.split-menu small { color: var(--muted); font-size: inherit; font-weight: 500; }
-.split-menu button.on svg { color: var(--accent); }
+.dlbtn { display: flex; gap: 4px; padding: 4px; border-radius: 13px; background: var(--accent); }
+.dlbtn .btn.dlbtn-main { flex: 1; min-width: 0; min-height: 40px; margin: 0; padding: 0 8px; border: 0; border-radius: 9px; }
+.dlbtn-main svg { flex: none; }
+.dlbtn-formats { display: flex; padding: 3px; border-radius: 10px; background: color-mix(in srgb, var(--bg) 12%, transparent); }
+.dlbtn-formats button { min-width: 44px; min-height: 34px; padding: 0 6px; border: 0; border-radius: 8px; background: transparent; color: color-mix(in srgb, var(--bg) 78%, transparent); font-family: var(--mono); font-size: 12px; font-weight: 600; }
+.dlbtn-formats button[aria-pressed=true] { background: var(--bg); color: var(--accent); }
+.dlbtn :focus-visible { outline-color: var(--bg); outline-offset: -2px; }
 .big-play { width: 52px; height: 52px; background: var(--accent); color: var(--bg); }
 .big-play:hover { background: var(--accent-hi); }
 .share-home { position: fixed; top: 16px; left: 20px; display: flex; align-items: center; gap: 8px; color: var(--text, inherit); font-weight: 600; font-size: 14px; text-decoration: none; opacity: .85; }
