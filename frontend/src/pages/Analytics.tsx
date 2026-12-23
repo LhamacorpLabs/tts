@@ -5,6 +5,21 @@ import { Avatar } from "../ui";
 type Range = 7 | 30 | 90;
 type Scope = "all" | "me";
 
+const RANGE_KEY = "tts.analyticsRange";
+const SCOPE_KEY = "tts.analyticsScope";
+
+/** A toolbar choice that is remembered in this browser. */
+function useRemembered<T extends string | number>(key: string, options: readonly T[], fallback: T): [T, (v: T) => void] {
+  const [value, setValue] = useState<T>(() => {
+    try { const saved = localStorage.getItem(key); return options.find((o) => String(o) === saved) ?? fallback; } catch { return fallback; }
+  });
+  function choose(next: T) {
+    setValue(next);
+    try { localStorage.setItem(key, String(next)); } catch { /* storage is blocked: the choice lasts until the page is left */ }
+  }
+  return [value, choose];
+}
+
 const n0 = (n: number) => Math.round(n).toLocaleString("en-US");
 const pct = (part: number, whole: number) => (whole ? Math.round((part / whole) * 1000) / 10 : 0);
 const successRate = (t: Pick<StatTotals, "done" | "failed">) => pct(t.done, t.done + t.failed);
@@ -147,8 +162,8 @@ function Seg<T extends string | number>({ label, value, options, onChange }: { l
 }
 
 export default function Analytics({ isAdmin }: { isAdmin: boolean }) {
-  const [days, setDays] = useState<Range>(30);
-  const [scope, setScope] = useState<Scope>("all");
+  const [days, setDays] = useRemembered<Range>(RANGE_KEY, [7, 30, 90], 30);
+  const [scope, setScope] = useRemembered<Scope>(SCOPE_KEY, ["all", "me"], "all");
   const [s, setStats] = useState<Stats | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
