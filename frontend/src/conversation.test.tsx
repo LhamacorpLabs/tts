@@ -6,7 +6,7 @@ import { speakerColors } from "./ui";
 
 const config = {
   kinds: ["preset", "clone"], presets: ["aiden", "ryan"], languages: ["English"], consent_text: "", max_text_chars: 500, max_queued_per_user: 5,
-  conversation_enabled: true, max_conversation_chars: 3000, max_conversation_lines: 40, reference_seconds: { min: 1, max: 30 },
+  max_conversation_chars: 3000, max_conversation_lines: 40, reference_seconds: { min: 1, max: 30 },
 };
 let posted: unknown[] = [];
 const json = (body: unknown, status = 200) =>
@@ -63,15 +63,6 @@ test("a pasted script becomes lines, matching names to voices", async () => {
   await user.click(screen.getByRole("button", { name: "Generate" }));
   expect((posted[0] as { lines: { voice: string; text: string }[] }).lines.map((l) => [l.voice, l.text]))
     .toEqual([["ryan", "One."], ["ryan", "Two."], ["ryan", "Three."]]);
-});
-
-test("accounts without the toggle see only the single-voice editor, even with a conversation draft saved", async () => {
-  config.conversation_enabled = false;
-  localStorage.setItem("tts.draft", JSON.stringify({ mode: "conversation" }));
-  signIn();
-  expect(await screen.findByRole("textbox", { name: "Text" })).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Conversation" })).not.toBeInTheDocument();
-  config.conversation_enabled = true;
 });
 
 test("parseScript keeps unnamed rows with the speaker above and ignores times like 10:30", () => {

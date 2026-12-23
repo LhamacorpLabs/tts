@@ -25,7 +25,7 @@ export interface LibraryVoice {
 export interface Voices { presets: { id: string; name: string }[]; clones: CloneVoice[]; library?: LibraryVoice[]; favorites?: string[] }
 export interface AppConfig {
   kinds: string[]; presets: string[]; languages: string[]; consent_text: string
-  max_text_chars: number; max_queued_per_user: number; conversation_enabled?: boolean; max_conversation_chars: number; max_conversation_lines: number; reference_seconds: { min: number; max: number }
+  max_text_chars: number; max_queued_per_user: number; max_conversation_chars: number; max_conversation_lines: number; reference_seconds: { min: number; max: number }
 }
 export interface Storage { used_bytes: number; quota_bytes: number; breakdown?: { audio: number; voices: number; share_copies: number } }   // quota_bytes 0: no limit
 export interface QueueStatus {

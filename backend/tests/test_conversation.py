@@ -1,26 +1,17 @@
 """A conversation: one job, several lines, each with its own voice."""
 from __future__ import annotations
 
-import dataclasses
 import io
 from datetime import datetime, timedelta, timezone
 
-import pytest
 import soundfile as sf
 
-from app.config import Settings
 from app.watchdog import reap
 
 from .conftest import with_settings
 from .test_flow import add_voice
 
 from fastapi.testclient import TestClient
-
-
-@pytest.fixture
-def settings(settings):
-    """These tests are about how conversations work, so the everyday users get them; the toggle has its own test."""
-    return dataclasses.replace(settings, conversation_roles=("USER",))
 
 
 def line(voice="aiden", text="Hello there.", kind="preset", **extra):
@@ -117,30 +108,6 @@ def test_analytics_counts_each_voice_of_a_conversation(client, tokens):
     stats = client.get("/api/admin/stats?days=7&scope=all", headers=tokens["root"]).json()
     assert stats["kinds"]["conversation"] == 1
     assert sorted((v["name"], v["count"]) for v in stats["voices"]) == [("aiden", 1), ("ryan", 1)]
-
-
-@pytest.mark.parametrize("roles, allowed", [
-    (("TESTER",), {"tester", "mod", "root"}),             # the default: moderators and admins rank above testers
-    (("MODERATOR",), {"mod", "root"}),
-    (("USER", "TESTER"), {"alice", "tester", "mod", "root"}),   # open to everybody
-    ((), set()),                                           # turned off
-])
-def test_who_gets_conversations(settings, world, tokens, roles, allowed):
-    assert Settings.conversation_roles == ("TESTER",)
-    client = TestClient(with_settings(settings, world, conversation_roles=roles))
-    for name in ("alice", "tester", "mod", "root"):
-        assert client.get("/api/config", headers=tokens[name]).json()["conversation_enabled"] is (name in allowed), name
-        assert talk(client, tokens[name], [line()]).status_code == (201 if name in allowed else 403), name
-
-
-def test_losing_the_role_stops_retries(settings, world, tokens):
-    app = with_settings(settings, world, conversation_roles=("TESTER",))
-    client = TestClient(app)
-    job = talk(client, tokens["tester"], [line()]).json()
-    client.post(f"/api/jobs/{job['id']}/cancel", headers=tokens["tester"])
-    world.users["tester"]["roles"] = ["USER"]
-    headers = {"Authorization": f"Bearer {world.issue_token('tester')}"}
-    assert client.post(f"/api/jobs/{job['id']}/retry", headers=headers).status_code == 403
 
 
 def test_a_shared_conversation_lists_each_speaker_once_in_speaking_order(client, tokens, drain):
