@@ -2,6 +2,7 @@ import { CSSProperties, KeyboardEvent, useState } from "react";
 import LanguagePicker from "./LanguagePicker";
 import { AppConfig, Job, NewConversation, splitVoice } from "../api";
 import { Icon, SUBMIT_KEYS, speakerPalette } from "../ui";
+import TonePicker from "./TonePicker";
 import VoiceBar, { VoiceOption } from "./VoiceBar";
 
 // `voice` is "preset:aiden" or "clone:<id>", as in the single-voice editor; empty until one is picked.
@@ -120,7 +121,10 @@ export default function ConversationEditor({ config, draft, onChange, options, o
             <div className="script-tone">
               {voice.startsWith("clone:")
                 ? <span className="muted small">Cloned voice: no tone</span>
-                : <input value={line.tone} placeholder="Tone (optional)" aria-label={`Tone of line ${i + 1}`} onChange={(e) => patch(line.id, { tone: e.target.value })} />}
+                : <div className="tonefield">
+                    <input value={line.tone} placeholder="Tone (optional)" aria-label={`Tone of line ${i + 1}`} onChange={(e) => patch(line.id, { tone: e.target.value })} />
+                    <TonePicker label={`Tone presets for line ${i + 1}`} value={line.tone} onChange={(tone) => patch(line.id, { tone })} />
+                  </div>}
             </div>
             <button type="button" className="icon-btn" aria-label={`Remove line ${i + 1}`} disabled={lines.length === 1}
               onClick={() => onChange({ gap, lines: lines.filter((l) => l.id !== line.id) })}><Icon name="x" /></button>

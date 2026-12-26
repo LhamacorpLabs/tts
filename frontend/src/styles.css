@@ -920,6 +920,15 @@ h1 { font-size: 28px; font-weight: 650; letter-spacing: -.025em; line-height: 1.
 }
 @media (pointer: coarse), (max-width: 700px) { .langpick .menu button { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .langpick .chip svg:last-child { transition: none; } }
+/* the tone presets: the menu hangs from the whole field, not from its small button */
+.tonefield { position: relative; }
+.langpick.tonepick { position: static; flex: none; }
+.langpick.tonepick .menu { left: auto; right: 0; }
+.chip .tonepick { margin: -6px -10px -6px 0; }
+.script-tone .tonefield { flex: 1; min-width: 0; }
+.script-tone .tonefield input { padding-right: 44px; }
+.script-tone .tonepick .icon-btn { position: absolute; top: 0; right: 0; width: 44px; height: 44px; }
+@media (max-width: 700px) { .toolbar .tonefield > svg { display: none; } }
 
 /* share dialog on phones */
 @media (pointer: coarse), (max-width: 600px) {

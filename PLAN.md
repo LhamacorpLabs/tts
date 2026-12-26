@@ -35,7 +35,7 @@ Verified end to end on the real servers: sign in through the login page, a prese
 
 ## Open questions and known gaps
 
-- Tone instructions for preset voices are wired up but not yet confirmed by ear on the real GPU.
+- Tone instructions work on the real GPU (crying confirmed by ear with aiden), but need a full description: "Deep crying" did nothing. The other tone presets in `frontend/src/tonePresets.ts` have not been checked by ear.
 - The fp32 0.6B cloning model has not been confirmed on the GTX 1070.
 - SMQ and IAM images are arm64-only.
 - The login page only redirects back to hosts on its allowlist (`localhost`, `*.lhamacorp.com`, ...), so the frontend must be opened on such a hostname, not a bare IP.
