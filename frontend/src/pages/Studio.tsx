@@ -12,6 +12,7 @@ import EffectsPanel from "../components/EffectsPanel";
 import ConversationEditor, { ScriptDraft, draftFromJob, loadScript, saveScript } from "../components/ConversationEditor";
 import { GenRing, GenWave } from "../components/GenProgress";
 import LanguagePicker from "../components/LanguagePicker";
+import TonePicker from "../components/TonePicker";
 import { Avatar, AvatarStack, Icon, IconName, SUBMIT_KEYS, Wave, fmtDuration, speakerColors, speakersOf } from "../ui";
 import { useAudioPlayer } from "../useAudioPlayer";
 import { usePoll } from "../usePoll";
@@ -292,10 +293,11 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
           <div className="toolbar">
             <LanguagePicker value={language} options={config.languages} onChange={setLanguage} />
             {isPreset && (
-              <label className="chip grow">
+              <div className="chip grow tonefield">
                 <Icon name="spark" size={15} />
                 <input value={instruct} onChange={(e) => setInstruct(e.target.value)} placeholder="Tone, e.g. angry, or calm and warm (optional)" aria-label="Tone" />
-              </label>
+                <TonePicker value={instruct} onChange={setInstruct} />
+              </div>
             )}
             <button className={`btn small clear${canClear ? " show" : ""}`} onClick={clearText} disabled={!canClear} aria-hidden={!canClear} aria-label="Clear text">
               <Icon name="x" size={14} />Clear

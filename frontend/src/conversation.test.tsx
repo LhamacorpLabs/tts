@@ -2,6 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "./App";
 import { parseScript } from "./components/ConversationEditor";
+import { TONE_PRESETS } from "./tonePresets";
 import { speakerColors } from "./ui";
 
 const config = {
@@ -53,6 +54,23 @@ test("sends the lines of a conversation, alternating voices until others are pic
     { kind: "preset", voice: "aiden", text: "Hi there.", instruct: "excited" },
     { kind: "preset", voice: "ryan", text: "Hello." },
   ] }]);
+});
+
+test("a tone preset fills in the full instruction, for one voice and for a line", async () => {
+  const crying = TONE_PRESETS.find((t) => t.name === "Crying")!.instruct;
+  const user = await open();
+  await user.type(screen.getByRole("textbox", { name: "Text of line 1" }), "Oh no.");
+  await user.click(await screen.findByRole("button", { name: "Tone presets for line 1" }));
+  await user.click(screen.getByRole("menuitemradio", { name: "Crying" }));
+  await user.click(screen.getByRole("button", { name: "Generate" }));
+  await user.click(screen.getByRole("button", { name: "Single voice" }));
+  await user.type(screen.getByRole("textbox", { name: "Text" }), "Oh no.");
+  await user.click(screen.getByRole("button", { name: "Tone presets" }));
+  await user.click(screen.getByRole("menuitemradio", { name: "Crying" }));
+  expect(screen.getByRole("textbox", { name: "Tone" })).toHaveValue(crying);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Generate" })).toBeEnabled());
+  await user.click(screen.getByRole("button", { name: "Generate" }));
+  expect(posted).toMatchObject([{ lines: [{ instruct: crying }] }, { voice: "aiden", instruct: crying }]);
 });
 
 test("a pasted script becomes lines, matching names to voices", async () => {
