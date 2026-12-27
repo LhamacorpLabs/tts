@@ -46,7 +46,7 @@ updates:
       - dependency-name: torchaudio
 
   - package-ecosystem: docker
-    directories: [/backend, /frontend, /gpu-worker]
+    directories: [/backend, /frontend]
     schedule:
       interval: weekly
     groups:
@@ -56,6 +56,15 @@ updates:
       # Stay on LTS Node; skip odd-numbered/non-LTS majors
       - dependency-name: node
         update-types: [version-update:semver-major]
+
+  - package-ecosystem: docker
+    directory: /gpu-worker
+    schedule:
+      interval: weekly
+    ignore:
+      # The Python version must have builds of the pinned torch; upgrade by hand together with torch
+      - dependency-name: python
+        update-types: [version-update:semver-major, version-update:semver-minor]
 
   - package-ecosystem: github-actions
     directory: /
