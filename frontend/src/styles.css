@@ -974,18 +974,37 @@ h1 { font-size: 28px; font-weight: 650; letter-spacing: -.025em; line-height: 1.
 .verify .account-card { text-align: left; }
 
 /* The sidebar as a rail of icons. The phone layout has its own bars, so it has no such choice. */
-.side-toggle { color: var(--muted); } .side-toggle svg { transform: rotate(90deg); } .sidebar.collapsed .side-toggle svg { transform: rotate(-90deg); }
 @media (max-width: 700px), (max-height: 500px) and (pointer: coarse) { .sidebar .side-toggle { display: none; } }
 @media (min-width: 701px) and (min-height: 501px), (min-width: 701px) and (pointer: fine) {
-  .sidebar.collapsed { flex-basis: 68px; padding-left: 10px; padding-right: 10px; overflow: visible; z-index: 10; }
-  .sidebar.collapsed .brand { justify-content: center; padding-left: 0; padding-right: 0; }
-  .sidebar.collapsed .brand > span:not(.mark), .sidebar.collapsed .who-me, .sidebar.collapsed .me > svg, .sidebar.collapsed .storage-side, .sidebar.collapsed .qrow, .sidebar.collapsed .qbar { display: none; }
-  .sidebar.collapsed .navtext { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .sidebar.collapsed .navlink { justify-content: center; padding: 0; position: relative; }
+  /* Icons sit at the same spot in both widths, so only the width and the words move. */
+  .sidebar { --slide: .28s cubic-bezier(.2,.8,.2,1); min-width: 0; overflow-x: hidden; transition: flex-basis var(--slide); }
+  .side-head { position: relative; flex: none; height: 32px; margin-bottom: 22px; transition: height var(--slide); }
+  .side-head .brand { padding: 0 0 0 2px; white-space: nowrap; }
+  .side-head .brand > span:not(.mark) { transition: opacity .2s .08s; }
+  .side-head .brand b .beta { margin-left: 6px; }
+  .side-toggle { position: absolute; top: 0; left: calc(100% - 32px); width: 32px; height: 32px; min-width: 0; min-height: 0; color: var(--muted); transition: top var(--slide), left var(--slide), background-color .15s, color .15s; }
+  .side-toggle:hover { color: var(--text); }
+  .sidebar .navlink { position: relative; flex: none; padding: 0 9px; white-space: nowrap; overflow: hidden; }
+  .sidebar .navlink svg { flex: none; }
+  .navtext { transition: opacity .2s .08s; }
+  .sidebar .navlabel.admin { position: relative; white-space: nowrap; transition: color .2s; }
+  .navlabel.admin::after { content: ""; position: absolute; left: 8px; width: 20px; bottom: 13px; border-top: 1px solid var(--line); opacity: 0; transition: opacity .2s; }
+  .sidebar .status { white-space: nowrap; transition: padding var(--slide), margin var(--slide); }
+  .status .statusline, .status .muted { transition: color .2s .08s; }
+  .status .qrow, .status .qbar, .status .storage-side { max-height: 80px; transition: max-height var(--slide), margin var(--slide), padding var(--slide), opacity .2s, visibility 0s; }
+  .sidebar .me { overflow: hidden; transition: padding var(--slide), background-color .15s; }
+  .me .who-me, .me > svg { white-space: nowrap; transition: opacity .2s .08s; }
+
+  .sidebar.collapsed { flex-basis: 68px; }
+  .sidebar.collapsed .side-head { height: 72px; }
+  .sidebar.collapsed .side-toggle { top: 40px; left: 2px; }
+  .sidebar.collapsed .brand > span:not(.mark), .sidebar.collapsed .navtext, .sidebar.collapsed .me .who-me, .sidebar.collapsed .me > svg { opacity: 0; transition-delay: 0s; }
   .sidebar.collapsed .badge { position: absolute; top: 0; right: 0; margin: 0; padding: 0 5px; }
-  .sidebar.collapsed .navlabel.admin { font-size: 0; padding: 0; margin: 10px 8px; border-top: 1px solid var(--line); }
-  .sidebar.collapsed .status { margin-top: 0; padding: 12px 0; font-size: 0; }
-  .sidebar.collapsed .statusline { justify-content: center; gap: 0; font-size: 0; } .sidebar.collapsed .statusline span:not(.dot) { font-size: 0; }
-  .sidebar.collapsed .me { justify-content: center; padding: 6px 0; }
-  .sidebar.collapsed .menu.usermenu { right: auto; width: 220px; }
+  .sidebar.collapsed .navlabel.admin { color: transparent; } .sidebar.collapsed .navlabel.admin::after { opacity: 1; }
+  .sidebar.collapsed .status { margin-top: 0; padding-right: 0; overflow: hidden; }
+  .sidebar.collapsed .statusline, .sidebar.collapsed .status .muted { color: transparent; transition-delay: 0s; }
+  .sidebar.collapsed .qrow, .sidebar.collapsed .qbar, .sidebar.collapsed .storage-side { max-height: 0; margin-top: 0; margin-bottom: 0; padding-top: 0; padding-bottom: 0; border-top-width: 0; overflow: hidden; opacity: 0; visibility: hidden; transition: max-height var(--slide), margin var(--slide), padding var(--slide), opacity .15s, visibility 0s .28s; }
+  .sidebar.collapsed .me { padding-left: 0; padding-right: 0; }
+  .sidebar.collapsed .menu.usermenu { position: fixed; left: 12px; right: auto; bottom: 76px; width: 220px; }
 }
+@media (prefers-reduced-motion: reduce) { .sidebar, .sidebar * { transition: none !important; } }
