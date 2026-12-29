@@ -220,6 +220,7 @@ def test_deleting_the_job_removes_its_links_and_files(app, client, tokens, drain
     copy = app.state.store.get_share(link)["audio_path"]
     assert copy
     assert client.delete(f"/api/jobs/{job_id}", headers=tokens["alice"]).status_code == 204
+    assert client.delete(f"/api/trash/{job_id}", headers=tokens["alice"]).status_code == 204
     assert client.get(f"/api/public/{link}").status_code == 404
     assert app.state.store.get_share(link) is None
     assert not __import__("pathlib").Path(copy).exists()

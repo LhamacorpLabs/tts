@@ -79,6 +79,7 @@ class Settings:
     token_cache_seconds: int = 60
     max_ref_bytes: int = 10_000_000
     storage_quota_bytes: int = 100_000_000   # per user, the same for everyone; 0 = no limit
+    trash_retention_days: float = 7.0        # deleted jobs stay in the Trash this long; 0 = until emptied
     min_ref_seconds: float = 1.0
     max_ref_seconds: float = 30.0
     consent_text: str = CONSENT_TEXT
@@ -137,4 +138,5 @@ class Settings:
             max_conversation_lines=int(env.get("MAX_CONVERSATION_LINES", "40")),
             max_queued_per_user=int(env.get("MAX_QUEUED_PER_USER", "5")),
             storage_quota_bytes=int(float(env.get("STORAGE_QUOTA_MB", "100")) * 1_000_000),
+            trash_retention_days=float(env.get("TRASH_RETENTION_DAYS", "7")),
         )

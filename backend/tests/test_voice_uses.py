@@ -19,8 +19,12 @@ def test_counts_each_job_once_per_voice_and_forgets_deleted_jobs(tmp_path):
     talk = add(store, "conversation", "", conversation(("clone", "v1"), ("clone", "v1"), ("clone", "v2"), ("preset", "v3")))
     add(store, "preset", "v1")
     assert store.voice_uses(["v1", "v2", "v3"]) == {"v1": 2, "v2": 1}
-    store.delete_job(single)
-    store.delete_job(talk)
+    for job_id in (single, talk):
+        store.cancel(job_id)
+        store.trash_job(job_id)
+    assert store.voice_uses(["v1", "v2"]) == {}                 # in the Trash already stops counting
+    for job_id in (single, talk):
+        store.delete_job(job_id)
     assert store.voice_uses(["v1", "v2"]) == {}
 
 

@@ -12,6 +12,7 @@ import math
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
+from . import trash
 from .config import Settings
 from .db import Store
 
@@ -65,4 +66,8 @@ def reap(store: Store, settings: Settings, now: datetime | None = None) -> int:
     for row in store.purge_transcriptions((now - timedelta(hours=1)).isoformat(timespec="microseconds")):
         if row["audio_path"]:
             Path(row["audio_path"]).unlink(missing_ok=True)
+    if settings.trash_retention_days > 0:
+        cutoff = (now - timedelta(days=settings.trash_retention_days)).isoformat(timespec="microseconds")
+        if removed := trash.purge(store, settings, store.trashed_ids(before=cutoff)):
+            log.info("removed %d job(s) that had been in the Trash too long", removed)
     return failed
