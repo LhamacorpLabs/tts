@@ -33,6 +33,16 @@ interface Draft { voice: string; language: string; instruct: string; text: strin
 function loadDraft(): Partial<Draft> {
   try { return JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "{}") ?? {}; } catch { return {}; }
 }
+// What each editor held when it was last loaded from a job or generated. Anything else typed there is unsaved.
+const SAVED_KEY = "tts.saved";
+type Saved = Partial<Record<Draft["mode"], string>>;
+function loadSaved(): Saved {
+  try { return JSON.parse(localStorage.getItem(SAVED_KEY) ?? "{}") ?? {}; } catch { return {}; }
+}
+// Empty when there are no words to lose.
+const singleKey = (voice: string, instruct: string, text: string) => (text.trim() ? JSON.stringify([voice, instruct, text]) : "");
+const scriptKey = (d: ScriptDraft) => (d.lines.some((l) => l.text.trim()) ? JSON.stringify(d.lines.map((l) => [l.voice, l.text, l.tone])) : "");
+interface Replaced extends Draft { kind: Draft["mode"]; script: ScriptDraft; loadedId: string | null }
 const OPEN_KEY = "tts.editorOpen";
 function loadOpen(): boolean {
   try { return localStorage.getItem(OPEN_KEY) === "true"; } catch { return false; }
@@ -85,11 +95,17 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const storage = useStorage();
   const [all, setAll] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [pickedId, setPickedId] = useState<string | null>(null);   // a clicked row with no audio: highlighted, but not for effects
+  const select = (id: string) => { setSelectedId(id); setPickedId(null); };
+  const [loadedId, setLoadedId] = useState<string | null>(null);   // the job the editor was filled from
+  const [saved, setSaved] = useState(loadSaved);
+  useEffect(() => { try { localStorage.setItem(SAVED_KEY, JSON.stringify(saved)); } catch { /* storage unavailable */ } }, [saved]);
+  const [replaced, setReplaced] = useState<Replaced | null>(null);   // the unsaved draft a click took the place of
   const [filter, setFilter] = useState<Filter>("all");
   const [pendingDelete, setPendingDelete] = useState<Job | null>(null);
   const phone = useIsPhone();   // on a phone the row actions collapse into a "more" menu
   const drawer = useDrawer("tts.fxHidden");
-  const openFx = (id: string) => { setSelectedId(id); drawer.show(); };
+  const openFx = (id: string) => { select(id); drawer.show(); };
   const [sharing, setSharing] = useState<Job | null>(null);
   const [downloading, setDownloading] = useState<Job | null>(null);
   const [liveFx, setLiveFx] = useState<{ id: string | null; fx: Effects }>({ id: null, fx: NEUTRAL_EFFECTS });   // the sliders, for the clip they are set on
@@ -200,31 +216,64 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const storageFull = !all && storageLevel(storage) === "full";
   const canGenerate = !busy && !!text.trim() && !!voiceId && !atLimit && !storageFull;
   const selected = jobs.find((j) => j.id === selectedId && j.state === "done") ?? jobs.find((j) => j.state === "done") ?? null;
+  const highlightedId = jobs.some((j) => j.id === pickedId) ? pickedId : selected?.id;
+  const editorKey = (m: Draft["mode"]) => (m === "single" ? singleKey(voice, instruct, text) : scriptKey(script));
+  // Offered only while what was loaded is untouched, so that Undo never throws away newer typing.
+  const canUndo = !!replaced && editorKey(replaced.kind) === saved[replaced.kind];
   const onFxChange = useCallback((fx: Effects) => setLiveFx({ id: selected?.id ?? null, fx }), [selected?.id]);
 
+  function markGenerated(kind: Draft["mode"], key: string) {
+    setSaved((s) => ({ ...s, [kind]: key }));
+    setLoadedId(null); setReplaced(null);
+  }
   async function generate() {
     if (!canGenerate) return;
     setBusy(true); setError("");
+    const sent = singleKey(voice, instruct, text);
     try {
       await createJob({ kind, voice: voiceId, text, language, ...(isPreset && instruct.trim() ? { instruct: instruct.trim() } : {}) });
+      markGenerated("single", sent);
       await refresh();
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   async function generateConversation(lines: Parameters<typeof createConversation>[0]["lines"]) {
     setBusy(true); setError("");
+    const sent = scriptKey(script);
     try {
       await createConversation({ kind: "conversation", language, gap_seconds: script.gap, lines });
+      markGenerated("conversation", sent);
       await refresh();
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   function clearText() { setText(""); setInstruct(""); textRef.current?.focus(); }
   const canClear = !!text || (isPreset && !!instruct);
   const onKey = (e: KeyboardEvent) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); generate(); } };
-  function editJob(j: Job) {
+  function loadJob(j: Job) {
+    if (j.state === "done") select(j.id); else setPickedId(j.id);
+    const kind: Draft["mode"] = j.kind === "conversation" ? "conversation" : "single";
+    const current = editorKey(kind);
+    setMode(kind);
+    if (j.id === loadedId && current) return;   // already in the editor; keep what was changed since
+    if (current && current !== saved[kind]) setReplaced({ kind, voice, language, instruct, text, mode, script, loadedId });
+    else if (!canUndo) setReplaced(null);
+    setLoadedId(j.id);
     setLanguage(j.language);
-    if (j.kind === "conversation") { setScript(draftFromJob(j)); setMode("conversation"); }
-    else { setVoice(`${j.kind}:${j.voice}`); setInstruct(j.instruct ?? ""); setText(j.text); setMode("single"); setOpen(true); }
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (kind === "conversation") {
+      const next = draftFromJob(j);
+      setScript(next);
+      setSaved((s) => ({ ...s, conversation: scriptKey(next) }));
+    } else {
+      const next = `${j.kind}:${j.voice}`;
+      setVoice(next); setInstruct(j.instruct ?? ""); setText(j.text);
+      setSaved((s) => ({ ...s, single: singleKey(next, j.instruct ?? "", j.text) }));
+      if (textRef.current) textRef.current.scrollTop = 0;
+    }
+  }
+  function undoReplace() {
+    if (!replaced) return;
+    if (replaced.kind === "single") { setVoice(replaced.voice); setInstruct(replaced.instruct); setText(replaced.text); }
+    else setScript(replaced.script);
+    setLanguage(replaced.language); setMode(replaced.mode); setLoadedId(replaced.loadedId); setReplaced(null);
   }
   async function act(fn: () => Promise<unknown>) {
     try { await fn(); await refresh(); } catch (e) { setError((e as Error).message); }
@@ -247,7 +296,6 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
       items.push({ label: "Download", iconName: "download", onSelect: () => setDownloading(j),
         inline: { className: "icon-btn", title: "Download" } });
     }
-    items.push({ label: "Edit", iconName: "edit", onSelect: () => editJob(j) });
     if (j.state === "failed" || j.state === "cancelled") {
       items.push({ label: "Retry", iconName: "retry", onSelect: () => act(() => retryJob(j.id)),
         inline: { className: "btn small", title: "Run this again", text: "Retry", iconSize: 14 } });
@@ -311,6 +359,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
           </div>
         </div>
         )}
+        {canUndo && <p className="muted small" role="status">Draft replaced · <button type="button" className="textbtn" onClick={undoReplace}>Undo</button></p>}
         {atLimit && <p className="muted">You have {config.max_queued_per_user} jobs waiting; wait for one to finish.</p>}
         {storageFull && <p className="muted">Your storage is full. Delete some audio to make room.</p>}
         {(error || player.error) && <p className="error" role="alert">{error || player.error}</p>}
@@ -333,7 +382,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
             {jobs.map((j) => {
               const items = rowItems(j);
               return (
-                <div key={j.id} className={`job ${j.state} ${selected?.id === j.id ? "selected" : ""}`}>
+                <div key={j.id} className={`job ${j.state} ${highlightedId === j.id ? "selected" : ""}`}>
                   {j.state === "done" && j.audio_url ? (
                     <button className="play" aria-label={`${player.playing === j.id ? "Pause" : "Play"} ${j.voice_label}`}
                       onClick={() => player.toggle(j.id, j.audio_url!)}><Icon name={player.playing === j.id ? "pause" : "play"} size={12} /></button>
@@ -342,9 +391,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
                   <span className="who">{j.lines
                     ? <AvatarStack speakers={speakersOf(j.lines, imageFor)} />
                     : <Avatar name={j.voice_label} src={j.kind === "clone" ? imageFor(j.voice) : null} />}<span className="ellip">{j.voice_label}</span></span>
-                  {j.state === "done"
-                    ? <button className="excerpt" title={j.text} aria-pressed={selected?.id === j.id} onClick={() => setSelectedId(j.id)}>{j.text}</button>
-                    : <span className="excerpt" tabIndex={0} title={j.text}>{j.state === "failed" ? j.error : j.text}</span>}
+                  <button type="button" className="excerpt" title={j.text} aria-pressed={highlightedId === j.id} onClick={() => loadJob(j)}>{j.state === "failed" ? j.error : j.text}</button>
                   <CopyTextButton className="copy-text" text={j.text} label={`Copy text of ${j.voice_label}`} onFail={setError} />
                   {j.state === "running" && <GenWave id={j.id} done={j.progress.done} total={j.progress.total} />}
                   {j.state === "done" && <Wave seed={j.id} peaks={j.peaks} play={j.audio_url ? { player, id: j.id, path: j.audio_url } : undefined} count={22} amp={9} colors={j.lines && speakerColors(j.lines, 22)} />}
@@ -388,7 +435,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
       </section>
 
       <Drawer drawer={drawer} label="Effects">
-        <EffectsPanel key={selected?.id ?? "none"} job={selected} imageFor={imageFor} onClose={drawer.hide} onChange={onFxChange} onSaved={(clip) => { setSelectedId(clip.id); void refresh(); }} />
+        <EffectsPanel key={selected?.id ?? "none"} job={selected} imageFor={imageFor} onClose={drawer.hide} onChange={onFxChange} onSaved={(clip) => { select(clip.id); void refresh(); }} />
       </Drawer>
       {pendingDelete && (
         <ConfirmDialog title="Delete this generation?" onCancel={() => setPendingDelete(null)}

@@ -371,3 +371,46 @@ test("known addresses are not 404s", async () => {
   await user.click(await screen.findByRole("button", { name: "Voices" }));
   expect(screen.queryByText("This page went silent")).not.toBeInTheDocument();
 });
+
+const clip = (id: string, text: string, extra = {}) => ({ id, kind: "preset", voice: "aiden", voice_label: "aiden", text, language: "English", instruct: null,
+  state: "done", error: null, duration_seconds: 1, created_at: "", owner: "alice", progress: { done: 0, total: 0 }, ...extra });
+
+test("clicking a job puts it in the editor, and Undo brings an unsaved draft back", async () => {
+  jobs = [clip("a", "first clip"), clip("b", "second clip", { language: "German" }), clip("c", "broken clip", { state: "failed", error: "GPU went away" })];
+  const user = await signIn();
+  const box = await screen.findByLabelText("Text");
+  await user.type(box, "half written");
+  await user.click(await screen.findByRole("button", { name: "first clip" }));
+  expect(box).toHaveValue("first clip");
+  await user.click(screen.getByRole("button", { name: "second clip" }));   // nothing unsaved here; the first draft is still on offer
+  expect(box).toHaveValue("second clip");
+  await user.click(screen.getByRole("button", { name: "Undo" }));
+  expect(box).toHaveValue("half written");
+  await user.click(screen.getByRole("button", { name: "GPU went away" }));
+  expect(box).toHaveValue("broken clip");
+});
+
+test("clicking the job already in the editor keeps the changes, and untouched jobs switch without an Undo", async () => {
+  jobs = [clip("a", "first clip"), clip("b", "second clip")];
+  const user = await signIn();
+  const box = await screen.findByLabelText("Text");
+  await user.click(await screen.findByRole("button", { name: "first clip" }));
+  await user.click(screen.getByRole("button", { name: "second clip" }));
+  expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+  await user.type(box, " changed");
+  await user.click(screen.getByRole("button", { name: "second clip" }));
+  expect(box).toHaveValue("second clip changed");
+  await user.click(screen.getByRole("button", { name: "first clip" }));
+  await user.type(box, "!");   // newer typing: Undo would throw it away, so it is withdrawn
+  expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+});
+
+test("the sidebar collapses, keeps its link names, and stays that way", async () => {
+  const user = await signIn();
+  await user.click(await screen.findByRole("button", { name: "Collapse sidebar" }));
+  expect(screen.getByRole("button", { name: "Voices" })).toHaveAttribute("title", "Voices");
+  cleanup();
+  await signIn();
+  await user.click(await screen.findByRole("button", { name: "Expand sidebar" }));
+  expect(screen.getByRole("button", { name: "Voices" })).not.toHaveAttribute("title");
+});

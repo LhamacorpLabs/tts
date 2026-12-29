@@ -972,3 +972,20 @@ h1 { font-size: 28px; font-weight: 650; letter-spacing: -.025em; line-height: 1.
 .tokenline { display: flex; align-items: center; gap: 8px; }
 .tokenline code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 12px; }
 .verify .account-card { text-align: left; }
+
+/* The sidebar as a rail of icons. The phone layout has its own bars, so it has no such choice. */
+.side-toggle { color: var(--muted); } .side-toggle svg { transform: rotate(90deg); } .sidebar.collapsed .side-toggle svg { transform: rotate(-90deg); }
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) { .sidebar .side-toggle { display: none; } }
+@media (min-width: 701px) and (min-height: 501px), (min-width: 701px) and (pointer: fine) {
+  .sidebar.collapsed { flex-basis: 68px; padding-left: 10px; padding-right: 10px; overflow: visible; z-index: 10; }
+  .sidebar.collapsed .brand { justify-content: center; padding-left: 0; padding-right: 0; }
+  .sidebar.collapsed .brand > span:not(.mark), .sidebar.collapsed .who-me, .sidebar.collapsed .me > svg, .sidebar.collapsed .storage-side, .sidebar.collapsed .qrow, .sidebar.collapsed .qbar { display: none; }
+  .sidebar.collapsed .navtext { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .sidebar.collapsed .navlink { justify-content: center; padding: 0; position: relative; }
+  .sidebar.collapsed .badge { position: absolute; top: 0; right: 0; margin: 0; padding: 0 5px; }
+  .sidebar.collapsed .navlabel.admin { font-size: 0; padding: 0; margin: 10px 8px; border-top: 1px solid var(--line); }
+  .sidebar.collapsed .status { margin-top: 0; padding: 12px 0; font-size: 0; }
+  .sidebar.collapsed .statusline { justify-content: center; gap: 0; font-size: 0; } .sidebar.collapsed .statusline span:not(.dot) { font-size: 0; }
+  .sidebar.collapsed .me { justify-content: center; padding: 6px 0; }
+  .sidebar.collapsed .menu.usermenu { right: auto; width: 220px; }
+}
