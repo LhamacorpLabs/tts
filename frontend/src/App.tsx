@@ -67,11 +67,20 @@ function UserMenu({ shownName, avatar, admin, onAccount, onSignOut }: { shownNam
   );
 }
 
+const COLLAPSED_KEY = "tts.sidebarCollapsed";
+function loadCollapsed(): boolean {
+  try { return localStorage.getItem(COLLAPSED_KEY) === "true"; } catch { return false; }
+}
+
 function Sidebar({ page, setPage, session, onSignOut, profileVersion, mode }: { page: Page; setPage: (p: Page) => void; session: Session; onSignOut: () => void; profileVersion: number; mode: Mode }) {
   const [queue, setQueue] = useState<QueueStatus | null>(null);
   usePoll(async () => setQueue(await getQueue()), 5000);
   const storage = useStorage();
   usePoll(reloadStorage, 15000);
+  const [collapsed, setCollapsed] = useState(loadCollapsed);
+  useEffect(() => { try { localStorage.setItem(COLLAPSED_KEY, String(collapsed)); } catch { /* storage unavailable */ } }, [collapsed]);
+  const tip = (label: string) => (collapsed ? label : undefined);   // the words are hidden, so say them on hover
+  const toggle = collapsed ? "Expand sidebar" : "Collapse sidebar";
   const waiting = queue ? queue.queue.available + queue.queue.inFlight : 0;
 
   const { avatar, displayName } = useProfile(session.token, profileVersion, mode);
@@ -82,19 +91,22 @@ function Sidebar({ page, setPage, session, onSignOut, profileVersion, mode }: { 
   const busy = queue ? Math.round((queue.queue.inFlight / Math.max(waiting, 1)) * 100) : 0;
 
   return (
-    <aside className="sidebar">
+    <aside className={`sidebar${collapsed ? " collapsed" : ""}`}>
       <a className="brand" href="/" aria-label="TTS Studio home" onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; e.preventDefault(); setPage("studio"); }}><Mark /><span><b>TTS Studio<em className="beta" title="Beta: still in development, some features may change or be missing">Beta</em></b><small>Text to speech</small></span></a>
       <nav aria-label="Main">
-        <button className={`navlink ${page === "studio" ? "active" : ""}`} onClick={() => setPage("studio")}>
-          <Icon name="mic" size={18} />Studio{waiting > 0 && <span className="badge mono" aria-hidden="true">{waiting}</span>}</button>
-        <button className={`navlink ${page === "voices" || page === "library" ? "active" : ""}`} onClick={() => setPage("voices")}><Icon name="users" size={18} />Voices</button>
+        <button className={`navlink ${page === "studio" ? "active" : ""}`} title={tip("Studio")} onClick={() => setPage("studio")}>
+          <Icon name="mic" size={18} /><span className="navtext">Studio</span>{waiting > 0 && <span className="badge mono" aria-hidden="true">{waiting}</span>}</button>
+        <button className={`navlink ${page === "voices" || page === "library" ? "active" : ""}`} title={tip("Voices")} onClick={() => setPage("voices")}><Icon name="users" size={18} /><span className="navtext">Voices</span></button>
         {canManageGpus && <div className="navlabel admin">Admin</div>}
-        {canManageGpus && <button className={`navlink ${page === "analytics" ? "active" : ""}`} onClick={() => setPage("analytics")}><Icon name="chart" size={18} />Analytics</button>}
-        {canManageGpus && <button className={`navlink ${page === "gpus" ? "active" : ""}`} onClick={() => setPage("gpus")}><Icon name="server" size={18} />GPUs</button>}
-        {mode === "standalone" && session.roles.includes("ADMIN") && <button className={`navlink ${page === "users" ? "active" : ""}`} onClick={() => setPage("users")}><Icon name="user" size={18} />Users</button>}
+        {canManageGpus && <button className={`navlink ${page === "analytics" ? "active" : ""}`} title={tip("Analytics")} onClick={() => setPage("analytics")}><Icon name="chart" size={18} /><span className="navtext">Analytics</span></button>}
+        {canManageGpus && <button className={`navlink ${page === "gpus" ? "active" : ""}`} title={tip("GPUs")} onClick={() => setPage("gpus")}><Icon name="server" size={18} /><span className="navtext">GPUs</span></button>}
+        {mode === "standalone" && session.roles.includes("ADMIN") && <button className={`navlink ${page === "users" ? "active" : ""}`} title={tip("Users")} onClick={() => setPage("users")}><Icon name="user" size={18} /><span className="navtext">Users</span></button>}
       </nav>
       <span className="spacer" />
-      <div className="status">
+      <button type="button" className="navlink side-toggle" title={tip(toggle)} onClick={() => setCollapsed((c) => !c)}>
+        <Icon name="chevron" size={18} /><span className="navtext">{toggle}</span>
+      </button>
+      <div className="status" title={tip(!queue ? "Checking the GPU" : online ? `GPU online · ${waiting} waiting` : "GPU offline")}>
         <div role="status">
         {!queue ? <span className="muted">Checking the GPU…</span> : (
           <>

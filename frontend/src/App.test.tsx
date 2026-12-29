@@ -404,3 +404,13 @@ test("clicking the job already in the editor keeps the changes, and untouched jo
   await user.type(box, "!");   // newer typing: Undo would throw it away, so it is withdrawn
   expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
 });
+
+test("the sidebar collapses, keeps its link names, and stays that way", async () => {
+  const user = await signIn();
+  await user.click(await screen.findByRole("button", { name: "Collapse sidebar" }));
+  expect(screen.getByRole("button", { name: "Voices" })).toHaveAttribute("title", "Voices");
+  cleanup();
+  await signIn();
+  await user.click(await screen.findByRole("button", { name: "Expand sidebar" }));
+  expect(screen.getByRole("button", { name: "Voices" })).not.toHaveAttribute("title");
+});
