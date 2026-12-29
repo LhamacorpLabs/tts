@@ -8,7 +8,7 @@ export interface Job {
   id: string; kind: "preset" | "clone" | "conversation"; voice: string; voice_label: string; text: string; language: string
   instruct: string | null; state: "queued" | "running" | "done" | "failed" | "cancelled"; error: string | null
   duration_seconds: number | null; created_at: string; owner: string
-  favorite?: boolean; size_bytes?: number | null; progress: { done: number; total: number }; audio_url?: string; peaks?: number[] | null; shares?: number
+  favorite?: boolean; deleted_at?: string | null; size_bytes?: number | null; progress: { done: number; total: number }; audio_url?: string; peaks?: number[] | null; shares?: number
 }
 export type Visibility = "private" | "link" | "public"
 export interface CloneVoice {
@@ -26,8 +26,9 @@ export interface Voices { presets: { id: string; name: string }[]; clones: Clone
 export interface AppConfig {
   kinds: string[]; presets: string[]; languages: string[]; consent_text: string
   max_text_chars: number; max_queued_per_user: number; max_conversation_chars: number; max_conversation_lines: number; reference_seconds: { min: number; max: number }
+  trash_retention_days?: number   // 0: kept until emptied
 }
-export interface Storage { used_bytes: number; quota_bytes: number; breakdown?: { audio: number; voices: number; share_copies: number } }   // quota_bytes 0: no limit
+export interface Storage { used_bytes: number; quota_bytes: number; breakdown?: { audio: number; voices: number; share_copies: number; trash?: number } }   // quota_bytes 0: no limit
 export interface QueueStatus {
   queue: { available: number; inFlight: number; delayed: number }; loaded: string | null; gpu?: boolean
   workers?: { online: number; total: number }
@@ -97,7 +98,7 @@ export const setVoiceFavorite = async (voice: string, favorite: boolean) => {
 export const splitVoice = (value: string) => value.split(/:(.*)/s) as [kind: string, id: string];
 export const isShared = (v: CloneVoice) => !!v.visibility && v.visibility !== "private";
 export const getQueue = () => json<QueueStatus>("/api/queue");
-export interface JobQuery { limit?: number; offset?: number; all?: boolean; favorite?: boolean; state?: "all" | "active" | "done"; q?: string }
+export interface JobQuery { limit?: number; offset?: number; all?: boolean; favorite?: boolean; state?: "all" | "active" | "done" | "trash"; q?: string }
 const jobsPath = ({ limit = 50, offset = 0, all = false, favorite = false, state = "all", q = "" }: JobQuery = {}) =>
   `/api/jobs?limit=${limit}&offset=${offset}${all ? "&all=true" : ""}${favorite ? "&favorite=true" : ""}${state !== "all" ? `&state=${state}` : ""}${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}`;
 export const getJobs = (query: JobQuery = {}) => json<Job[]>(jobsPath(query));
@@ -114,7 +115,10 @@ export interface NewConversation { kind: "conversation"; language: string; gap_s
 export const createConversation = (body: NewConversation) => json<Job>("/api/jobs", { method: "POST", body: JSON.stringify(body) });
 export const retryJob = (id: string) => json<Job>(`/api/jobs/${id}/retry`, { method: "POST" });
 export const cancelJob = (id: string) => json<Job>(`/api/jobs/${id}/cancel`, { method: "POST" });
-export const deleteJob = async (id: string) => { await call(`/api/jobs/${id}`, { method: "DELETE" }); };
+export const deleteJob = async (id: string) => { await call(`/api/jobs/${id}`, { method: "DELETE" }); };   // to the Trash
+export const restoreJob = (id: string) => json<Job>(`/api/jobs/${id}/restore`, { method: "POST" });
+export const purgeJob = async (id: string) => { await call(`/api/trash/${id}`, { method: "DELETE" }); };
+export const emptyTrash = async () => { await call("/api/trash", { method: "DELETE" }); };
 export const renameVoice = (id: string, name: string) =>
   json<CloneVoice>(`/api/voices/${id}`, { method: "PATCH", body: JSON.stringify({ name }) });
 export const uploadVoiceImage = (id: string, file: File) => {

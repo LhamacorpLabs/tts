@@ -33,6 +33,7 @@ from .effects import Effects, render_wav, to_mp3
 from .remote import RemoteManager
 from . import conversation
 from . import shares as sharing
+from . import trash
 from .workers import ManagerFactory, WorkerPool, check_worker_url
 from .smq import SmqClient, SmqError
 from .stats import build_stats, window_start
@@ -132,6 +133,7 @@ def job_view(job: dict, peaks: list[int] | None = None) -> dict:
     view = {field: job[field] for field in JOB_FIELDS}
     view["owner"] = job["owner_name"]
     view["favorite"] = bool(job["favorite"])
+    view["deleted_at"] = job["deleted_at"]
     view["progress"] = {"done": job["progress_done"], "total": job["progress_total"]}
     if job["kind"] == "conversation":
         script = json.loads(job["script"])
@@ -286,9 +288,10 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         view["image_url"] = images.thumb_url(voice["image_id"]) if voice["image_id"] else None
         return view
 
-    def job_for(user: User, job_id: str) -> dict:
+    def job_for(user: User, job_id: str, trashed: bool = False) -> dict:
+        """A job this user may act on. One in the Trash is only found when `trashed` is set."""
         job = store.get_job(job_id)
-        if job is None or (job["owner_id"] != user.id and not user.is_admin):
+        if job is None or (job["owner_id"] != user.id and not user.is_admin) or (job["deleted_at"] and not trashed):
             raise HTTPException(404, "Job not found")
         return job
 
@@ -344,7 +347,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         """Refuse when the user's stored audio plus `extra` bytes would go over the storage quota."""
         quota = settings.storage_quota_bytes
         if quota and store.storage_used(user.id) + extra > quota:
-            raise HTTPException(413, f"This would go over your {quota / 1_000_000:g} MB of storage. Delete some audio to make room.")
+            raise HTTPException(413, f"This would go over your {quota / 1_000_000:g} MB of storage. Delete some audio and empty the Trash to make room.")
 
     def render_to_file(target: Path, raw: str, fx: Effects, user: User) -> int:
         rendered = render_wav(raw, fx)
@@ -402,7 +405,8 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
                 "max_queued_per_user": settings.max_queued_per_user,
                 "max_conversation_chars": settings.max_conversation_chars,
                 "max_conversation_lines": settings.max_conversation_lines,
-                "reference_seconds": {"min": settings.min_ref_seconds, "max": settings.max_ref_seconds}}
+                "reference_seconds": {"min": settings.min_ref_seconds, "max": settings.max_ref_seconds},
+                "trash_retention_days": settings.trash_retention_days}
 
     @app.get("/api/storage")
     def storage(user: User = Depends(get_user)):
@@ -699,7 +703,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
 
     @app.get("/api/jobs")
     def list_jobs(limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0), all: bool = False,
-                  favorite: bool = False, state: str = Query("all", pattern="^(all|active|done)$"),
+                  favorite: bool = False, state: str = Query("all", pattern="^(all|active|done|trash)$"),
                   q: str = Query("", max_length=200), response: Response = None, user: User = Depends(get_user)):
         if all and not user.is_admin:
             raise HTTPException(403, "Only admins can list everyone's jobs.")
@@ -715,7 +719,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
 
     @app.get("/api/jobs/{job_id}/audio")
     def job_audio(job_id: str, format: str = Query("wav", pattern="^(wav|mp3)$"), user: User = Depends(get_user)):
-        path = audio_path(job_for(user, job_id))
+        path = audio_path(job_for(user, job_id, trashed=True))   # listen before deciding whether to restore
         if format == "mp3":
             return Response(to_mp3(path), media_type="audio/mpeg")
         return FileResponse(path, media_type="audio/wav")
@@ -809,7 +813,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         if share is None or (share["expires_at"] and share["expires_at"] <= now_iso()):
             raise gone
         job = store.get_job(share["job_id"])
-        if job is None:
+        if job is None or job["deleted_at"]:     # in the Trash the link is paused; restoring the job brings it back
             raise gone
         try:
             audio_path(job)
@@ -1017,11 +1021,32 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
 
     @app.delete("/api/jobs/{job_id}", status_code=204)
     def delete_job(job_id: str, user: User = Depends(get_user)):
-        job = job_for(user, job_id)
-        if job["state"] in ("queued", "running"):
+        """Move a job to the Trash."""
+        job_for(user, job_id)
+        if not store.trash_job(job_id):
             raise HTTPException(409, "Cancel the job first.")
-        shutil.rmtree(settings.data_dir / "jobs" / job_id, ignore_errors=True)
-        store.delete_job(job_id)
+        return Response(status_code=204)
+
+    # --- trash ----------------------------------------------------------------------------------------------
+
+    @app.post("/api/jobs/{job_id}/restore")
+    def restore_job(job_id: str, user: User = Depends(get_user)):
+        job_for(user, job_id, trashed=True)
+        if not store.restore_job(job_id):
+            raise HTTPException(409, "This job is not in the Trash.")
+        return jview(store.get_job(job_id))
+
+    @app.delete("/api/trash/{job_id}", status_code=204)
+    def delete_forever(job_id: str, user: User = Depends(get_user)):
+        job_for(user, job_id, trashed=True)
+        if not trash.purge(store, settings, [job_id]):
+            raise HTTPException(409, "This job is not in the Trash.")
+        return Response(status_code=204)
+
+    @app.delete("/api/trash", status_code=204)
+    def empty_trash(user: User = Depends(get_user)):
+        """Only ever your own, admins included."""
+        trash.purge(store, settings, store.trashed_ids(owner_id=user.id))
         return Response(status_code=204)
 
     return app

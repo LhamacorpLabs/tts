@@ -66,7 +66,8 @@ CREATE TABLE IF NOT EXISTS jobs (
   started_at TEXT,
   finished_at TEXT,
   queued_at TEXT,
-  favorite INTEGER NOT NULL DEFAULT 0
+  favorite INTEGER NOT NULL DEFAULT 0,
+  deleted_at TEXT                    -- set: the job is in the Trash, and is removed for good once it has been there too long
 );
 CREATE INDEX IF NOT EXISTS jobs_owner ON jobs(owner_id, created_at);
 
@@ -182,7 +183,8 @@ class Store:
                                             ("jobs", "size_bytes", "INTEGER"), ("shares", "size_bytes", "INTEGER"), ("jobs", "script", "TEXT"),
                                             ("voices", "visibility", "TEXT NOT NULL DEFAULT 'private'"), ("voices", "description", "TEXT"),
                                             ("voices", "language", "TEXT"), ("voices", "shared_at", "TEXT"),
-                                            ("voices", "shared_by", "TEXT"), ("voices", "image_id", "TEXT")):  # older databases
+                                            ("voices", "shared_by", "TEXT"), ("voices", "image_id", "TEXT"),
+                                            ("jobs", "deleted_at", "TEXT")):  # older databases
                     if column not in {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}:
                         conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
                 conn.executescript(JOB_VOICES)
@@ -297,8 +299,8 @@ class Store:
         if not voice_ids:
             return {}
         marks = ",".join("?" * len(voice_ids))
-        rows = self._all(f"SELECT voice_id AS id, COUNT(*) AS n FROM job_voices WHERE voice_id IN ({marks}) GROUP BY voice_id",
-                         tuple(voice_ids))
+        rows = self._all(f"SELECT u.voice_id AS id, COUNT(*) AS n FROM job_voices u JOIN jobs j ON j.id=u.job_id"
+                         f" WHERE u.voice_id IN ({marks}) AND j.deleted_at IS NULL GROUP BY u.voice_id", tuple(voice_ids))
         return {r["id"]: r["n"] for r in rows}
 
     # --- jobs -----------------------------------------------------------------------------------------------
@@ -330,7 +332,7 @@ class Store:
 
     @staticmethod
     def _job_filter(owner_id: str | None, favorites_only: bool, state: str, q: str) -> tuple[str, list]:
-        where, args = [], []
+        where, args = ["deleted_at IS NOT NULL" if state == "trash" else "deleted_at IS NULL"], []
         if state == "active":
             where.append("state IN ('queued','running')")
         elif state == "done":
@@ -342,12 +344,13 @@ class Store:
             where.append("owner_id=?"); args.append(owner_id)
         if favorites_only:
             where.append("favorite=1")
-        return (f" WHERE {' AND '.join(where)}" if where else ""), args
+        return f" WHERE {' AND '.join(where)}", args
 
     def list_jobs(self, owner_id: str | None, limit: int, offset: int, favorites_only: bool = False,
                   state: str = "all", q: str = "") -> list[dict]:
         clause, args = self._job_filter(owner_id, favorites_only, state, q)
-        return self._all(f"SELECT * FROM jobs{clause} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?", (*args, limit, offset))
+        newest = "deleted_at" if state == "trash" else "created_at"
+        return self._all(f"SELECT * FROM jobs{clause} ORDER BY {newest} DESC, id DESC LIMIT ? OFFSET ?", (*args, limit, offset))
 
     def count_jobs(self, owner_id: str | None, favorites_only: bool = False, state: str = "all", q: str = "") -> int:
         clause, args = self._job_filter(owner_id, favorites_only, state, q)
@@ -469,20 +472,48 @@ class Store:
         return self._exec("UPDATE jobs SET state='cancelled', finished_at=? WHERE id=? AND state IN ('queued','running')",
                           (now_iso(), job_id)) > 0
 
-    def delete_job(self, job_id: str) -> None:
+    # --- trash ----------------------------------------------------------------------------------------------
+
+    def trash_job(self, job_id: str) -> bool:
+        """Move a finished job to the Trash. Its audio and links are kept, so it can be restored."""
+        return self._exec("UPDATE jobs SET deleted_at=? WHERE id=? AND deleted_at IS NULL AND state NOT IN ('queued','running')",
+                          (now_iso(), job_id)) > 0
+
+    def restore_job(self, job_id: str) -> bool:
+        return self._exec("UPDATE jobs SET deleted_at=NULL WHERE id=? AND deleted_at IS NOT NULL", (job_id,)) > 0
+
+    def trashed_ids(self, owner_id: str | None = None, before: str | None = None) -> list[str]:
+        """Jobs in the Trash: one owner's, and/or only those put there before `before`."""
+        sql, args = "SELECT id FROM jobs WHERE deleted_at IS NOT NULL", []
+        if owner_id is not None:
+            sql += " AND owner_id=?"
+            args.append(owner_id)
+        if before is not None:
+            sql += " AND deleted_at < ?"
+            args.append(before)
+        return [r["id"] for r in self._all(sql, tuple(args))]
+
+    def delete_job(self, job_id: str) -> bool:
+        """Remove a trashed job for good. False if it is not in the Trash (e.g. it was just restored)."""
         with closing(self._connect()) as conn, conn:
+            if not conn.execute("DELETE FROM jobs WHERE id=? AND deleted_at IS NOT NULL", (job_id,)).rowcount:
+                return False
             conn.execute("DELETE FROM shares WHERE job_id=?", (job_id,))
-            conn.execute("DELETE FROM jobs WHERE id=?", (job_id,))
+        return True
 
     # --- storage --------------------------------------------------------------------------------------------
 
     def storage_breakdown(self, owner_id: str) -> dict[str, int]:
-        """Bytes of audio on disk that belong to this user, by kind: job audio, cloned-voice clips and share copies."""
-        row = self._one(
-            "SELECT (SELECT COALESCE(SUM(size_bytes), 0) FROM jobs WHERE owner_id=:o) AS audio,"
+        """Bytes of audio on disk that belong to this user, by kind: job audio, cloned-voice clips, share copies, and
+        everything belonging to jobs in the Trash (it is still on disk, so it still counts)."""
+        in_trash = "SELECT id FROM jobs WHERE owner_id=:o AND deleted_at IS NOT NULL"
+        return self._one(  # type: ignore[return-value]
+            "SELECT (SELECT COALESCE(SUM(size_bytes), 0) FROM jobs WHERE owner_id=:o AND deleted_at IS NULL) AS audio,"
             " (SELECT COALESCE(SUM(size_bytes), 0) FROM voices WHERE owner_id=:o) AS voices,"
-            " (SELECT COALESCE(SUM(size_bytes), 0) FROM shares WHERE owner_id=:o) AS share_copies", {"o": owner_id})  # type: ignore[arg-type]
-        return {"audio": row["audio"], "voices": row["voices"], "share_copies": row["share_copies"]} if row else {"audio": 0, "voices": 0, "share_copies": 0}
+            f" (SELECT COALESCE(SUM(size_bytes), 0) FROM shares WHERE owner_id=:o AND job_id NOT IN ({in_trash})) AS share_copies,"
+            " (SELECT COALESCE(SUM(size_bytes), 0) FROM jobs WHERE owner_id=:o AND deleted_at IS NOT NULL)"
+            f" + (SELECT COALESCE(SUM(size_bytes), 0) FROM shares WHERE owner_id=:o AND job_id IN ({in_trash})) AS trash",
+            {"o": owner_id})  # type: ignore[arg-type]
 
     def storage_used(self, owner_id: str) -> int:
         return sum(self.storage_breakdown(owner_id).values())

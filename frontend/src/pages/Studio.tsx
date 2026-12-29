@@ -1,5 +1,5 @@
 import { KeyboardEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AppConfig, Effects, Job, NEUTRAL_EFFECTS, Voices, cancelJob, createConversation, createJob, deleteJob, downloadAudio, getJobs, getJobsPage, getVoices, setVoiceFavorite, retryJob, setFavorite, splitVoice } from "../api";
+import { AppConfig, Effects, Job, NEUTRAL_EFFECTS, Voices, cancelJob, createConversation, createJob, deleteJob, downloadAudio, emptyTrash, purgeJob, restoreJob, getJobs, getJobsPage, getVoices, setVoiceFavorite, retryJob, setFavorite, splitVoice } from "../api";
 import ConfirmDialog from "../components/ConfirmDialog";
 import CopyTextButton from "../components/CopyTextButton";
 import DownloadDialog from "../components/DownloadDialog";
@@ -26,6 +26,13 @@ function meta(j: Job): string {
     case "failed": return "Failed";
     default: return "Cancelled";
   }
+}
+
+// How long a trashed job has left before the server removes it for good.
+export function trashMeta(deletedAt: string, days: number | undefined, now = Date.now()): string {
+  if (!days) return "In Trash";
+  const left = Math.ceil((Date.parse(deletedAt) + days * 86_400_000 - now) / 86_400_000);
+  return left > 1 ? `${left} days left` : "Removed soon";
 }
 
 const DRAFT_KEY = "tts.draft";
@@ -72,6 +79,7 @@ const FILTERS = [
   { id: "active", label: "Active" },
   { id: "done", label: "Done" },
   { id: "favorites", label: "★ Favorites" },
+  { id: "trash", label: "Trash" },
 ] as const;
 type Filter = (typeof FILTERS)[number]["id"];
 type JobMenuItem = {
@@ -103,6 +111,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const [replaced, setReplaced] = useState<Replaced | null>(null);   // the unsaved draft a click took the place of
   const [filter, setFilter] = useState<Filter>("all");
   const [pendingDelete, setPendingDelete] = useState<Job | null>(null);
+  const [pendingPurge, setPendingPurge] = useState<Job | "all" | null>(null);
   const phone = useIsPhone();   // on a phone the row actions collapse into a "more" menu
   const drawer = useDrawer("tts.fxHidden");
   const openFx = (id: string) => { select(id); drawer.show(); };
@@ -157,7 +166,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const loading = loadedKey !== listKey;   // the list is being switched, as opposed to the quiet refresh every few seconds
   const loadJobs = useCallback(async () => {
     const key = `${all}|${filter}|${needle}|${page}|${pageSize}`;
-    const state = filter === "active" || filter === "done" ? filter : "all";
+    const state = filter === "favorites" ? "all" : filter;
     const [{ rows, total }, active] = await Promise.all([
       getJobsPage({ limit: pageSize, offset: page * pageSize, all, favorite: filter === "favorites", state, q: needle }),
       all ? Promise.resolve([]) : getJobs({ limit: 50, state: "active" }),
@@ -215,7 +224,9 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const atLimit = activeJobs.length >= config.max_queued_per_user;
   const storageFull = !all && storageLevel(storage) === "full";
   const canGenerate = !busy && !!text.trim() && !!voiceId && !atLimit && !storageFull;
-  const selected = jobs.find((j) => j.id === selectedId && j.state === "done") ?? jobs.find((j) => j.state === "done") ?? null;
+  const inTrash = filter === "trash";
+  const usable = jobs.filter((j) => j.state === "done" && !j.deleted_at);   // effects don't work on trashed audio
+  const selected = usable.find((j) => j.id === selectedId) ?? usable[0] ?? null;
   const highlightedId = jobs.some((j) => j.id === pickedId) ? pickedId : selected?.id;
   const editorKey = (m: Draft["mode"]) => (m === "single" ? singleKey(voice, instruct, text) : scriptKey(script));
   // Offered only while what was loaded is untouched, so that Undo never throws away newer typing.
@@ -279,6 +290,13 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
     try { await fn(); await refresh(); } catch (e) { setError((e as Error).message); }
   }
   function rowItems(j: Job): JobMenuItem[] {
+    if (j.deleted_at) {
+      return [
+        { label: "Restore", iconName: "retry", onSelect: () => act(() => restoreJob(j.id)),
+          inline: { label: `Restore ${j.voice_label}`, className: "icon-btn", title: "Restore" } },
+        { label: "Delete forever", iconName: "trash", danger: true, onSelect: () => setPendingPurge(j) },
+      ];
+    }
     const active = j.state === "queued" || j.state === "running";
     const items: JobMenuItem[] = [];
     if (j.state === "done") {
@@ -361,7 +379,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
         )}
         {canUndo && <p className="muted small" role="status">Draft replaced · <button type="button" className="textbtn" onClick={undoReplace}>Undo</button></p>}
         {atLimit && <p className="muted">You have {config.max_queued_per_user} jobs waiting; wait for one to finish.</p>}
-        {storageFull && <p className="muted">Your storage is full. Delete some audio to make room.</p>}
+        {storageFull && <p className="muted">Your storage is full. Delete some audio and empty the Trash to make room.</p>}
         {(error || player.error) && <p className="error" role="alert">{error || player.error}</p>}
 
         <div className="section-head" ref={listHead}>
@@ -375,8 +393,15 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
           {isAdmin && <label className="inline"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Everyone's jobs</label>}
           <span className="mono small">{total} {total === 1 ? "job" : "jobs"}</span>
         </div>
+        {inTrash && (
+          <div className="trash-note">
+            <p className="muted small">{config.trash_retention_days ? `Deleted audio is removed for good after ${config.trash_retention_days} days.` : "Deleted audio stays here until you empty the Trash."} It still counts toward your storage.</p>
+            {!all && total > 0 && <button type="button" className="btn small" onClick={() => setPendingPurge("all")}><Icon name="trash" size={14} />Empty Trash</button>}
+          </div>
+        )}
         {loading ? <div className="list" role="status" aria-label="Loading jobs" style={{ minHeight: pageCount > 1 ? lastH : undefined }}>{[0, 1, 2, 3].map((i) => <div key={i} className="job skel" aria-hidden="true"><i className="sk-dot" /><i className="sk-bar" style={{ width: 90 }} /><i className="sk-bar grow" /><i className="sk-bar" style={{ width: 60 }} /></div>)}</div>
           : jobs.length === 0 && filter === "all" && !needle ? <p className="empty">Nothing yet. Your generated audio will show up here.</p>
+          : jobs.length === 0 && inTrash && !needle ? <p className="empty">Trash is empty.</p>
           : jobs.length === 0 ? <p className="empty">No jobs match{needle ? " your search" : " this filter"}.</p> : (
           <div className="list" ref={listRef}>
             {jobs.map((j) => {
@@ -391,11 +416,12 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
                   <span className="who">{j.lines
                     ? <AvatarStack speakers={speakersOf(j.lines, imageFor)} />
                     : <Avatar name={j.voice_label} src={j.kind === "clone" ? imageFor(j.voice) : null} />}<span className="ellip">{j.voice_label}</span></span>
-                  <button type="button" className="excerpt" title={j.text} aria-pressed={highlightedId === j.id} onClick={() => loadJob(j)}>{j.state === "failed" ? j.error : j.text}</button>
+                  {j.deleted_at ? <span className="excerpt" title={j.text}>{j.state === "failed" ? j.error : j.text}</span>
+                    : <button type="button" className="excerpt" title={j.text} aria-pressed={highlightedId === j.id} onClick={() => loadJob(j)}>{j.state === "failed" ? j.error : j.text}</button>}
                   <CopyTextButton className="copy-text" text={j.text} label={`Copy text of ${j.voice_label}`} onFail={setError} />
                   {j.state === "running" && <GenWave id={j.id} done={j.progress.done} total={j.progress.total} />}
-                  {j.state === "done" && <Wave seed={j.id} peaks={j.peaks} play={j.audio_url ? { player, id: j.id, path: j.audio_url } : undefined} count={22} amp={9} colors={j.lines && speakerColors(j.lines, 22)} />}
-                  <span className={`meta mono ${j.state}`}>{meta(j)}{all ? ` · ${j.owner}` : ""}</span>
+                  {j.state === "done" && !j.deleted_at && <Wave seed={j.id} peaks={j.peaks} play={j.audio_url ? { player, id: j.id, path: j.audio_url } : undefined} count={22} amp={9} colors={j.lines && speakerColors(j.lines, 22)} />}
+                  <span className={`meta mono ${j.state}`}>{j.deleted_at ? trashMeta(j.deleted_at, config.trash_retention_days) : meta(j)}{all ? ` · ${j.owner}` : ""}</span>
                   {phone ? <MoreMenu label={`More actions for ${j.voice_label}`} items={asMenuItems(items)} /> : <span className="acts">
                     {items.filter((it) => it.inline).map((it) => {
                       const inline = it.inline!;
@@ -438,9 +464,16 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
         <EffectsPanel key={selected?.id ?? "none"} job={selected} imageFor={imageFor} onClose={drawer.hide} onChange={onFxChange} onSaved={(clip) => { select(clip.id); void refresh(); }} />
       </Drawer>
       {pendingDelete && (
-        <ConfirmDialog title="Delete this generation?" onCancel={() => setPendingDelete(null)}
+        <ConfirmDialog title="Move to Trash?" confirmLabel="Move to Trash" onCancel={() => setPendingDelete(null)}
           onConfirm={() => { const id = pendingDelete.id; setPendingDelete(null); act(() => deleteJob(id)); }}>
-          {pendingDelete.state === "done" ? `“${pendingDelete.text}” by ${pendingDelete.voice_label} will be permanently removed.` : `This ${pendingDelete.state} generation will be permanently removed.`}
+          {pendingDelete.state === "done" ? `“${pendingDelete.text}” by ${pendingDelete.voice_label}` : `This ${pendingDelete.state} generation`} will move to the Trash, where you can restore it{config.trash_retention_days ? ` for ${config.trash_retention_days} days` : ""}.
+        </ConfirmDialog>
+      )}
+      {pendingPurge && (
+        <ConfirmDialog title={pendingPurge === "all" ? "Empty the Trash?" : "Delete forever?"} confirmLabel={pendingPurge === "all" ? "Empty Trash" : "Delete forever"}
+          onCancel={() => setPendingPurge(null)}
+          onConfirm={() => { const p = pendingPurge; setPendingPurge(null); act(() => (p === "all" ? emptyTrash() : purgeJob(p.id))); }}>
+          {pendingPurge === "all" ? "Everything in your Trash will be permanently removed." : "This generation and its share links will be permanently removed."}
         </ConfirmDialog>
       )}
       {downloading && (

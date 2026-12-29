@@ -12,7 +12,7 @@ def used(client, headers) -> int:
 
 def test_usage_counts_jobs_voices_and_share_copies_and_drops_on_delete(client, tokens, drain):
     assert client.get("/api/storage", headers=tokens["alice"]).json() == {
-        "used_bytes": 0, "quota_bytes": 100_000_000, "breakdown": {"audio": 0, "voices": 0, "share_copies": 0}}
+        "used_bytes": 0, "quota_bytes": 100_000_000, "breakdown": {"audio": 0, "voices": 0, "share_copies": 0, "trash": 0}}
     voice = add_voice(client, tokens["alice"]).json()
     after_voice = used(client, tokens["alice"])
     assert after_voice > 0
@@ -22,9 +22,14 @@ def test_usage_counts_jobs_voices_and_share_copies_and_drops_on_delete(client, t
     share(client, tokens, job_id, effects={"speed": 1.5})
     assert used(client, tokens["alice"]) > after_job
     parts = client.get("/api/storage", headers=tokens["alice"]).json()
-    assert all(v > 0 for v in parts["breakdown"].values()) and sum(parts["breakdown"].values()) == parts["used_bytes"]
+    assert all(v > 0 for k, v in parts["breakdown"].items() if k != "trash") and sum(parts["breakdown"].values()) == parts["used_bytes"]
     assert used(client, tokens["bob"]) == 0                       # nobody else's files count
     assert client.delete(f"/api/jobs/{job_id}", headers=tokens["alice"]).status_code == 204
+    trashed = client.get("/api/storage", headers=tokens["alice"]).json()
+    assert trashed["used_bytes"] == parts["used_bytes"]           # still on disk, so still counted
+    assert trashed["breakdown"]["audio"] == trashed["breakdown"]["share_copies"] == 0
+    assert trashed["breakdown"]["trash"] == parts["used_bytes"] - after_voice
+    assert client.delete("/api/trash", headers=tokens["alice"]).status_code == 204
     assert used(client, tokens["alice"]) == after_voice          # the job and its share copy are gone
     client.delete(f"/api/voices/{voice['id']}", headers=tokens["alice"])
     assert used(client, tokens["alice"]) == 0

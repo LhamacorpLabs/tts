@@ -125,7 +125,11 @@ The owner of a finished job can share it with someone who has no account: `POST 
 - **Show the text**: whether the page shows what was said. Off by default.
 - **Effects**: when `effects` are sent, they are applied once and the link serves that rendered copy (kept under `jobs/{id}/shares/`). The original is untouched, and later slider changes do not alter the link.
 
-Listeners use the open routes `GET /api/public/{token}`, `POST /api/public/{token}/unlock` and `GET /api/public/{token}/audio`, which take no login. A link that does not exist, has expired or was revoked is the same 404. A correct PIN returns a one-hour access token for the audio URL; it is signed with a key kept in memory, so a restart asks for the PIN again. Deleting a job deletes its links and rendered copies.
+Listeners use the open routes `GET /api/public/{token}`, `POST /api/public/{token}/unlock` and `GET /api/public/{token}/audio`, which take no login. A link that does not exist, has expired or was revoked is the same 404. A correct PIN returns a one-hour access token for the audio URL; it is signed with a key kept in memory, so a restart asks for the PIN again. A job in the Trash has its links paused (the same 404) until it is restored; removing it for good deletes its links and rendered copies.
+
+## Trash
+
+`DELETE /api/jobs/{id}` moves a finished, failed or cancelled job to the Trash. `GET /api/jobs?state=trash` lists them (their audio can still be played), `POST /api/jobs/{id}/restore` brings one back, `DELETE /api/trash/{id}` removes one for good and `DELETE /api/trash` empties your own. The watchdog removes jobs that have been there for 7 days (`TRASH_RETENTION_DAYS`; 0 keeps them until emptied). Trashed audio is still on disk, so it still counts against the storage quota. Cloned voices do not go to the Trash.
 
 ## Limits
 

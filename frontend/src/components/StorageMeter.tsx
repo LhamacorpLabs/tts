@@ -20,6 +20,7 @@ const KINDS = [
   { key: "audio", label: "Audio" },
   { key: "voices", label: "Cloned voices" },
   { key: "share_copies", label: "Share copies" },
+  { key: "trash", label: "Trash" },
 ] as const;
 
 function BreakdownCard({ id, storage }: { id: string; storage: Storage }) {
@@ -32,13 +33,13 @@ function BreakdownCard({ id, storage }: { id: string; storage: Storage }) {
       <div className="storage-card-head"><span className="eyebrow">Storage</span><span className="storage-left">{fmtBytes(left)} left</span></div>
       <div className="storage-total">{fmtBytes(storage.used_bytes)}<small> of {fmtBytes(quota)}</small></div>
       <div className="storage-bar" aria-hidden="true">
-        {KINDS.map((k) => b[k.key] > 0 && <i key={k.key} className={`kind-${k.key}`} style={{ width: `${percent(b[k.key])}%` }} />)}
+        {KINDS.map((k) => (b[k.key] ?? 0) > 0 && <i key={k.key} className={`kind-${k.key}`} style={{ width: `${percent(b[k.key] ?? 0)}%` }} />)}
       </div>
       <ul className="storage-rows">
         {KINDS.map((k) => (
-          <li key={k.key} className={b[k.key] === 0 ? "none" : undefined}>
+          <li key={k.key} className={!b[k.key] ? "none" : undefined}>
             <span className={`swatch kind-${k.key}`} aria-hidden="true" /><span className="grow">{k.label}</span>
-            <span className="mono small">{fmtBytes(b[k.key])}</span><span className="mono small muted pct">{Math.round(percent(b[k.key]))}%</span>
+            <span className="mono small">{fmtBytes(b[k.key] ?? 0)}</span><span className="mono small muted pct">{Math.round(percent(b[k.key] ?? 0))}%</span>
           </li>
         ))}
       </ul>
