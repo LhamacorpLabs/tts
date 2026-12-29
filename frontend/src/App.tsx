@@ -92,7 +92,12 @@ function Sidebar({ page, setPage, session, onSignOut, profileVersion, mode }: { 
 
   return (
     <aside className={`sidebar${collapsed ? " collapsed" : ""}`}>
-      <a className="brand" href="/" aria-label="TTS Studio home" onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; e.preventDefault(); setPage("studio"); }}><Mark /><span><b>TTS Studio<em className="beta" title="Beta: still in development, some features may change or be missing">Beta</em></b><small>Text to speech</small></span></a>
+      <div className="side-head">
+        <a className="brand" href="/" aria-label="TTS Studio home" onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; e.preventDefault(); setPage("studio"); }}><Mark /><span><b>TTS Studio<em className="beta" title="Beta: still in development, some features may change or be missing">Beta</em></b><small>Text to speech</small></span></a>
+        <button type="button" className="icon-btn side-toggle" aria-label={toggle} title={toggle} onClick={() => setCollapsed((c) => !c)}>
+          <Icon name="sidebar" size={18} />
+        </button>
+      </div>
       <nav aria-label="Main">
         <button className={`navlink ${page === "studio" ? "active" : ""}`} title={tip("Studio")} onClick={() => setPage("studio")}>
           <Icon name="mic" size={18} /><span className="navtext">Studio</span>{waiting > 0 && <span className="badge mono" aria-hidden="true">{waiting}</span>}</button>
@@ -103,9 +108,6 @@ function Sidebar({ page, setPage, session, onSignOut, profileVersion, mode }: { 
         {mode === "standalone" && session.roles.includes("ADMIN") && <button className={`navlink ${page === "users" ? "active" : ""}`} title={tip("Users")} onClick={() => setPage("users")}><Icon name="user" size={18} /><span className="navtext">Users</span></button>}
       </nav>
       <span className="spacer" />
-      <button type="button" className="navlink side-toggle" title={tip(toggle)} onClick={() => setCollapsed((c) => !c)}>
-        <Icon name="chevron" size={18} /><span className="navtext">{toggle}</span>
-      </button>
       <div className="status" title={tip(!queue ? "Checking the GPU" : online ? `GPU online · ${waiting} waiting` : "GPU offline")}>
         <div role="status">
         {!queue ? <span className="muted">Checking the GPU…</span> : (
