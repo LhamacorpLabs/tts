@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Plans mockup</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      body {
+        background: #0a0b0d;
+        color: #f2f2f4;
+        font-family: system-ui, sans-serif;
+        padding: 48px 20px;
+        text-align: center;
+      }
+      h1 {
+        font-size: 40px;
+        letter-spacing: -0.02em;
+      }
+      .sub {
+        color: #9a9ca8;
+        margin: 10px 0 24px;
+      }
+      #yr {
+        position: absolute;
+        opacity: 0;
+      }
+      label {
+        display: inline-flex;
+        gap: 4px;
+        padding: 4px;
+        background: #16171b;
+        border: 1px solid #ffffff14;
+        border-radius: 12px;
+        cursor: pointer;
+      }
+      label span {
+        padding: 8px 18px;
+        border-radius: 9px;
+        font-weight: 700;
+        font-size: 14px;
+        color: #9a9ca8;
+      }
+      #yr:checked ~ label .a,
+      #yr:not(:checked) ~ label .m {
+        background: #c8f169;
+        color: #0b0c0e;
+      }
+      #yr:focus-visible ~ label {
+        outline: 2px solid #c8f169;
+      }
+      #yr:checked ~ main .mo,
+      #yr:not(:checked) ~ main .yr {
+        display: none;
+      }
+      main {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        gap: 20px;
+        max-width: 1020px;
+        margin: 36px auto 0;
+      }
+      .card {
+        position: relative;
+        background: #121316;
+        border: 1px solid #ffffff14;
+        border-radius: 18px;
+        padding: 24px;
+        display: flex;
+        flex-direction: column;
+      }
+      .hot {
+        border-color: #c8f169;
+      }
+      .badge {
+        position: absolute;
+        top: -12px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: #c8f169;
+        color: #0b0c0e;
+        font-size: 12px;
+        font-weight: 800;
+        padding: 4px 12px;
+        border-radius: 99px;
+        white-space: nowrap;
+      }
+      .art img {
+        width: 100%;
+        height: 200px;
+        display: block;
+      }
+      h2 {
+        font-size: 26px;
+        margin-top: 14px;
+      }
+      .tier {
+        color: var(--c);
+        font-size: 13px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+      }
+      .line {
+        color: #9a9ca8;
+        font-size: 14px;
+        margin-top: 6px;
+      }
+      .price {
+        margin-top: 18px;
+      }
+      .price b {
+        font-size: 44px;
+      }
+      .price s {
+        color: #9a9ca8;
+        margin-right: 8px;
+      }
+      small,
+      .note {
+        color: #9a9ca8;
+        font-size: 13px;
+      }
+      button {
+        margin: 18px 0;
+        padding: 12px;
+        border-radius: 10px;
+        border: 1px solid #ffffff24;
+        background: #1b1c21;
+        color: #f2f2f4;
+        font: 700 15px system-ui;
+        cursor: pointer;
+      }
+      .hot button {
+        background: #c8f169;
+        color: #0b0c0e;
+        border-color: #c8f169;
+      }
+      ul {
+        list-style: none;
+        padding: 16px 0 0;
+        border-top: 1px solid #ffffff14;
+        text-align: left;
+        font-size: 14px;
+        color: #c4c5ce;
+      }
+      li {
+        padding: 5px 0;
+      }
+      li:before {
+        content: "✓";
+        color: #c8f169;
+        margin-right: 10px;
+      }
+      footer {
+        color: #9a9ca8;
+        font-size: 13px;
+        margin-top: 28px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Pick your monster</h1>
+    <p class="sub">Every plan talks. Some just talk louder.</p>
+    <input type="checkbox" id="yr" checked aria-label="Pay annually" /><label for="yr"
+      ><span class="a">Annually · save about 20%</span><span class="m">Monthly</span></label
+    >
+    <main>
+      <article class="card" style="--c: #b795ff">
+        <div class="art"><img src="monsters/squeak.svg" alt="" /></div>
+        <h2>Squeak</h2>
+        <div class="tier">Free</div>
+        <p class="line">Small voice, big ears.</p>
+        <div class="price">
+          <span class="yr"><b>$0</b></span
+          ><span class="mo"><b>$0</b></span
+          ><small>/month</small>
+        </div>
+        <div class="note"><span class="yr">free forever</span><span class="mo">free forever</span></div>
+        <button>Start for free</button>
+        <ul>
+          <li>100 MB storage</li>
+          <li>1 cloned voice</li>
+          <li>All preset voices</li>
+          <li>Basic effects</li>
+        </ul>
+      </article>
+      <article class="card hot" style="--c: #4fe0d6">
+        <span class="badge">Most popular</span>
+        <div class="art"><img src="monsters/howler.svg" alt="" /></div>
+        <h2>Howler</h2>
+        <div class="tier">Plus</div>
+        <p class="line">Loud and proud.</p>
+        <div class="price">
+          <span class="yr"><s>$9</s><b>$7</b></span
+          ><span class="mo"><b>$9</b></span
+          ><small>/month</small>
+        </div>
+        <div class="note"><span class="yr">billed $84 a year</span><span class="mo">billed monthly</span></div>
+        <button>Get Howler</button>
+        <ul>
+          <li>2 GB storage</li>
+          <li>10 cloned voices</li>
+          <li>All preset voices</li>
+          <li>All effects</li>
+          <li>Share links for audio</li>
+        </ul>
+      </article>
+      <article class="card" style="--c: #ff7a80">
+        <div class="art"><img src="monsters/boomer.svg" alt="" /></div>
+        <h2>Boomer</h2>
+        <div class="tier">Pro</div>
+        <p class="line">Shakes the whole room.</p>
+        <div class="price">
+          <span class="yr"><s>$24</s><b>$19</b></span
+          ><span class="mo"><b>$24</b></span
+          ><small>/month</small>
+        </div>
+        <div class="note"><span class="yr">billed $228 a year</span><span class="mo">billed monthly</span></div>
+        <button>Get Boomer</button>
+        <ul>
+          <li>20 GB storage</li>
+          <li>Unlimited cloned voices</li>
+          <li>All preset voices</li>
+          <li>All effects</li>
+          <li>Share links for audio</li>
+          <li>Priority in the queue</li>
+        </ul>
+      </article>
+    </main>
+    <footer>Mockup: prices and limits are placeholders.</footer>
+  </body>
+</html>
