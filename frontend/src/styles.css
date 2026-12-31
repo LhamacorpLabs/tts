@@ -1010,3 +1010,15 @@ h1 { font-size: 28px; font-weight: 650; letter-spacing: -.025em; line-height: 1.
   .sidebar.collapsed .menu.usermenu { position: fixed; left: 12px; right: auto; bottom: 76px; width: 220px; }
 }
 @media (prefers-reduced-motion: reduce) { .sidebar, .sidebar * { transition: none !important; } }
+
+/* Monsters peeking from behind the sign-in card. */
+.peek-stage { position: relative; width: 100%; max-width: 380px; }
+.peek { position: absolute; width: 170px; height: 130px; pointer-events: none; }
+.peek.left { left: -108px; bottom: 28px; transform: rotate(-12deg); }
+.peek.right { right: -84px; top: 56px; transform: rotate(14deg); }
+:root .peek-stage .login { background: var(--pop); }   /* opaque, so nothing shows through */
+@media (max-width: 640px) {
+  .peek { width: 110px; height: 84px; }
+  .peek.left { left: 0; bottom: auto; top: -62px; }
+  .peek.right { right: 0; top: -66px; }
+}
