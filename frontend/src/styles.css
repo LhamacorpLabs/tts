@@ -1017,7 +1017,8 @@ h1 { font-size: 28px; font-weight: 650; letter-spacing: -.025em; line-height: 1.
 .peek.left { left: -108px; bottom: 28px; transform: rotate(-12deg); }
 .peek.right { right: -84px; top: 56px; transform: rotate(14deg); }
 :root .peek-stage .login { background: var(--pop); }   /* opaque, so nothing shows through */
-@media (max-width: 640px) {
+/* No room beside the card on phones or a narrow two-column layout: peek over its top. */
+@media (max-width: 640px), (min-width: 901px) and (max-width: 1240px) {
   .peek { width: 110px; height: 84px; }
   .peek.left { left: 0; bottom: auto; top: -62px; }
   .peek.right { right: 0; top: -66px; }
