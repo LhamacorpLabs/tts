@@ -73,6 +73,9 @@ export default function Login({ error, mode, needsSetup, onSignedIn }: { error?:
         <span className="muted small">Self-hosted · Open source</span>
       </section>
       <main className="signin-card">
+        <div className="peek-stage">
+        <img className="peek left" src="/monsters/blinky.svg" alt="" />
+        <img className="peek right" src="/monsters/grizzhorn.svg" alt="" />
         <div className="login">
           <h1>{needsSetup ? "Set up TTS Studio" : "Welcome back to TTS Studio"}</h1>
           <p className="muted">{needsSetup ? "Create the admin account. You can add other people afterwards." : "Sign in with your account to turn text into natural speech."}</p>
@@ -81,6 +84,7 @@ export default function Login({ error, mode, needsSetup, onSignedIn }: { error?:
             <button className="btn primary wide" onClick={redirectToLogin}>Sign in</button>
             <p className="muted small center-text">You will be redirected to the shared sign-in page.</p>
           </>}
+        </div>
         </div>
       </main>
     </div>
