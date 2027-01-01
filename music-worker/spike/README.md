@@ -1,0 +1,37 @@
+# Trying ACE-Step on the GPU server
+
+Phase 0 of [the music plan](../../docs/music-plan.md): find out whether ACE-Step works on the GTX 1070 before writing
+the app code. Nothing here is part of the app.
+
+## Before you start
+
+- Stop the speech worker, and anything else using the card, so the memory numbers mean something:
+  `docker compose stop` in `gpu-worker/`. Speech jobs wait in the queue until you start it again.
+- Free disk space: allow about 30 GB for the image and the model downloads.
+
+## Run
+
+    ./run.sh
+
+The first run builds the image and downloads the models. It then tries four configurations.
+
+## What to look at
+
+- `data/out/*.wav`: **listen to them.** The script only catches invalid or near-silent audio.
+- `data/out/report-*.json`, for each configuration:
+
+| Field | Meaning |
+| --- | --- |
+| `songs[].ok` | The audio is valid and not silent |
+| `songs[].took_seconds` | Generation time; `cold` is the first song after loading |
+| `songs[].peak_gb` | Most memory in use on the card |
+| `used_after_unload_gb` | Compare with `system.used_before_gb`: what unloading leaves behind |
+| `quantization` | `null` without `--no-int8` means INT8 could not be used |
+| `error` | Why a configuration did not run |
+
+The plan goes ahead if a 60 s song takes a few minutes at most and sounds usable.
+
+## Clean up
+
+    docker image rm acestep-spike
+    sudo rm -rf data
