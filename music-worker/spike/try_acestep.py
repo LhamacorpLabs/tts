@@ -139,7 +139,8 @@ def run(args, lengths, name, out, report, save):
         if not args.no_lm:
             message, success = lm.initialize(checkpoint_dir=str(checkpoints), lm_model_path=LM_MODEL, backend="pt",
                                              device="cuda", offload_to_cpu=True,
-                                             dtype=getattr(torch, "float32" if args.precision == "fp32" else "float16"))
+                                             # Always fp32: in fp16 it fails with inf/nan while sampling.
+                                             dtype=torch.float32)
             if not success:
                 raise RuntimeError(message)
             print(message)

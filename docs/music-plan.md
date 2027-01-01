@@ -35,7 +35,9 @@ Two backend settings:
 | --- | --- |
 | Models | The 2B turbo model and the 0.6B planning model. The XL model does not fit. |
 | Backend | `pt` for the planning model (ACE-Step's docs say Pascal cannot use vLLM). |
-| Memory | CPU offload and INT8, as its docs suggest for 8 GB. Offload uses system RAM, so check the server has enough. |
+| Memory | CPU offload and INT8, as its docs suggest for 8 GB. |
+| System RAM | Offload keeps the weights in RAM: plan for 16 GB or more (the speech worker asks for 8). |
+| Planning model | Loaded in fp32: in fp16 it failed with `inf`/`nan` in a CPU check. |
 | PyTorch | The 2.11 / CUDA 12.6 line, as in `gpu-worker/constraints.txt`: newer builds dropped this card. |
 | Sharing | Music and speech cannot be loaded together (the clone model alone takes about 5 GB), so unloading is required. |
 

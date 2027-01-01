@@ -8,6 +8,10 @@ the app code. Nothing here is part of the app.
 - Stop the speech worker, and anything else using the card, so the memory numbers mean something:
   `docker compose stop` in `gpu-worker/`. Speech jobs wait in the queue until you start it again.
 - Free disk space: allow about 30 GB for the image and the model downloads.
+- System RAM: at least 16 GB. With CPU offload the weights sit in RAM, and in a CPU-only check the fp32 runs were
+  killed for using more than 15 GB. A killed run leaves a report with no songs and no error.
+- Hugging Face may rate-limit anonymous downloads, and the fallback mirror is very slow. If that happens, set
+  `HF_TOKEN` before running; `run.sh` passes it on.
 
 ## Run
 

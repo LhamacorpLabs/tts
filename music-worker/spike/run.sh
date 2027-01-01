@@ -7,7 +7,7 @@ cd "$(dirname "$0")"
 
 docker build -t acestep-spike .
 mkdir -p data
-run() { docker run --rm --gpus all --shm-size=2g -v "$PWD/data:/data" acestep-spike "$@"; }
+run() { docker run --rm --gpus all -e HF_TOKEN --shm-size=2g -v "$PWD/data:/data" acestep-spike "$@"; }
 
 if [ "$#" -gt 0 ]; then
   run "$@"
