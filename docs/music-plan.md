@@ -29,6 +29,20 @@ Two backend settings:
 - A person who loses the role keeps their finished songs: they can play, download and delete them.
 - Releasing to everyone later is a config change: add `USER` to `MUSIC_ROLES`.
 
+## Target card: GTX 1070, 8 GB
+
+| Topic | Starting point |
+| --- | --- |
+| Models | The 2B turbo model and the 0.6B planning model. The XL model does not fit. |
+| Backend | `pt` for the planning model (ACE-Step's docs say Pascal cannot use vLLM). |
+| Memory | CPU offload and INT8, as its docs suggest for 8 GB. Offload uses system RAM, so check the server has enough. |
+| PyTorch | The 2.11 / CUDA 12.6 line, as in `gpu-worker/constraints.txt`: newer builds dropped this card. |
+| Sharing | Music and speech cannot be loaded together (the clone model alone takes about 5 GB), so unloading is required. |
+
+The risk is precision. This card has no fast 16-bit path for some models: the clone model produced `inf`/`nan` in fp16
+and runs in fp32. If ACE-Step needs fp32 too, it takes about twice the memory of 16-bit weights and may only work with
+heavy offload, slowly. Fallbacks, in order: turn the planning model off, then run music on another card.
+
 ## Sharing the GPU
 
 This is the main risk. The speech worker only manages memory for its own models.
@@ -48,8 +62,8 @@ URL only reads the speech queue.
 
 Run it by hand on the GPU server and write down:
 
-- Does it load and produce a clean song? On a GTX 1070 check for `inf`/`nan` in fp16, which already forced the clone
-  model to fp32. Its docs say Pascal cards use a slower backend for the planning model.
+- Does it load and produce a clean song? Check for `inf`/`nan` in fp16, and try fp32 if they appear.
+- The same run with and without the planning model.
 - Peak VRAM, and what is left in use after unloading.
 - Time for 30, 60 and 120 s songs, cold and warm.
 - Which Python entry point the wrapper should call, and which PyTorch version it needs.
@@ -104,7 +118,6 @@ Run it by hand on the GPU server and write down:
 
 ## Open questions
 
-1. Which card will run it, the GTX 1070 (8 GB) or the RTX 4070 (12 GB)?
-2. Is the role-based setting above the toggle you meant, or do you also want an on/off switch in the admin UI, without
+1. Is the role-based setting above the toggle you meant, or do you also want an on/off switch in the admin UI, without
    a restart?
-3. Is 120 s long enough for testing?
+2. Is 120 s long enough for testing?
