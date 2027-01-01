@@ -755,6 +755,7 @@ h1 { font-size: 28px; font-weight: 650; letter-spacing: -.025em; line-height: 1.
 .signin { display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 24px; padding: calc(24px + var(--sat)) 20px 24px; min-height: 100vh; min-height: 100dvh; overflow-x: hidden; text-align: center;
   background: radial-gradient(70% 45% at 50% 58%, rgba(var(--acc-rgb), .14), transparent 70%); }
 .signin-logo { display: flex; align-items: center; gap: 10px; font-size: 16px; }
+.signin footer a { color: inherit; text-decoration: underline; text-underline-offset: 3px; } .signin footer a:hover { color: var(--accent); }
 .signin-main { width: 100%; max-width: 400px; display: flex; flex-direction: column; align-items: center; }
 .signin-main h1 { font-size: clamp(34px, 10vw, 52px); line-height: 1.04; letter-spacing: -.035em; } .signin-main h1 em { font-style: normal; color: var(--accent); }
 .signin-lead { margin-top: 12px; max-width: 340px; font-size: 16px; color: var(--muted); }
@@ -764,8 +765,6 @@ h1 { font-size: 28px; font-weight: 650; letter-spacing: -.025em; line-height: 1.
 .signin-stage { position: relative; width: 100%; margin-top: 82px; text-align: left; }
 .signin .login { max-width: none; padding: 22px; background: var(--pop); }   /* opaque: the monsters sit behind it */
 .signin .login .btn { margin-top: 0; }
-.signin-tags { list-style: none; padding: 0; margin: 20px 0 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-.signin-tags li { font-size: 13px; color: var(--soft); border: 1px solid var(--line2); border-radius: 99px; padding: 6px 12px; }
 
 /* analytics cards share the page rhythm */
 .an-card { border-radius: var(--radius-lg); } .an-card h2 { font-size: 16px; }

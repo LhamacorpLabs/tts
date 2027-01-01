@@ -78,9 +78,8 @@ export default function Login({ error, mode, needsSetup, onSignedIn }: { error?:
             </>}
           </div>
         </div>
-        {!needsSetup && <ul className="signin-tags"><li>Preset voices</li><li>Voice cloning</li><li>Runs on your GPUs</li></ul>}
       </main>
-      <footer className="muted small">Self-hosted · Open source</footer>
+      <footer className="muted small">Self-hosted · <a href="https://github.com/LhamacorpLabs/tts" target="_blank" rel="noopener noreferrer">Open source</a></footer>
     </div>
   );
 }
