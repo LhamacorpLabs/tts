@@ -5,7 +5,7 @@ import type { Mode } from "../mode";
 import { redirectToLogin, saveSession } from "../session";
 import { Mark } from "../ui";
 
-const BARS = [30, 64, 104, 140, 92, 120, 58, 84, 40, 18];
+const BARS = [18, 30, 46, 66, 42, 78, 100, 70, 88, 52, 94, 64, 40, 58, 34, 22];   // % of the waveform height
 
 function PasswordForm({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
   const [username, setUsername] = useState("");
@@ -63,30 +63,24 @@ function SetupForm({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
 export default function Login({ error, mode, needsSetup, onSignedIn }: { error?: string; mode: Mode; needsSetup: boolean; onSignedIn: (s: Session) => void }) {
   return (
     <div className="signin">
-      <section className="signin-brand">
-        <div className="signin-logo"><Mark size={34} /><b>TTS Studio</b></div>
-        <div className="signin-pitch">
-          <div className="signin-wave" aria-hidden="true">{BARS.map((h, i) => <i key={i} style={{ height: h }} />)}</div>
-          <h2>Natural speech, generated on your own hardware.</h2>
-          <p className="muted">Pick a voice or clone your own, type your text and get audio back. Everything runs on your GPUs.</p>
+      <header className="signin-logo"><Mark size={32} /><b>TTS Studio</b></header>
+      <main className="signin-main">
+        <h1>{needsSetup ? "Set up TTS Studio" : <>Give your words<br />a <em>voice.</em></>}</h1>
+        <p className="signin-lead">{needsSetup ? "Create the admin account. You can add other people afterwards." : "Type your text, pick a voice or clone your own, and get audio back."}</p>
+        <div className="signin-wave" aria-hidden="true">{BARS.map((h, i) => <i key={i} style={{ height: `${h}%`, animationDelay: `${i * -0.11}s` }} />)}</div>
+        <div className="signin-stage">
+          <img className="peek left" src="/monsters/blinky.svg" alt="" />
+          <img className="peek right" src="/monsters/grizzhorn.svg" alt="" />
+          <div className="login">
+            {needsSetup ? <SetupForm onSignedIn={onSignedIn} /> : mode === "standalone" ? <PasswordForm onSignedIn={onSignedIn} /> : <>
+              {error && <p className="error" role="alert">{error}</p>}
+              <button className="btn primary wide" onClick={redirectToLogin}>Sign in</button>
+            </>}
+          </div>
         </div>
-        <span className="muted small">Self-hosted · Open source</span>
-      </section>
-      <main className="signin-card">
-        <div className="peek-stage">
-        <img className="peek left" src="/monsters/blinky.svg" alt="" />
-        <img className="peek right" src="/monsters/grizzhorn.svg" alt="" />
-        <div className="login">
-          <h1>{needsSetup ? "Set up TTS Studio" : "Welcome back to TTS Studio"}</h1>
-          <p className="muted">{needsSetup ? "Create the admin account. You can add other people afterwards." : "Sign in with your account to turn text into natural speech."}</p>
-          {needsSetup ? <SetupForm onSignedIn={onSignedIn} /> : mode === "standalone" ? <PasswordForm onSignedIn={onSignedIn} /> : <>
-            {error && <p className="error" role="alert">{error}</p>}
-            <button className="btn primary wide" onClick={redirectToLogin}>Sign in</button>
-            <p className="muted small center-text">You will be redirected to the shared sign-in page.</p>
-          </>}
-        </div>
-        </div>
+        {!needsSetup && <ul className="signin-tags"><li>Preset voices</li><li>Voice cloning</li><li>Runs on your GPUs</li></ul>}
       </main>
+      <footer className="muted small">Self-hosted · Open source</footer>
     </div>
   );
 }
