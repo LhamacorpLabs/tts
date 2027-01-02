@@ -30,11 +30,11 @@ from .dbqueue import DbQueue
 from . import peaks as waveform
 from .images import ALLOWED_TYPES, MAX_BYTES as MAX_IMAGE_BYTES, ImageClient, ImageError, LocalImages
 from .effects import Effects, render_wav, to_mp3
-from .remote import RemoteManager
+from .remote import MusicClient, RemoteManager
 from . import conversation
 from . import shares as sharing
 from . import trash
-from .workers import ManagerFactory, WorkerPool, check_worker_url
+from .workers import ManagerFactory, MusicFactory, WorkerPool, check_worker_url
 from .smq import SmqClient, SmqError
 from .stats import build_stats, window_start
 from .watchdog import reap
@@ -62,6 +62,22 @@ class JobCreate(BaseModel):
     gap_seconds: float = Field(default=0.4, ge=0, le=conversation.MAX_GAP_SECONDS)   # conversation only
 
 
+class MusicCreate(BaseModel):
+    style: str
+    lyrics: str = ""
+    duration: int = 60
+    instrumental: bool = False
+    seed: int | None = Field(default=None, ge=0, le=2**31 - 1)     # none: a random one, which is kept with the job
+    model: str = Field(default="turbo", pattern="^(turbo|sft)$")
+    use_lm: bool = True                                            # the planning model
+    shift: float = Field(default=3.0, ge=1, le=5)
+
+
+MUSIC_MIN_SECONDS = 10
+MUSIC_MAX_STYLE_CHARS = 512
+MUSIC_BYTES_PER_SECOND = 48_000 * 2 * 2      # 48 kHz stereo, 16 bit
+
+
 class VoiceRename(BaseModel):
     name: str
 
@@ -82,6 +98,7 @@ class WorkerCreate(BaseModel):
     url: str
     token: str
     enabled: bool = True
+    music_url: str = ""           # the music worker on the same card; empty: none
 
 
 class WorkerUpdate(BaseModel):
@@ -89,12 +106,14 @@ class WorkerUpdate(BaseModel):
     url: str | None = None
     token: str | None = None      # empty or missing: keep the saved one
     enabled: bool | None = None
+    music_url: str | None = None  # missing: keep; empty: remove
 
 
 class WorkerProbe(BaseModel):
     url: str
     token: str = ""               # empty: use the saved token of worker `id`
     id: str | None = None
+    music: bool = False           # the address is a music worker's
 
 
 class EffectPresetCreate(BaseModel):
@@ -138,6 +157,8 @@ def job_view(job: dict, peaks: list[int] | None = None) -> dict:
     if job["kind"] == "conversation":
         script = json.loads(job["script"])
         view["lines"], view["gap_seconds"] = script["lines"], script["gap"]
+    if job["kind"] == "music":
+        view["params"] = json.loads(job["params"])
     if job["state"] == "done":
         view["audio_url"] = f"/api/jobs/{job['id']}/audio"
         view["size_bytes"] = job["size_bytes"]
@@ -188,7 +209,7 @@ MAX_WORKERS = 32
 
 def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None, auth: AuthClient | None = None,
                manager_factory: ManagerFactory | None = None, start_consumer: bool | None = None,
-               images: ImageClient | None = None) -> FastAPI:
+               images: ImageClient | None = None, music_factory: MusicFactory | None = None) -> FastAPI:
     if not logging.getLogger().handlers:
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     settings = settings or Settings.from_env()
@@ -196,9 +217,13 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
     catalog = yaml.safe_load(Path(settings.catalog_path).read_text())
     manager_factory = manager_factory or (
         lambda row: RemoteManager(catalog, row["url"], row["token"], timeout=settings.worker_timeout))
+    music_factory = music_factory or (
+        lambda row: MusicClient(row["music_url"], row["token"], timeout=settings.music_timeout))
+    queues = [settings.queue] + ([settings.music_queue] if settings.music_enabled else [])
     if settings.standalone:
         smq = smq or DbQueue(store.path)
-        smq.ensure_queue(settings.queue, settings.visibility_seconds)
+        for queue in queues:
+            smq.ensure_queue(queue, settings.visibility_seconds)
         images = images or LocalImages(settings.data_dir / "images")
         if auth is None:
             accounts = Accounts(store.path, session_seconds=settings.session_hours * 3600)
@@ -209,7 +234,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         images = images or ImageClient(settings.img_api)
         auth = auth or AuthClient(settings.auth_api, settings.token_cache_seconds)
     run_consumer = settings.run_consumer if start_consumer is None else start_consumer
-    pool = WorkerPool(settings, store, smq, manager_factory, run_threads=run_consumer)
+    pool = WorkerPool(settings, store, smq, manager_factory, run_threads=run_consumer, make_music=music_factory)
     pool.seed()
     if not run_consumer:
         pool.reconcile()          # the consumers exist (tests drive them by hand) but no thread runs them
@@ -224,10 +249,11 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
-        try:
-            smq.ensure_queue(settings.queue, settings.visibility_seconds)
-        except Exception as exc:  # keep starting; the consumer retries with backoff
-            log.warning("could not verify queue %s: %s", settings.queue, exc)
+        for queue in queues:
+            try:
+                smq.ensure_queue(queue, settings.visibility_seconds)
+            except Exception as exc:  # keep starting; the consumer retries with backoff
+                log.warning("could not verify queue %s: %s", queue, exc)
         if run_consumer:
             pool.reconcile()
             threading.Thread(target=watch, name="watchdog", daemon=True).start()
@@ -256,6 +282,16 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         if not user.email_verified:
             raise HTTPException(403, "email_not_verified")
         return user
+
+    def require_music(user: User = Depends(get_user)) -> User:
+        check_music(user)
+        return user
+
+    def check_music(user: User) -> None:
+        if not settings.music_enabled:
+            raise HTTPException(404, "Not Found")
+        if not user.can_use_music(settings):
+            raise HTTPException(403, "Music generation is still being tested and is not open to your account.")
 
     def require_admin(user: User = Depends(get_user)) -> User:
         if not user.can_manage_workers:
@@ -349,6 +385,10 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         if quota and store.storage_used(user.id) + extra > quota:
             raise HTTPException(413, f"This would go over your {quota / 1_000_000:g} MB of storage. Delete some audio and empty the Trash to make room.")
 
+    def check_effects_allowed(job: dict) -> None:
+        if job["kind"] == "music":
+            raise HTTPException(422, "Effects are not available for music yet.")
+
     def render_to_file(target: Path, raw: str, fx: Effects, user: User) -> int:
         rendered = render_wav(raw, fx)
         check_storage(user, len(rendered))
@@ -356,10 +396,10 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         target.write_bytes(rendered)
         return len(rendered)
 
-    def check_job_quota(user: User) -> None:
+    def check_job_quota(user: User, extra_bytes: int = 0) -> None:
         if store.count_active(user.id) >= settings.max_queued_per_user:
             raise HTTPException(429, f"You already have {settings.max_queued_per_user} jobs waiting.")
-        check_storage(user)  # the size of the new audio is not known yet, so this only stops users already at the limit
+        check_storage(user, extra_bytes)  # the size of the new audio is not known yet, so this only stops users already at the limit
 
     # --- general --------------------------------------------------------------------------------------------
 
@@ -400,7 +440,9 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
 
     @app.get("/api/config")
     def config(user: User = Depends(get_user)):
-        return {"kinds": catalog["kinds"], "presets": catalog["presets"], "languages": catalog["languages"],
+        music = {"min_seconds": MUSIC_MIN_SECONDS, "max_seconds": settings.music_max_seconds,
+                 "max_lyrics_chars": settings.music_max_lyrics_chars, "max_style_chars": MUSIC_MAX_STYLE_CHARS}
+        return {"music": music if user.can_use_music(settings) else None,"kinds": catalog["kinds"], "presets": catalog["presets"], "languages": catalog["languages"],
                 "consent_text": settings.consent_text, "max_text_chars": user.max_text_chars(settings),
                 "max_queued_per_user": settings.max_queued_per_user,
                 "max_conversation_chars": settings.max_conversation_chars,
@@ -673,9 +715,29 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
                                voice_label=label, text=text, language=body.language, instruct=instruct, script=script)
         return jview(enqueue(job))
 
+    @app.post("/api/music", status_code=201)
+    def create_music(body: MusicCreate, user: User = Depends(require_music)):
+        style, lyrics = body.style.strip(), body.lyrics.strip()
+        if not 1 <= len(style) <= MUSIC_MAX_STYLE_CHARS:
+            raise HTTPException(422, f"Describe the style in 1 to {MUSIC_MAX_STYLE_CHARS} characters.")
+        if len(lyrics) > settings.music_max_lyrics_chars:
+            raise HTTPException(422, f"The lyrics are longer than {settings.music_max_lyrics_chars} characters.")
+        if not lyrics and not body.instrumental:
+            raise HTTPException(422, "Write some lyrics, or make it instrumental.")
+        if not MUSIC_MIN_SECONDS <= body.duration <= settings.music_max_seconds:
+            raise HTTPException(422, f"A song is {MUSIC_MIN_SECONDS} to {settings.music_max_seconds} seconds long.")
+        check_job_quota(user, body.duration * MUSIC_BYTES_PER_SECOND)
+        params = {"duration": body.duration, "instrumental": body.instrumental, "model": body.model,
+                  "use_lm": body.use_lm, "shift": body.shift,
+                  "seed": secrets.randbelow(2**31) if body.seed is None else body.seed}
+        job = store.create_job(owner_id=user.id, owner_name=user.username, kind="music", voice="",
+                               voice_label=style if len(style) <= 60 else style[:59] + "…", text=lyrics,
+                               language="English", instruct=style, params=json.dumps(params))
+        return jview(enqueue(job))
+
     def enqueue(job: dict) -> dict:
         try:
-            smq.send(settings.queue, json.dumps({"jobId": job["id"]}))
+            smq.send(settings.music_queue if job["kind"] == "music" else settings.queue, json.dumps({"jobId": job["id"]}))
             pool.wake()                          # start now, however long the idle poll delay has grown
         except SmqError as exc:
             log.error("could not queue job %s: %s", job["id"], exc)
@@ -689,6 +751,8 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         job = job_for(user, job_id)
         if job["state"] not in ("failed", "cancelled"):
             raise HTTPException(409, "Only a failed or cancelled job can be retried.")
+        if job["kind"] == "music":
+            check_music(user)
         used = json.loads(job["script"])["lines"] if job["kind"] == "conversation" else [job]
         for line in used:
             if line["kind"] != "clone":
@@ -704,12 +768,15 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
     @app.get("/api/jobs")
     def list_jobs(limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0), all: bool = False,
                   favorite: bool = False, state: str = Query("all", pattern="^(all|active|done|trash)$"),
-                  q: str = Query("", max_length=200), response: Response = None, user: User = Depends(get_user)):
+                  q: str = Query("", max_length=200), kind: str = Query("", pattern="^(|speech|music|all)$"),
+                  response: Response = None, user: User = Depends(get_user)):
         if all and not user.is_admin:
             raise HTTPException(403, "Only admins can list everyone's jobs.")
         owner = None if all else user.id
-        response.headers["X-Total-Count"] = str(store.count_jobs(owner, favorite, state, q))   # for the page numbers
-        jobs = store.list_jobs(owner, limit, offset, favorite, state, q)
+        # Speech and music each have their own history; the Trash holds both.
+        kind = kind or ("all" if state == "trash" else "speech")
+        response.headers["X-Total-Count"] = str(store.count_jobs(owner, favorite, state, q, kind))   # for the page numbers
+        jobs = store.list_jobs(owner, limit, offset, favorite, state, q, kind)
         counts = store.share_counts([j["id"] for j in jobs if j["state"] == "done"])
         return [jview(j, counts.get(j["id"], 0)) for j in jobs]
 
@@ -739,13 +806,16 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
     @app.post("/api/jobs/{job_id}/render")
     def render_job(job_id: str, fx: Effects, user: User = Depends(get_user)):
         """Apply effects to the stored raw audio on the CPU. Nothing is saved; the original stays untouched."""
-        return Response(render_wav(audio_path(job_for(user, job_id)), fx), media_type="audio/wav")
+        job = job_for(user, job_id)
+        check_effects_allowed(job)
+        return Response(render_wav(audio_path(job), fx), media_type="audio/wav")
 
     @app.post("/api/jobs/{job_id}/effects-clip", status_code=201)
     def save_effects_clip(job_id: str, fx: Effects, user: User = Depends(get_user)):
         """Keep a rendering with effects as a clip of its own in the history. It needs no GPU, so it uses no job slot,
         but it counts against the storage quota like any audio."""
         source = job_for(user, job_id)
+        check_effects_allowed(source)
         raw = audio_path(source)
         if fx == Effects():
             raise HTTPException(422, "Set at least one effect first.")
@@ -781,6 +851,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         copy: str | None = None
         copy_size: int | None = None
         if body.effects is not None and body.effects != Effects():
+            check_effects_allowed(job)
             target = settings.data_dir / "jobs" / job_id / "shares" / f"{token}.wav"
             copy, copy_size = str(target), render_to_file(target, raw, body.effects, user)
         expires = None
@@ -930,6 +1001,14 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
     def worker_view(worker_id: str) -> dict:
         return next(v for v in pool.views() if v["id"] == worker_id)
 
+    def music_address(url: str) -> str | None:
+        if not url.strip():
+            return None
+        try:
+            return check_worker_url(url)
+        except ValueError as exc:
+            raise HTTPException(422, f"Music address: {exc}")
+
     @app.get("/api/admin/workers")
     def list_workers(_admin: User = Depends(require_admin)):
         return pool.views()
@@ -952,7 +1031,8 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         if not body.token.strip():
             raise HTTPException(422, "The worker's token is required.")
         fields = worker_fields(body.name, body.url, body.token, others=existing)
-        row = store.add_worker(fields["name"], fields["url"], fields["token"], body.enabled)
+        row = store.add_worker(fields["name"], fields["url"], fields["token"], body.enabled,
+                               music_url=music_address(body.music_url))
         pool.reconcile()
         return worker_view(row["id"])
 
@@ -964,6 +1044,8 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         fields = worker_fields(body.name, body.url, body.token, others=others)
         if body.enabled is not None:
             fields["enabled"] = body.enabled
+        if body.music_url is not None:
+            fields["music_url"] = music_address(body.music_url)
         store.update_worker(worker_id, **fields)
         pool.reconcile()
         return worker_view(worker_id)
@@ -986,7 +1068,8 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         token = body.token.strip()
         if not token and body.id and (saved := store.get_worker(body.id)):
             token = saved["token"]
-        probe_manager = manager_factory({"id": body.id, "name": "probe", "url": url, "token": token, "enabled": 1})
+        row = {"id": body.id, "name": "probe", "url": url, "token": token, "enabled": 1, "music_url": url}
+        probe_manager = music_factory(row) if body.music else manager_factory(row)
         try:
             return probe_manager.probe()
         finally:

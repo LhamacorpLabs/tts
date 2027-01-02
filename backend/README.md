@@ -37,6 +37,23 @@ How it works: every enabled worker gets its own consumer thread and its own view
 
 The address must be `http(s)://host:port`. Link-local addresses (169.254.x.x, fe80::), which is where cloud metadata services live, are refused; the check resolves the host name, but it is done when you save, not on every request.
 
+## Music
+
+Songs are made by a second service, [`music-worker/`](../music-worker/README.md), and are off by default.
+
+- `MUSIC_ENABLED=true` switches it on. `MUSIC_ROLES` (default `TESTER,MODERATOR,ADMIN`) says who may create and retry
+  songs; everyone else gets 403, and with the switch off the endpoint answers 404. Add `USER` to open it to everyone.
+- On the **GPUs** page, give the worker that shares the card its **Music address**. One thread serves that card's
+  speech and music queues in turn, and asks the other service to free the GPU first (`POST /v1/unload`), so update the
+  speech worker as well.
+- Songs queue on `MUSIC_QUEUE_NAME` (`tts/music`). In external mode the service account needs the same SMQ permissions
+  on it as on the speech queue.
+- A song blocks speech jobs on that card until it is done. Cancelling does not interrupt the worker: the result is
+  thrown away.
+- Songs are stereo WAV (about 11.5 MB a minute) and count toward the storage quota. Effects are not offered for them.
+- `POST /api/music`: `style`, `lyrics`, `duration`, `instrumental`, `seed`, `model` (`turbo` or `sft`), `use_lm`, `shift`.
+  `GET /api/jobs?kind=music` lists them; without `kind` the list is speech only (the Trash shows both).
+
 ## Voice library
 
 An owner can share a cloned voice with `PUT /api/voices/{id}/share` (`description`, `language`, `visibility` `public` or `link`, and `consent: true`) and take it back with `DELETE` on the same path, which also removes it from everyone who added it. `GET /api/library?q=` lists public voices, most used first; `GET /api/library/{id}` opens a public or link voice; `POST` / `DELETE /api/library/{id}/add` put it in or take it out of your own list (`GET /api/voices` then returns it under `library`). You can generate with your own voices and with shared voices you added. The library never exposes the reference clip or its transcript. The creator is the auth-service `displayName` when it returns one, otherwise the username, stored when the voice is shared. Uses count all generations with the voice, the owner's own included.

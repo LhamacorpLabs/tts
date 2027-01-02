@@ -83,6 +83,14 @@ class Settings:
     min_ref_seconds: float = 1.0
     max_ref_seconds: float = 30.0
     consent_text: str = CONSENT_TEXT
+    # Music (ACE-Step, its own worker). Off by default; while it is being tested only music_roles may use it.
+    music_enabled: bool = False
+    music_roles: tuple[str, ...] = ("TESTER", "MODERATOR", "ADMIN")
+    music_queue: str = "tts/music"
+    music_worker_url: str = ""       # optional: set on the first worker when it is registered from WORKER_URL
+    music_max_seconds: int = 120
+    music_max_lyrics_chars: int = 2000
+    music_timeout: float = 900.0     # one song, a cold model load included
 
     @property
     def standalone(self) -> bool:
@@ -139,4 +147,11 @@ class Settings:
             max_queued_per_user=int(env.get("MAX_QUEUED_PER_USER", "5")),
             storage_quota_bytes=int(float(env.get("STORAGE_QUOTA_MB", "100")) * 1_000_000),
             trash_retention_days=float(env.get("TRASH_RETENTION_DAYS", "7")),
+            music_enabled=_bool(env.get("MUSIC_ENABLED", "false")),
+            music_roles=tuple(r.strip().upper() for r in env.get("MUSIC_ROLES", "TESTER,MODERATOR,ADMIN").split(",") if r.strip()),
+            music_queue=env.get("MUSIC_QUEUE_NAME", "tts/music").strip("/"),
+            music_worker_url=env.get("MUSIC_WORKER_URL", "").strip().rstrip("/"),
+            music_max_seconds=int(env.get("MUSIC_MAX_SECONDS", "120")),
+            music_max_lyrics_chars=int(env.get("MUSIC_MAX_LYRICS_CHARS", "2000")),
+            music_timeout=float(env.get("MUSIC_TIMEOUT_SECONDS", "900")),
         )

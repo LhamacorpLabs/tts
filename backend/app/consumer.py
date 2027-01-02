@@ -19,7 +19,7 @@ import soundfile as sf
 from . import peaks
 from .config import Settings
 from .db import Store
-from .remote import RemoteManager, SpeechRequest, WorkerError, WorkerUnavailable
+from .remote import MusicClient, MusicRequest, RemoteManager, SpeechRequest, WorkerError, WorkerUnavailable
 from .smq import SmqClient, SmqError
 from .text import split_text
 
@@ -32,13 +32,15 @@ class Cancelled(Exception):
 
 class Consumer:
     def __init__(self, settings: Settings, store: Store, smq: SmqClient, manager: RemoteManager,
-                 process_id: str | None = None, worker_name: str | None = None):
+                 process_id: str | None = None, worker_name: str | None = None, music: MusicClient | None = None):
         """One consumer per GPU worker. process_id is shared by every consumer of this process: it keeps them from
         taking over each other's running job when SMQ redelivers a message (see Store.claim)."""
         self.settings = settings
         self.store = store
         self.smq = smq
         self.manager = manager
+        self.music = music               # the music worker on the same card, if it has one
+        self._music_first = False        # which queue to look at first, so that neither waits for the other
         self.process_id = process_id or uuid.uuid4().hex
         self.worker_name = worker_name   # recorded on each job it runs, for the analytics page
         self.instance_id = f"{self.process_id}:{uuid.uuid4().hex}"
@@ -47,15 +49,23 @@ class Consumer:
     # --- loop -----------------------------------------------------------------------------------------------
 
     def run_once(self) -> bool:
-        """Handle at most one message. Returns True if a message was received."""
-        if not self.manager.available():
-            return False  # the GPU server is off or unreachable: jobs simply wait in the queue
-        queue = self.settings.queue
-        messages = self.smq.receive(queue, 1, self.settings.visibility_seconds)
-        if not messages:
-            return False
-        self._handle(queue, messages[0])
-        return True
+        """Handle at most one message. Returns True if a message was received.
+
+        Speech and music have a queue each. Both are served here, by one thread, so one card never does both at once."""
+        sources = [(self.settings.queue, self.manager)]
+        if self.settings.music_enabled and self.music is not None:
+            sources.append((self.settings.music_queue, self.music))
+        if self._music_first:
+            sources.reverse()
+        for queue, worker in sources:
+            if not worker.available():
+                continue  # the server is off or unreachable: jobs simply wait in the queue
+            messages = self.smq.receive(queue, 1, self.settings.visibility_seconds)
+            if messages:
+                self._music_first = queue == self.settings.queue
+                self._handle(queue, messages[0])
+                return True
+        return False
 
     def sweep(self) -> int:
         """Send the message again for jobs stuck in 'queued', e.g. because the API died between saving a job and
@@ -66,7 +76,8 @@ class Consumer:
         sent = 0
         for job in self.store.stale_queued(self.settings.sweep_after_seconds):
             try:
-                self.smq.send(self.settings.queue, json.dumps({"jobId": job["id"]}))
+                queue = self.settings.music_queue if job["kind"] == "music" else self.settings.queue
+                self.smq.send(queue, json.dumps({"jobId": job["id"]}))
             except SmqError as exc:
                 log.warning("sweeper could not re-send job %s: %s", job["id"], exc)
                 break
@@ -131,6 +142,10 @@ class Consumer:
         as failed with the reason, so the person can retry it. Nothing is retried behind their back."""
         job_id = job["id"]
         try:
+            if job["kind"] == "music":
+                self._run_music(job, queue, receipt)
+                return
+            self._free_for_speech()
             script = json.loads(job["script"]) if job["kind"] == "conversation" else None
             if script:
                 parts = [(self._request_for({**line, "language": job["language"]}),
@@ -168,6 +183,34 @@ class Consumer:
         except Exception as exc:
             log.exception("job %s failed", job_id)
             self.store.fail(job_id, f"{type(exc).__name__}: {exc}"[:500])
+
+    def _run_music(self, job: dict, queue: str, receipt: str) -> None:
+        """One song, made by one long request. A cancel cannot interrupt it; the result is then thrown away."""
+        if self.music is None:
+            raise LookupError("This GPU worker has no music worker")
+        job_id = job["id"]
+        self.store.set_progress(job_id, 0, 1)
+        try:  # keep the message hidden for as long as the song may take
+            self.smq.change_visibility(queue, receipt, int(max(self.settings.visibility_seconds,
+                                                              self.settings.music_timeout + 60)))
+        except SmqError as exc:
+            log.warning("could not extend visibility: %s", exc)
+        self.manager.unload()
+        params = json.loads(job["params"])
+        audio, rate = self.music.generate(MusicRequest(style=job["instruct"], lyrics=job["text"], **params))
+        current = self.store.get_job(job_id)
+        if current is None or current["state"] != "running":
+            raise Cancelled()
+        self.store.set_progress(job_id, 1, 1)
+        path = self.settings.data_dir / "jobs" / job_id / "raw.wav"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        sf.write(path, audio, rate, subtype="PCM_16")
+        self.store.finish(job_id, str(path), len(audio) / rate, peaks.dumps(peaks.compute_peaks(audio.mean(axis=1))),
+                          size_bytes=path.stat().st_size)
+
+    def _free_for_speech(self) -> None:
+        if self.music is not None and self.settings.music_enabled:
+            self.music.unload()
 
     def _speak(self, parts: list[tuple[SpeechRequest, list[str]]], gap: float, progress, keep_alive):
         """Speaks every part and joins them in script order, `gap` seconds apart. Returns the audio, its rate and where
@@ -213,6 +256,7 @@ class Consumer:
             return  # already handled (a duplicate message) or unknown
         path = Path(row["audio_path"])
         try:
+            self._free_for_speech()
             self.store.finish_transcription(row_id, self.manager.transcribe(path.read_bytes()))
         except (WorkerUnavailable, WorkerError) as exc:
             log.error("transcription %s failed in the worker: %s", row_id, exc)

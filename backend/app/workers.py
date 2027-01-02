@@ -23,12 +23,13 @@ from urllib.parse import urlsplit
 from .config import Settings
 from .consumer import Consumer
 from .db import Store
-from .remote import RemoteManager
+from .remote import MusicClient, RemoteManager
 from .smq import SmqClient
 
 log = logging.getLogger("workers")
 
 ManagerFactory = Callable[[dict], RemoteManager]
+MusicFactory = Callable[[dict], MusicClient]   # gets a worker row that has a music_url
 
 
 def check_worker_url(url: str) -> str:
@@ -58,6 +59,11 @@ def check_worker_url(url: str) -> str:
     return f"{parts.scheme}://{parts.netloc}"
 
 
+def _key(row: dict) -> tuple:
+    """What a consumer is built from: a change to any of these replaces it."""
+    return row["url"], row["token"], row["music_url"]
+
+
 @dataclass
 class _Entry:
     row: dict
@@ -66,8 +72,8 @@ class _Entry:
     thread: threading.Thread | None = None
 
     @property
-    def key(self) -> tuple[str, str]:
-        return self.row["url"], self.row["token"]
+    def key(self) -> tuple:
+        return _key(self.row)
 
     def alive(self) -> bool:
         return self.thread is not None and self.thread.is_alive()
@@ -75,9 +81,10 @@ class _Entry:
 
 class WorkerPool:
     def __init__(self, settings: Settings, store: Store, smq: SmqClient, make_manager: ManagerFactory, *,
-                 run_threads: bool = True):
+                 run_threads: bool = True, make_music: MusicFactory | None = None):
         self.settings, self.store, self.smq = settings, store, smq
         self.make_manager = make_manager
+        self.make_music = make_music
         self.run_threads = run_threads
         self.process_id = uuid.uuid4().hex
         self._entries: dict[str, _Entry] = {}      # the workers that take new jobs
@@ -90,7 +97,8 @@ class WorkerPool:
         """First start: turn WORKER_URL/WORKER_TOKEN into a registered worker, so an existing setup keeps working."""
         if self.store.list_workers() or not (self.settings.worker_url and self.settings.worker_token):
             return
-        self.store.add_worker("default", self.settings.worker_url, self.settings.worker_token)
+        self.store.add_worker("default", self.settings.worker_url, self.settings.worker_token,
+                              music_url=self.settings.music_worker_url)
         log.info("registered the worker from WORKER_URL (%s)", self.settings.worker_url)
 
     def reconcile(self) -> None:
@@ -100,7 +108,7 @@ class WorkerPool:
                 row = rows.get(worker_id)
                 if row is None:
                     self._retire(worker_id, entry, removed=True)
-                elif not row["enabled"] or (row["url"], row["token"]) != entry.key:
+                elif not row["enabled"] or _key(row) != entry.key:
                     self._retire(worker_id, entry, removed=False)
                 else:
                     entry.row = row                  # a rename
@@ -111,8 +119,9 @@ class WorkerPool:
             self._draining = [e for e in self._draining if e.alive()]
 
     def _start(self, row: dict) -> None:
+        music = self.make_music(row) if row["music_url"] and self.make_music else None
         consumer = Consumer(self.settings, self.store, self.smq, self.make_manager(row), self.process_id,
-                            worker_name=row["name"])
+                            worker_name=row["name"], music=music)
         entry = _Entry(row, consumer)
         if self.run_threads:
             entry.thread = threading.Thread(target=consumer.run_forever, args=(entry.stop,),
@@ -184,7 +193,10 @@ class WorkerPool:
                 state = "starting"
             else:
                 state = "online" if up.get(row["id"]) else "offline"
+            music = entry.consumer.music if entry else None
             out.append({"id": row["id"], "name": row["name"], "url": row["url"], "enabled": bool(row["enabled"]),
+                        "music_url": row["music_url"] or "",
+                        "music_online": music.available() if music and self.settings.music_enabled else None,
                         "token_set": bool(row["token"]), "state": state,
                         "loaded": entry.consumer.manager.loaded_kind if state == "online" and entry else None,
                         "job": {"id": running["id"], "voice": running["voice_label"],

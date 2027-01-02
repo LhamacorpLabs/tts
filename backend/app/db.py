@@ -184,7 +184,8 @@ class Store:
                                             ("voices", "visibility", "TEXT NOT NULL DEFAULT 'private'"), ("voices", "description", "TEXT"),
                                             ("voices", "language", "TEXT"), ("voices", "shared_at", "TEXT"),
                                             ("voices", "shared_by", "TEXT"), ("voices", "image_id", "TEXT"),
-                                            ("jobs", "deleted_at", "TEXT")):  # older databases
+                                            ("jobs", "deleted_at", "TEXT"), ("jobs", "params", "TEXT"),
+                                            ("gpu_workers", "music_url", "TEXT")):  # older databases
                     if column not in {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}:
                         conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
                 conn.executescript(JOB_VOICES)
@@ -306,12 +307,12 @@ class Store:
     # --- jobs -----------------------------------------------------------------------------------------------
 
     def create_job(self, *, owner_id: str, owner_name: str, kind: str, voice: str, voice_label: str, text: str,
-                   language: str, instruct: str | None, script: str | None = None) -> dict:
+                   language: str, instruct: str | None, script: str | None = None, params: str | None = None) -> dict:
         job_id, now = new_id(), now_iso()
         self._exec(
-            "INSERT INTO jobs(id, owner_id, owner_name, kind, voice, voice_label, text, language, instruct, script, state, created_at, queued_at)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?,'queued',?,?)",
-            (job_id, owner_id, owner_name, kind, voice, voice_label, text, language, instruct, script, now, now))
+            "INSERT INTO jobs(id, owner_id, owner_name, kind, voice, voice_label, text, language, instruct, script, params, state, created_at, queued_at)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,'queued',?,?)",
+            (job_id, owner_id, owner_name, kind, voice, voice_label, text, language, instruct, script, params, now, now))
         return self.get_job(job_id)  # type: ignore[return-value]
 
     def create_finished_job(self, *, owner_id: str, owner_name: str, kind: str, voice: str, voice_label: str, text: str, language: str,
@@ -331,8 +332,13 @@ class Store:
         return self._one("SELECT * FROM jobs WHERE id=?", (job_id,))
 
     @staticmethod
-    def _job_filter(owner_id: str | None, favorites_only: bool, state: str, q: str) -> tuple[str, list]:
+    def _job_filter(owner_id: str | None, favorites_only: bool, state: str, q: str,
+                    kind: str = "all") -> tuple[str, list]:
         where, args = ["deleted_at IS NOT NULL" if state == "trash" else "deleted_at IS NULL"], []
+        if kind == "music":
+            where.append("kind='music'")
+        elif kind == "speech":
+            where.append("kind!='music'")
         if state == "active":
             where.append("state IN ('queued','running')")
         elif state == "done":
@@ -347,13 +353,14 @@ class Store:
         return f" WHERE {' AND '.join(where)}", args
 
     def list_jobs(self, owner_id: str | None, limit: int, offset: int, favorites_only: bool = False,
-                  state: str = "all", q: str = "") -> list[dict]:
-        clause, args = self._job_filter(owner_id, favorites_only, state, q)
+                  state: str = "all", q: str = "", kind: str = "all") -> list[dict]:
+        clause, args = self._job_filter(owner_id, favorites_only, state, q, kind)
         newest = "deleted_at" if state == "trash" else "created_at"
         return self._all(f"SELECT * FROM jobs{clause} ORDER BY {newest} DESC, id DESC LIMIT ? OFFSET ?", (*args, limit, offset))
 
-    def count_jobs(self, owner_id: str | None, favorites_only: bool = False, state: str = "all", q: str = "") -> int:
-        clause, args = self._job_filter(owner_id, favorites_only, state, q)
+    def count_jobs(self, owner_id: str | None, favorites_only: bool = False, state: str = "all", q: str = "",
+                   kind: str = "all") -> int:
+        clause, args = self._job_filter(owner_id, favorites_only, state, q, kind)
         row = self._one(f"SELECT COUNT(*) AS n FROM jobs{clause}", tuple(args))
         return row["n"] if row else 0
 
@@ -367,7 +374,7 @@ class Store:
     def stale_queued(self, older_than_seconds: float, limit: int = 50) -> list[dict]:
         """Jobs still 'queued' whose queue message was sent (or last re-sent) longer ago than this."""
         cutoff = (datetime.now(timezone.utc) - timedelta(seconds=older_than_seconds)).isoformat(timespec="seconds")
-        return self._all("SELECT id FROM jobs WHERE state='queued' AND COALESCE(queued_at, created_at) < ?"
+        return self._all("SELECT id, kind FROM jobs WHERE state='queued' AND COALESCE(queued_at, created_at) < ?"
                          " ORDER BY created_at LIMIT ?", (cutoff, limit))
 
     def mark_requeued(self, job_id: str) -> None:
@@ -535,10 +542,10 @@ class Store:
 
     # --- GPU workers ----------------------------------------------------------------------------------------
 
-    def add_worker(self, name: str, url: str, token: str, enabled: bool = True) -> dict:
+    def add_worker(self, name: str, url: str, token: str, enabled: bool = True, music_url: str | None = None) -> dict:
         worker_id = new_id()
-        self._exec("INSERT INTO gpu_workers(id, name, url, token, enabled, created_at) VALUES (?,?,?,?,?,?)",
-                   (worker_id, name, url, token, int(enabled), now_iso()))
+        self._exec("INSERT INTO gpu_workers(id, name, url, token, enabled, created_at, music_url) VALUES (?,?,?,?,?,?,?)",
+                   (worker_id, name, url, token, int(enabled), now_iso(), music_url or None))
         return self.get_worker(worker_id)  # type: ignore[return-value]
 
     def get_worker(self, worker_id: str) -> dict | None:
@@ -548,7 +555,7 @@ class Store:
         return self._all("SELECT * FROM gpu_workers ORDER BY created_at, id")
 
     def update_worker(self, worker_id: str, **fields) -> dict | None:
-        allowed = {"name", "url", "token", "enabled"}
+        allowed = {"name", "url", "token", "enabled", "music_url"}
         assert fields.keys() <= allowed
         if fields:
             columns = ", ".join(f"{key}=?" for key in fields)

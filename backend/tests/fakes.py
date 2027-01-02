@@ -232,3 +232,40 @@ class FakeWorker:
             else:
                 fields[name] = part.get_content().strip("\r\n")
         return fields, files
+
+
+class FakeMusicWorker:
+    """Stands in for the music worker's HTTP API (see music-worker/README.md)."""
+
+    def __init__(self):
+        self.down = False
+        self.fail_with: str | None = None
+        self.requests: list[dict] = []
+        self.calls: list[str] = []          # "generate" and "unload", in order
+        self.client = httpx.Client(base_url="http://music.test", transport=httpx.MockTransport(self.handle))
+
+    def handle(self, request: httpx.Request) -> httpx.Response:
+        if self.down:
+            raise httpx.ConnectError("connection refused", request=request)
+        path = request.url.path
+        if path == "/health":
+            return httpx.Response(200, json={"status": "ok", "loaded": None})
+        if request.headers.get("authorization") != f"Bearer {FakeWorker.TOKEN}":
+            return httpx.Response(401, json={"detail": "Bad or missing worker token"})
+        if path == "/v1/info":
+            return httpx.Response(200, json={"service": "music", "models": ["turbo", "sft"]})
+        if path == "/v1/unload":
+            self.calls.append("unload")
+            return httpx.Response(200, json={"unloaded": []})
+        if path != "/v1/generate":
+            return httpx.Response(404)
+        self.calls.append("generate")
+        if self.fail_with:
+            return httpx.Response(500, json={"detail": self.fail_with})
+        body = json.loads(request.content)
+        self.requests.append(body)
+        rate = 8000
+        tone = (0.2 * np.sin(2 * np.pi * 220 * np.arange(rate * int(body["duration"])) / rate)).astype(np.float32)
+        buffer = io.BytesIO()
+        sf.write(buffer, np.stack([tone, tone], axis=1), rate, format="WAV", subtype="PCM_16")
+        return httpx.Response(200, content=buffer.getvalue(), headers={"content-type": "audio/wav"})
