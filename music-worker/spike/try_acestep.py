@@ -8,19 +8,23 @@ import gc
 import json
 import os
 import platform
+import re
 import threading
 import time
 import traceback
 from pathlib import Path
 
-STYLE = "upbeat indie pop, female vocals, acoustic guitar, drums, bright and warm"
+STYLE = ("aggressive industrial metal, instrumental, heavy down-tuned 8-string guitar riffs, palm-muted chugging, "
+         "distorted synth bass, pounding double kick drums, dark demonic atmosphere, video game combat soundtrack, "
+         "150 bpm, no vocals")
 LM_MODEL = "acestep-5Hz-lm-0.6B"
-LYRICS = """[verse]
-Morning light is coming through the blinds
-Coffee's on, I'm leaving yesterday behind
-[chorus]
-Oh, we're going somewhere new
-Every road is open, every sky is blue
+# Only section tags, so there is nothing to sing: they shape the song.
+LYRICS = """[intro - dark synth drone, building tension]
+[main riff - heavy palm-muted guitars, full drums]
+[breakdown - slow, crushing, half-time]
+[build - rising synths, snare roll]
+[climax - fast double kick, main riff returns]
+[outro - feedback fade]
 """
 GB = 1024 ** 3
 
@@ -68,12 +72,10 @@ def parse_args():
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--style", default=STYLE)
     parser.add_argument("--lyrics", default=LYRICS, help="\\n starts a new line")
-    parser.add_argument("--instrumental", action="store_true", help="no vocals")
     parser.add_argument("--tag", help="added to file names, so that runs do not overwrite each other")
     args = parser.parse_args()
     args.lyrics = args.lyrics.replace("\\n", "\n")
-    if args.instrumental and args.lyrics == LYRICS:
-        args.lyrics = "[Instrumental]"
+    args.instrumental = not re.sub(r"\[[^\]]*\]", "", args.lyrics).strip()     # no words outside the [tags]
     args.steps = args.steps or (8 if "turbo" in args.dit else 50)
     return args
 

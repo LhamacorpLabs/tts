@@ -44,11 +44,11 @@ so only models that suit 8 GB are offered, and a result on a bigger card still h
     ./run.sh --lengths 60 --tag turbo                              # the baseline
     ./run.sh --lengths 60 --dit acestep-v15-sft                    # 50 steps, slower
 
-An instrumental, with your own style:
+By default the songs are instrumental metal. For another style, or to hear vocals, give your own style and lyrics:
 
-    ./run.sh --lengths 60 --instrumental --tag metal \
-      --style "industrial metal, heavy down-tuned guitar riffs, double kick drums, dark, 150 bpm" \
-      --lyrics "[intro]\n[main riff]\n[breakdown]\n[climax]"
+    ./run.sh --lengths 60 --tag pop \\
+      --style "indie pop, raw natural female vocals, acoustic guitar, drums, live recording" \\
+      --lyrics "[verse]\\nMorning light is coming through the blinds\\n[chorus]\\nWe're going somewhere new"
 
 ## Clean up
 
