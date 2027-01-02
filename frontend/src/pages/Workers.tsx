@@ -35,6 +35,8 @@ function WorkerRow({ worker, onChange, onError, onEdit }: { worker: GpuWorker; o
         {!worker.job && state === "online" && <span className="tag">Idle</span>}
         {state === "online" && worker.loaded && <span className="hint">Model loaded: {worker.loaded}</span>}
         {state === "offline" && <span className="hint">Not answering. Jobs go to the other workers.</span>}
+        {worker.music_online === true && <span className="tag good">Music ready</span>}
+        {worker.music_online === false && <span className="tag bad">Music worker not answering</span>}
         {state === "disabled" && <span className="hint">{worker.job ? "Finishing its current job, then stops." : "Gets no jobs."}</span>}
       </div>
       <div className="acts">
@@ -51,7 +53,7 @@ function WorkerRow({ worker, onChange, onError, onEdit }: { worker: GpuWorker; o
   );
 }
 
-export default function Workers() {
+export default function Workers({ music = false }: { music?: boolean }) {
   const [workers, setWorkers] = useState<GpuWorker[] | null>(null);
   const [dialog, setDialog] = useState<"add" | GpuWorker | null>(null);
   const [error, setError] = useState("");
@@ -82,7 +84,7 @@ export default function Workers() {
         </div>
         {error && <p className="error" role="alert">{error}</p>}
       </section>
-      {dialog && <WorkerDialog worker={dialog === "add" ? undefined : dialog} onClose={() => setDialog(null)} onSaved={refresh} />}
+      {dialog && <WorkerDialog music={music} worker={dialog === "add" ? undefined : dialog} onClose={() => setDialog(null)} onSaved={refresh} />}
     </div>
   );
 }

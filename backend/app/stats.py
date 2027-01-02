@@ -69,7 +69,7 @@ def build_stats(rows: list[dict], days: int, now: datetime, *, include_users: bo
     for j in cur:
         if j["kind"] == "conversation":   # counts once for every voice that speaks in it
             voices.update({(line["label"], line["kind"]) for line in json.loads(j["script"])["lines"]})
-        else:
+        elif j["kind"] != "music":        # a song has no voice
             voices[(j["voice_label"] or j["voice"], j["kind"])] += 1
     languages = Counter(j["language"] for j in cur)
     kinds = Counter(j["kind"] for j in cur)
@@ -128,7 +128,8 @@ def build_stats(rows: list[dict], days: int, now: datetime, *, include_users: bo
     return {
         "days": days, "generated_at": now.isoformat(timespec="seconds"),
         "totals": _totals(cur), "previous": _totals(prev), "daily": daily,
-        "kinds": {k: kinds.get(k, 0) for k in ("preset", "clone", "conversation")},
+        "kinds": {**{k: kinds.get(k, 0) for k in ("preset", "clone", "conversation")},
+                  **({"music": kinds["music"]} if kinds["music"] else {})},
         "languages": [{"name": n, "count": c} for n, c in languages.most_common(TOP_LANGUAGES)],
         "voices": [{"name": n, "kind": k, "count": c} for (n, k), c in voices.most_common(TOP_VOICES)],
         "heatmap": heat,

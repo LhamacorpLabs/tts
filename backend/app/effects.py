@@ -57,5 +57,5 @@ def render_wav(path: str, fx: Effects) -> bytes:
 def to_mp3(path: str) -> bytes:
     audio, rate = sf.read(path, dtype="float32", always_2d=True)
     buffer = io.BytesIO()
-    sf.write(buffer, audio.mean(axis=1), rate, format="MP3")
+    sf.write(buffer, audio, rate, format="MP3")          # stereo (music) stays stereo
     return buffer.getvalue()

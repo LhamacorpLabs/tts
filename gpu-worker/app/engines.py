@@ -350,6 +350,14 @@ class ModelManager:
                 freed.append(name)
         return freed
 
+    def unload_all(self) -> list[str]:
+        """Free every model, so another service on the card can use it. The next request loads again."""
+        freed = list(self._used)
+        for name in freed:
+            self._unload(name)
+        self.gpu.trim()
+        return freed
+
     def engine_for(self, kind: str) -> Engine:
         self._ensure(kind)
         return self._engines[kind]

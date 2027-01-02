@@ -3,9 +3,12 @@
 export interface Session { token: string; username: string; roles: string[]; expires: string }
 // `span` is a line's position in the finished clip, as fractions of its length.
 export interface ScriptLine { kind: "preset" | "clone"; voice: string; label: string; text: string; instruct: string | null; span?: [number, number] }
+export interface MusicParams { duration: number; instrumental: boolean; seed: number; model: "nf4" | "full"; steps: number; guidance: number }
+export interface MusicLimits { min_seconds: number; max_seconds: number; max_lyrics_chars: number; max_style_chars: number }
 export interface Job {
   lines?: ScriptLine[]; gap_seconds?: number
-  id: string; kind: "preset" | "clone" | "conversation"; voice: string; voice_label: string; text: string; language: string
+  params?: MusicParams          // music jobs only; there `instruct` is the style and `text` the lyrics
+  id: string; kind: "preset" | "clone" | "conversation" | "music"; voice: string; voice_label: string; text: string; language: string
   instruct: string | null; state: "queued" | "running" | "done" | "failed" | "cancelled"; error: string | null
   duration_seconds: number | null; created_at: string; owner: string
   favorite?: boolean; deleted_at?: string | null; size_bytes?: number | null; progress: { done: number; total: number }; audio_url?: string; peaks?: number[] | null; shares?: number
@@ -27,6 +30,7 @@ export interface AppConfig {
   kinds: string[]; presets: string[]; languages: string[]; consent_text: string
   max_text_chars: number; max_queued_per_user: number; max_conversation_chars: number; max_conversation_lines: number; reference_seconds: { min: number; max: number }
   trash_retention_days?: number   // 0: kept until emptied
+  music?: MusicLimits | null      // null: this account may not make music
 }
 export interface Storage { used_bytes: number; quota_bytes: number; breakdown?: { audio: number; voices: number; share_copies: number; trash?: number } }   // quota_bytes 0: no limit
 export interface QueueStatus {
@@ -112,6 +116,8 @@ export const setFavorite = (id: string, favorite: boolean) => json<Job>(`/api/jo
 export const createJob = (body: { kind: string; voice: string; text: string; language: string; instruct?: string }) =>
   json<Job>("/api/jobs", { method: "POST", body: JSON.stringify(body) });
 export interface NewConversation { kind: "conversation"; language: string; gap_seconds: number; lines: { kind: string; voice: string; text: string; instruct?: string }[] }
+export const createMusic = (body: Omit<MusicParams, "seed"> & { style: string; lyrics: string; seed?: number }) =>
+  json<Job>("/api/music", { method: "POST", body: JSON.stringify(body) });
 export const createConversation = (body: NewConversation) => json<Job>("/api/jobs", { method: "POST", body: JSON.stringify(body) });
 export const retryJob = (id: string) => json<Job>(`/api/jobs/${id}/retry`, { method: "POST" });
 export const cancelJob = (id: string) => json<Job>(`/api/jobs/${id}/cancel`, { method: "POST" });
@@ -196,17 +202,18 @@ export const exportAllVoices = () => downloadAudio("/api/voices/export", "voices
 
 export interface GpuWorker {
   id: string; name: string; url: string; enabled: boolean; token_set: boolean
+  music_url?: string; music_online?: boolean | null   // the music worker on the same card
   state: "online" | "offline" | "disabled" | "starting"; loaded: string | null
   job: { id: string; voice: string; started_at: string } | null
 }
 export interface ProbeResult { ok: boolean; message: string; loaded?: string | null; warnings?: string[] }
 export const getWorkers = () => json<GpuWorker[]>("/api/admin/workers");
-export const addWorker = (body: { name: string; url: string; token: string }) =>
+export const addWorker = (body: { name: string; url: string; token: string; music_url?: string }) =>
   json<GpuWorker>("/api/admin/workers", { method: "POST", body: JSON.stringify(body) });
-export const updateWorker = (id: string, body: { name?: string; url?: string; token?: string; enabled?: boolean }) =>
+export const updateWorker = (id: string, body: { name?: string; url?: string; token?: string; enabled?: boolean; music_url?: string }) =>
   json<GpuWorker>(`/api/admin/workers/${id}`, { method: "PATCH", body: JSON.stringify(body) });
 export const removeWorker = async (id: string) => { await call(`/api/admin/workers/${id}`, { method: "DELETE" }); };
-export const probeWorker = (body: { url: string; token?: string; id?: string }) =>
+export const probeWorker = (body: { url: string; token?: string; id?: string; music?: boolean }) =>
   json<ProbeResult>("/api/admin/workers/probe", { method: "POST", body: JSON.stringify(body) });
 
 // --- share links ------------------------------------------------------------------------------------------
@@ -247,7 +254,7 @@ export interface StatTotals { jobs: number; done: number; failed: number; cancel
 export interface Stats {
   days: number; generated_at: string; totals: StatTotals; previous: StatTotals
   daily: ({ date: string } & Omit<StatTotals, "users">)[]
-  kinds: { preset: number; clone: number; conversation?: number }
+  kinds: { preset: number; clone: number; conversation?: number; music?: number }
   languages: { name: string; count: number }[]
   voices: { name: string; kind: "preset" | "clone"; count: number }[]
   heatmap: number[][]

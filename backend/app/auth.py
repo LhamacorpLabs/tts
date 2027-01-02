@@ -39,6 +39,9 @@ class User:
             return max(settings.max_text_chars, settings.max_text_chars_extended)
         return settings.max_text_chars
 
+    def can_use_music(self, settings) -> bool:
+        return settings.music_enabled and any(role in settings.music_roles for role in self.roles)
+
     @property
     def can_manage_workers(self) -> bool:
         """Admins and moderators run the GPU workers. Only admins see other people's jobs and voices."""

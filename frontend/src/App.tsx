@@ -219,7 +219,7 @@ function Signed() {
           : page === "account" && mode === "standalone" ? <LocalAccount session={session} onChanged={() => setProfileVersion((v) => v + 1)} />
           : page === "account" ? <Account session={session} onChanged={() => setProfileVersion((v) => v + 1)} />
           : page === "users" && mode === "standalone" && session.roles.includes("ADMIN") ? <Users session={session} />
-          : page === "gpus" && isStaff(session) ? <Workers />
+          : page === "gpus" && isStaff(session) ? <Workers music={!!config.music} />
           : page === "analytics" && isStaff(session) ? <Analytics isAdmin={session.roles.includes("ADMIN")} />
           : <Voices config={config} tab={page === "library" ? "library" : "mine"} onTab={(t) => setPage(t === "library" ? "library" : "voices")} onUse={(id) => { setUseVoice(`clone:${id}`); setPage("studio"); }} />}
       </main>

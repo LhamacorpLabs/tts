@@ -11,7 +11,7 @@ import io
 import logging
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 from typing import Callable
 
@@ -167,6 +167,17 @@ class RemoteManager:
 
     # --- synthesis ------------------------------------------------------------------------------------------
 
+    def unload(self) -> None:
+        """Ask for the GPU back before the music worker uses it. A worker that is down is not holding it."""
+        try:
+            res = self.http.post("/v1/unload", headers=self.headers, timeout=self.timeout)
+            if res.status_code == 200:
+                self.loaded_kind = None
+            else:
+                log.warning("the GPU worker did not free the GPU (%s); update it", res.status_code)
+        except httpx.HTTPError as exc:
+            log.debug("could not ask the GPU worker to unload: %s", exc)
+
     def engine_for(self, kind: str) -> RemoteEngine:
         return RemoteEngine(self)
 
@@ -208,3 +219,93 @@ class RemoteManager:
             raise WorkerUnavailable(f"The GPU worker is unreachable ({type(exc).__name__})") from exc
         self._check_response(res)
         return str(res.json().get("text", "")).strip()
+
+
+@dataclass(frozen=True)
+class MusicRequest:
+    style: str
+    lyrics: str
+    duration: float
+    instrumental: bool
+    seed: int
+    model: str = "nf4"
+    steps: int = 30
+    guidance: float = 1.7
+
+    @classmethod
+    def from_job(cls, style: str, lyrics: str, params: dict) -> "MusicRequest":
+        """Settings saved by an earlier engine (a retry of an old song) are dropped."""
+        known = {f.name for f in fields(cls)}
+        params = {k: v for k, v in params.items() if k in known}
+        if params.get("model") not in ("nf4", "full"):
+            params.pop("model", None)
+        return cls(style=style, lyrics=lyrics, **params)
+
+
+class MusicClient:
+    """The music worker (MiniMax-Music3) that shares a card with a speech worker. It fails the same two ways."""
+
+    def __init__(self, url: str, token: str, *, http: httpx.Client | None = None, timeout: float = 3600.0,
+                 health_ttl: float = 5.0, clock=time.monotonic):
+        self._owns_http = http is None
+        self.http = http or httpx.Client(base_url=url.rstrip("/"))
+        self.headers = {"Authorization": f"Bearer {token}"}
+        self.timeout, self.health_ttl, self.clock = timeout, health_ttl, clock
+        self._up = False
+        self._checked = float("-inf")
+
+    def close(self) -> None:
+        if self._owns_http:
+            self.http.close()
+
+    def available(self) -> bool:
+        if self.clock() - self._checked >= self.health_ttl:
+            try:
+                self._up = self.http.get("/health", timeout=3.0).status_code == 200
+            except httpx.HTTPError:
+                self._up = False
+            self._checked = self.clock()
+        return self._up
+
+    def unload(self) -> None:
+        """Ask for the GPU back. A worker that cannot be reached is not holding it, so that is not an error."""
+        try:
+            res = self.http.post("/v1/unload", headers=self.headers, timeout=self.timeout)
+            if res.status_code != 200:
+                log.warning("the music worker did not free the GPU (%s)", res.status_code)
+        except httpx.HTTPError as exc:
+            log.debug("could not ask the music worker to unload: %s", exc)
+
+    def generate(self, request: MusicRequest) -> tuple[np.ndarray, int]:
+        """Samples x channels, and the rate."""
+        try:
+            res = self.http.post("/v1/generate", json=asdict(request), headers=self.headers, timeout=self.timeout)
+        except httpx.TimeoutException:
+            raise WorkerError("The music worker did not finish the song in time.") from None
+        except httpx.HTTPError as exc:
+            self._up = False
+            raise WorkerUnavailable(f"The music worker is unreachable ({type(exc).__name__})") from exc
+        if res.status_code in (401, 403):
+            raise WorkerError("The music worker rejected the token (it must be the same as the GPU worker's).")
+        if res.status_code != 200:
+            raise WorkerError(_detail(res))
+        return sf.read(io.BytesIO(res.content), dtype="float32", always_2d=True)
+
+    def probe(self) -> dict:
+        """One live check for the admin page. Never raises."""
+        try:
+            health = self.http.get("/health", timeout=3.0)
+            if health.status_code == 503 and "downloading" in health.text:
+                return {"ok": False, "message": "The music worker is still downloading its models."}
+            if health.status_code != 200:
+                return {"ok": False, "message": f"The music worker answered {health.status_code} on /health."}
+            info = self.http.get("/v1/info", headers=self.headers, timeout=3.0)
+            if info.status_code in (401, 403):
+                return {"ok": False, "message": "The music worker rejected the token."}
+            if info.status_code != 200 or info.json().get("service") != "music":
+                return {"ok": False, "message": "That does not look like a TTS music worker."}
+        except httpx.HTTPError as exc:
+            return {"ok": False, "message": f"Cannot reach the music worker ({type(exc).__name__})."}
+        except ValueError:
+            return {"ok": False, "message": "That does not look like a TTS music worker."}
+        return {"ok": True, "message": "The music worker is reachable, and the token is accepted."}

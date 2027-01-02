@@ -1,5 +1,5 @@
 import { KeyboardEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AppConfig, Effects, Job, NEUTRAL_EFFECTS, Voices, cancelJob, createConversation, createJob, deleteJob, downloadAudio, emptyTrash, purgeJob, restoreJob, getJobs, getJobsPage, getVoices, setVoiceFavorite, retryJob, setFavorite, splitVoice } from "../api";
+import { AppConfig, Effects, Job, NEUTRAL_EFFECTS, Voices, cancelJob, createConversation, createJob, deleteJob, downloadAudio, emptyTrash, purgeJob, restoreJob, getJobs, getJobsPage, getVoices, setVoiceFavorite, retryJob, setFavorite, splitVoice, createMusic } from "../api";
 import ConfirmDialog from "../components/ConfirmDialog";
 import CopyTextButton from "../components/CopyTextButton";
 import DownloadDialog from "../components/DownloadDialog";
@@ -11,6 +11,7 @@ import Drawer, { useDrawer } from "../components/Drawer";
 import EffectsPanel from "../components/EffectsPanel";
 import ConversationEditor, { ScriptDraft, draftFromJob, loadScript, saveScript } from "../components/ConversationEditor";
 import { GenRing, GenWave } from "../components/GenProgress";
+import MusicEditor, { MODEL_NAMES, MusicForm, currentSettings, describeSong, loadMusicForm, musicKey, musicReady, musicRequest, saveMusicForm } from "../components/MusicEditor";
 import LanguagePicker from "../components/LanguagePicker";
 import TonePicker from "../components/TonePicker";
 import { Avatar, AvatarStack, Icon, IconName, SUBMIT_KEYS, Wave, fmtDuration, speakerColors, speakersOf } from "../ui";
@@ -18,9 +19,15 @@ import { useAudioPlayer } from "../useAudioPlayer";
 import { usePoll } from "../usePoll";
 import { reloadStorage, useStorage } from "../storageStore";
 
+// A song shows what speech would show as its text: the style it was made from.
+const shownText = (j: Job) => (j.kind === "music" ? j.instruct ?? "" : j.text);
 function meta(j: Job): string {
   switch (j.state) {
-    case "done": return `${j.language.slice(0, 2).toUpperCase()} · ${fmtDuration(j.duration_seconds)}${j.size_bytes ? ` · ${fmtBytes(j.size_bytes)}` : ""}`;
+    case "done": {
+      const first = j.kind === "music" ? MODEL_NAMES[currentSettings(j.params ?? {}).model] : j.language.slice(0, 2).toUpperCase();
+      // A song's size is left out to give its description room.
+      return `${first} · ${fmtDuration(j.duration_seconds)}${j.size_bytes && j.kind !== "music" ? ` · ${fmtBytes(j.size_bytes)}` : ""}`;
+    }
     case "running": return j.progress.total ? `Generating ${j.progress.done}/${j.progress.total}` : "Generating";
     case "queued": return "Waiting";
     case "failed": return "Failed";
@@ -36,7 +43,7 @@ export function trashMeta(deletedAt: string, days: number | undefined, now = Dat
 }
 
 const DRAFT_KEY = "tts.draft";
-interface Draft { voice: string; language: string; instruct: string; text: string; mode: "single" | "conversation" }
+interface Draft { voice: string; language: string; instruct: string; text: string; mode: "single" | "conversation" | "music" }
 function loadDraft(): Partial<Draft> {
   try { return JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "{}") ?? {}; } catch { return {}; }
 }
@@ -49,7 +56,7 @@ function loadSaved(): Saved {
 // Empty when there are no words to lose.
 const singleKey = (voice: string, instruct: string, text: string) => (text.trim() ? JSON.stringify([voice, instruct, text]) : "");
 const scriptKey = (d: ScriptDraft) => (d.lines.some((l) => l.text.trim()) ? JSON.stringify(d.lines.map((l) => [l.voice, l.text, l.tone])) : "");
-interface Replaced extends Draft { kind: Draft["mode"]; script: ScriptDraft; loadedId: string | null }
+interface Replaced extends Draft { kind: Draft["mode"]; script: ScriptDraft; music: MusicForm; loadedId: string | null }
 const OPEN_KEY = "tts.editorOpen";
 function loadOpen(): boolean {
   try { return localStorage.getItem(OPEN_KEY) === "true"; } catch { return false; }
@@ -146,7 +153,10 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
     document.addEventListener("keydown", onKey, true);   // before a dialog or the voice list closes itself
     return () => document.removeEventListener("keydown", onKey, true);
   }, [open, fold]);
-  const [mode, setMode] = useState<Draft["mode"]>(initialVoice ? "single" : draft.mode ?? "single");   // "Use in Studio" means one voice
+  const [chosenMode, setMode] = useState<Draft["mode"]>(initialVoice ? "single" : draft.mode ?? "single");   // "Use in Studio" means one voice
+  const mode = chosenMode === "music" && !config.music ? "single" : chosenMode;   // a remembered tab this account may no longer use
+  const [music, setMusic] = useState(loadMusicForm);
+  useEffect(() => saveMusicForm(music), [music]);
   const [script, setScript] = useState<ScriptDraft>(loadScript);
   useEffect(() => saveScript(script), [script]);
   const [query, setQuery] = useState("");
@@ -225,10 +235,10 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   const storageFull = !all && storageLevel(storage) === "full";
   const canGenerate = !busy && !!text.trim() && !!voiceId && !atLimit && !storageFull;
   const inTrash = filter === "trash";
-  const usable = jobs.filter((j) => j.state === "done" && !j.deleted_at);   // effects don't work on trashed audio
+  const usable = jobs.filter((j) => j.state === "done" && !j.deleted_at && j.kind !== "music");   // no effects on trashed audio or songs
   const selected = usable.find((j) => j.id === selectedId) ?? usable[0] ?? null;
   const highlightedId = jobs.some((j) => j.id === pickedId) ? pickedId : selected?.id;
-  const editorKey = (m: Draft["mode"]) => (m === "single" ? singleKey(voice, instruct, text) : scriptKey(script));
+  const editorKey = (m: Draft["mode"]) => (m === "single" ? singleKey(voice, instruct, text) : m === "music" ? musicKey(music) : scriptKey(script));
   // Offered only while what was loaded is untouched, so that Undo never throws away newer typing.
   const canUndo = !!replaced && editorKey(replaced.kind) === saved[replaced.kind];
   const onFxChange = useCallback((fx: Effects) => setLiveFx({ id: selected?.id ?? null, fx }), [selected?.id]);
@@ -256,20 +266,36 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
       await refresh();
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
+  async function generateMusic() {
+    if (!config.music || busy || atLimit || storageFull || !musicReady(music)) return;
+    setBusy(true); setError("");
+    const sent = musicKey(music);
+    try {
+      await createMusic(musicRequest(music, config.music));
+      markGenerated("music", sent);
+      await refresh();
+    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  }
   function clearText() { setText(""); setInstruct(""); textRef.current?.focus(); }
   const canClear = !!text || (isPreset && !!instruct);
   const onKey = (e: KeyboardEvent) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); generate(); } };
   function loadJob(j: Job) {
     if (j.state === "done") select(j.id); else setPickedId(j.id);
-    const kind: Draft["mode"] = j.kind === "conversation" ? "conversation" : "single";
+    if (j.kind === "music" && !config.music) return;   // an old song of an account that may no longer make them
+    const kind: Draft["mode"] = j.kind === "conversation" || j.kind === "music" ? j.kind : "single";
     const current = editorKey(kind);
     setMode(kind);
     if (j.id === loadedId && current) return;   // already in the editor; keep what was changed since
-    if (current && current !== saved[kind]) setReplaced({ kind, voice, language, instruct, text, mode, script, loadedId });
+    if (current && current !== saved[kind]) setReplaced({ kind, voice, language, instruct, text, mode, script, music, loadedId });
     else if (!canUndo) setReplaced(null);
     setLoadedId(j.id);
-    setLanguage(j.language);
-    if (kind === "conversation") {
+    if (kind !== "music") setLanguage(j.language);
+    if (kind === "music") {
+      const p = j.params!;
+      const next: MusicForm = { style: j.instruct ?? "", lyrics: j.text, duration: p.duration, instrumental: p.instrumental, seed: String(p.seed), ...currentSettings(p) };
+      setMusic(next);
+      setSaved((s) => ({ ...s, music: musicKey(next) }));
+    } else if (kind === "conversation") {
       const next = draftFromJob(j);
       setScript(next);
       setSaved((s) => ({ ...s, conversation: scriptKey(next) }));
@@ -283,6 +309,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
   function undoReplace() {
     if (!replaced) return;
     if (replaced.kind === "single") { setVoice(replaced.voice); setInstruct(replaced.instruct); setText(replaced.text); }
+    else if (replaced.kind === "music") setMusic(replaced.music);
     else setScript(replaced.script);
     setLanguage(replaced.language); setMode(replaced.mode); setLoadedId(replaced.loadedId); setReplaced(null);
   }
@@ -304,7 +331,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
         { label: j.favorite ? "Unfavorite" : "Favorite", iconName: "star", onSelect: () => act(() => setFavorite(j.id, !j.favorite)),
           inline: { label: `${j.favorite ? "Unfavorite" : "Favorite"} ${j.voice_label}`, pressed: !!j.favorite,
             className: `icon-btn${j.favorite ? " fav" : ""}`, title: j.favorite ? "Remove from favorites" : "Add to favorites" } },
-        { label: "Effects", iconName: "sliders", onSelect: () => openFx(j.id) },
+        ...(j.kind === "music" ? [] : [{ label: "Effects", iconName: "sliders" as const, onSelect: () => openFx(j.id) }]),
         { label: "Share", iconName: "link", onSelect: () => setSharing(j),
           inline: { label: `Share ${j.voice_label}`, className: `icon-btn${j.shares ? " shared" : ""}`,
             title: j.shares ? `${j.shares} active ${j.shares === 1 ? "link" : "links"}` : "Share" } },
@@ -327,13 +354,17 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
     <div className="studio">
       <section className="center">
         <header className="pagehead">
-          <div><h1>Studio</h1><p className="muted">Turn text into natural speech with one voice, or write a conversation between several.</p></div>
+          <div><h1>Studio</h1><p className="muted">{mode === "music" ? "Describe a style, add lyrics or leave it instrumental." : "Turn text into natural speech with one voice, or write a conversation between several."}</p></div>
           <div className="seg" role="group" aria-label="Mode">
             <button aria-pressed={mode === "single"} onClick={() => setMode("single")}>Single voice</button>
             <button aria-pressed={mode === "conversation"} onClick={() => setMode("conversation")}>Conversation</button>
+            {config.music && <button aria-pressed={mode === "music"} onClick={() => setMode("music")}>Music</button>}
           </div>
         </header>
-        {mode === "conversation" ? (
+        {mode === "music" && config.music ? (
+          <MusicEditor limits={config.music} form={music} onChange={setMusic} canSubmit={!busy && !atLimit && !storageFull} onGenerate={generateMusic}
+            slots={all ? null : `${activeJobs.length} of ${config.max_queued_per_user} job slots used`} />
+        ) : mode === "conversation" ? (
           <ConversationEditor config={config} draft={script} onChange={setScript} options={voiceOptions} onFavorite={favoriteVoice} ready={!!voices}
             language={language} onLanguage={setLanguage} canSubmit={!busy && !atLimit && !storageFull} onGenerate={generateConversation}
             slots={all ? null : `${activeJobs.length} of ${config.max_queued_per_user} job slots used`} />
@@ -407,18 +438,20 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
             {jobs.map((j) => {
               const items = rowItems(j);
               return (
-                <div key={j.id} className={`job ${j.state} ${highlightedId === j.id ? "selected" : ""}`}>
+                <div key={j.id} className={`job ${j.state} ${j.kind === "music" ? "song" : ""} ${highlightedId === j.id ? "selected" : ""}`}>
                   {j.state === "done" && j.audio_url ? (
                     <button className="play" aria-label={`${player.playing === j.id ? "Pause" : "Play"} ${j.voice_label}`}
                       onClick={() => player.toggle(j.id, j.audio_url!)}><Icon name={player.playing === j.id ? "pause" : "play"} size={12} /></button>
                   ) : j.state === "running" ? <GenRing done={j.progress.done} total={j.progress.total} />
                     : <span className="lead-icon" aria-hidden="true"><Icon name={j.state === "queued" ? "clock" : "x"} size={15} /></span>}
-                  <span className="who">{j.lines
+                  <span className="who">{j.kind === "music"
+                    ? <span role="img" aria-label="Music" title="Music"><Icon name="music" size={18} /></span>
+                    : <>{j.lines
                     ? <AvatarStack speakers={speakersOf(j.lines, imageFor)} />
-                    : <Avatar name={j.voice_label} src={j.kind === "clone" ? imageFor(j.voice) : null} />}<span className="ellip">{j.voice_label}</span></span>
-                  {j.deleted_at ? <span className="excerpt" title={j.text}>{j.state === "failed" ? j.error : j.text}</span>
-                    : <button type="button" className="excerpt" title={j.text} aria-pressed={highlightedId === j.id} onClick={() => loadJob(j)}>{j.state === "failed" ? j.error : j.text}</button>}
-                  <CopyTextButton className="copy-text" text={j.text} label={`Copy text of ${j.voice_label}`} onFail={setError} />
+                    : <Avatar name={j.voice_label} src={j.kind === "clone" ? imageFor(j.voice) : null} />}<span className="ellip">{j.voice_label}</span></>}</span>
+                  {j.deleted_at ? <span className="excerpt" title={shownText(j)}>{j.state === "failed" ? j.error : shownText(j)}</span>
+                    : <button type="button" className="excerpt" title={j.kind === "music" && j.params ? `${shownText(j)}\n${describeSong(j.params)}` : j.text} aria-pressed={highlightedId === j.id} onClick={() => loadJob(j)}>{j.state === "failed" ? j.error : shownText(j)}</button>}
+                  <CopyTextButton className="copy-text" text={j.text || shownText(j)} label={`Copy text of ${j.voice_label}`} onFail={setError} />
                   {j.state === "running" && <GenWave id={j.id} done={j.progress.done} total={j.progress.total} />}
                   {j.state === "done" && !j.deleted_at && <Wave seed={j.id} peaks={j.peaks} play={j.audio_url ? { player, id: j.id, path: j.audio_url } : undefined} count={22} amp={9} colors={j.lines && speakerColors(j.lines, 22)} />}
                   <span className={`meta mono ${j.state}`}>{j.deleted_at ? trashMeta(j.deleted_at, config.trash_retention_days) : meta(j)}{all ? ` · ${j.owner}` : ""}</span>
@@ -466,7 +499,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
       {pendingDelete && (
         <ConfirmDialog title="Move to Trash?" confirmLabel="Move to Trash" onCancel={() => setPendingDelete(null)}
           onConfirm={() => { const id = pendingDelete.id; setPendingDelete(null); act(() => deleteJob(id)); }}>
-          {pendingDelete.state === "done" ? `“${pendingDelete.text}” by ${pendingDelete.voice_label}` : `This ${pendingDelete.state} generation`} will move to the Trash, where you can restore it{config.trash_retention_days ? ` for ${config.trash_retention_days} days` : ""}.
+          {pendingDelete.state === "done" ? pendingDelete.kind === "music" ? `The song “${shownText(pendingDelete)}”` : `“${pendingDelete.text}” by ${pendingDelete.voice_label}` : `This ${pendingDelete.state} generation`} will move to the Trash, where you can restore it{config.trash_retention_days ? ` for ${config.trash_retention_days} days` : ""}.
         </ConfirmDialog>
       )}
       {pendingPurge && (
@@ -477,15 +510,15 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
         </ConfirmDialog>
       )}
       {downloading && (
-        <DownloadDialog job={downloading} onCancel={() => setDownloading(null)}
+        <DownloadDialog job={downloading.kind === "music" ? { ...downloading, voice_label: "Music", text: shownText(downloading) } : downloading} onCancel={() => setDownloading(null)}
           onPick={(format) => {
             const j = downloading; setDownloading(null);
-            const base = `${j.voice_label}-${j.id.slice(0, 6)}`;
+            const base = `${j.kind === "music" ? "song" : j.voice_label}-${j.id.slice(0, 6)}`;
             act(() => format === "mp3" ? downloadAudio(`${j.audio_url!}?format=mp3`, `${base}.mp3`) : downloadAudio(j.audio_url!, `${base}.wav`));
           }} />
       )}
       {sharing && (
-        <ShareDialog job={sharing} player={player} imageFor={imageFor} fx={liveFx.id === sharing.id ? liveFx.fx : NEUTRAL_EFFECTS}
+        <ShareDialog job={sharing.kind === "music" ? { ...sharing, text: shownText(sharing) } : sharing} player={player} imageFor={imageFor} fx={liveFx.id === sharing.id ? liveFx.fx : NEUTRAL_EFFECTS}
           onClose={() => setSharing(null)} onChanged={() => void refresh()} />
       )}
     </div>
