@@ -1,6 +1,7 @@
 # Standalone mode: everything you need, no external services. See "Run it yourself" in README.md.
 #   docker compose up -d                 frontend and backend
 #   docker compose --profile gpu up -d   plus a GPU worker on this machine (needs WORKER_TOKEN in .env)
+#   add --profile music                  plus the music worker, for testing (set MUSIC_ENABLED=true in .env)
 # The published images are used. Add --build to build them from this checkout instead.
 services:
   tts-frontend:
@@ -22,6 +23,9 @@ services:
       WORKER_URL: ${WORKER_URL:-http://tts-gpu-worker:9000}
       WORKER_TOKEN: ${WORKER_TOKEN:-}          # empty: the setup screen generates one for you
       SQLITE_JOURNAL_MODE: ${SQLITE_JOURNAL_MODE:-WAL}   # use DELETE if the volume is a network share
+      MUSIC_ENABLED: ${MUSIC_ENABLED:-false}
+      MUSIC_ROLES: ${MUSIC_ROLES:-TESTER,MODERATOR,ADMIN}
+      MUSIC_WORKER_URL: ${MUSIC_WORKER_URL:-}  # first start only, with --profile music: http://tts-music-worker:9001
     volumes:
       - tts-data:/data
     restart: unless-stopped
@@ -44,6 +48,27 @@ services:
               capabilities: [gpu]
     restart: unless-stopped
 
+  tts-music-worker:
+    profiles: [music]
+    image: lhamacorp/tts-music-worker:latest
+    build: ./music-worker
+    environment:
+      WORKER_TOKEN: ${WORKER_TOKEN:-}
+      MUSIC_PRECISION: ${MUSIC_PRECISION:-}
+      HF_TOKEN: ${HF_TOKEN:-}
+    volumes:
+      - music-models:/data
+    shm_size: 2gb
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
+
 volumes:
   tts-data:
   tts-models:
+  music-models:

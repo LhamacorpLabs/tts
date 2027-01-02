@@ -86,6 +86,7 @@ An interactive page with every field is at `http://localhost:9000/docs`.
 | --- | --- | --- |
 | `GET /health` | none | `{"status": "ok", "loaded": "preset" \| "clone" \| null, "models": [...]}` (`models` includes `transcribe` while Whisper is loaded) |
 | `GET /v1/info` | token | kinds, preset voices, languages, `max_chunk_chars` |
+| `POST /v1/unload` | token | frees every model now, for another service on the card (the music worker). Returns `{"unloaded": [...]}` |
 | `POST /v1/transcribe` | token | form field `ref_audio`. Returns `{"text", "language"}`: the words spoken in the clip (faster-whisper, `small`, int8, set under `transcriber:` in `models.yaml`). Whisper is loaded on demand and freed after 60 s idle. The transcription itself must finish within `TRANSCRIBE_TIMEOUT_SECONDS` (default 60), otherwise it is answered with a 504 and the worker restarts like for a stuck synthesis. Loading the model (including a first download) has its own, longer limit and does not count against the 60 s |
 | `POST /v1/synthesize` | token | form fields `kind`, `text`, `language`, plus `speaker` and optional `instruct` (preset) or `ref_audio` and `ref_text` (clone). Returns `audio/wav`; header `X-Loaded-Kind` says which model is loaded |
 

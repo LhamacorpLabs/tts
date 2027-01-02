@@ -342,3 +342,12 @@ def test_a_model_is_still_evicted_when_trimming_does_not_free_enough(clock):
 def test_the_shipped_defaults_match_what_was_measured_on_the_8_gb_card():
     real = yaml.safe_load((Path(__file__).resolve().parent.parent / "models.yaml").read_text())
     assert real["gpu"]["reserve_gb"] == 2 and real["transcriber"]["vram_gb"] == 0.8
+
+
+def test_unload_frees_the_card_and_the_next_request_loads_again(client, app):
+    assert client.post("/v1/unload").status_code == 401
+    preset(client)
+    assert client.post("/v1/unload", headers=AUTH).json() == {"unloaded": ["preset"]}
+    assert client.get("/health").json()["loaded"] is None
+    assert preset(client).status_code == 200
+    assert app.state.manager.load_log == ["preset", "preset"]

@@ -1,0 +1,21 @@
+services:
+  tts-music-worker:
+    image: lhamacorp/tts-music-worker:latest
+    build: .
+    env_file: .env
+    ports:
+      - "9001:9001"
+    volumes:
+      - music-models:/data
+    shm_size: 2gb
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
+
+volumes:
+  music-models:

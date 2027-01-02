@@ -5,6 +5,7 @@ audio storage, no users. The backend sends one chunk of text and gets a WAV back
     GET  /v1/info           kinds, preset voices and languages this worker serves
     POST /v1/synthesize     multipart form -> audio/wav (one chunk of text)
     POST /v1/transcribe     multipart form (ref_audio) -> {"text", "language"}; the model is freed after its idle time
+    POST /v1/unload         frees every model now
 """
 from __future__ import annotations
 
@@ -172,6 +173,12 @@ def create_app(config: dict | None = None, *, token: str | None = None, idle_unl
         return {"kinds": manager.kinds, "transcribe": manager.transcriber is not None, "presets": manager.presets, "languages": manager.languages,
                 "loaded": manager.loaded_kind, "models": manager.loaded_models, "vram": manager.vram(),
                 "max_chunk_chars": max_chars}
+
+    @app.post("/v1/unload", dependencies=[Depends(require_token)])
+    def unload():
+        """Free the GPU now. The backend calls this before a song is made on the same card."""
+        with gpu:
+            return {"unloaded": manager.unload_all()}
 
     @app.post("/v1/synthesize", dependencies=[Depends(require_token)])
     def synthesize(kind: str = Form(...), text: str = Form(...), language: str = Form("English"),
