@@ -35,6 +35,22 @@ The first run builds the image and downloads the models. It then tries four conf
 
 The plan goes ahead if a 60 s song takes a few minutes at most and sounds usable.
 
+## Comparing quality
+
+Options after `./run.sh` make one run with those settings. `--tag` keeps files from overwriting each other. Change one
+thing at a time and use the same `--seed`, then try a few seeds with the best setting.
+
+    ./run.sh --lengths 60 --tag turbo                              # the baseline
+    ./run.sh --lengths 60 --lm 1.7B                                # larger planning model
+    ./run.sh --lengths 60 --dit acestep-v15-sft                    # 50 steps, slower
+    ./run.sh --lengths 60 --dit acestep-v15-xl-turbo --lm 1.7B     # 4B model: 12 GB cards only, large download
+
+An instrumental, with your own style:
+
+    ./run.sh --lengths 60 --instrumental --tag metal \
+      --style "industrial metal, heavy down-tuned guitar riffs, double kick drums, dark, 150 bpm" \
+      --lyrics "[intro]\n[main riff]\n[breakdown]\n[climax]"
+
 ## Clean up
 
     docker image rm acestep-spike

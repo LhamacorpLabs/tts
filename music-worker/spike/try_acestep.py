@@ -21,7 +21,6 @@ Coffee's on, I'm leaving yesterday behind
 Oh, we're going somewhere new
 Every road is open, every sky is blue
 """
-LM_MODEL = "acestep-5Hz-lm-0.6B"
 GB = 1024 ** 3
 
 
@@ -60,16 +59,35 @@ def parse_args():
     parser.add_argument("--no-int8", action="store_true", help="do not quantize the music model")
     parser.add_argument("--lengths", default="30,60,120", help="song lengths in seconds")
     parser.add_argument("--out", default="/data/out")
-    return parser.parse_args()
+    parser.add_argument("--dit", default="acestep-v15-turbo",
+                        help="music model: acestep-v15-turbo, acestep-v15-sft, acestep-v15-xl-turbo, acestep-v15-xl-sft")
+    parser.add_argument("--lm", choices=("0.6B", "1.7B"), default="0.6B", help="size of the planning model")
+    parser.add_argument("--steps", type=int, help="default: 8 for turbo models, 50 for the others")
+    parser.add_argument("--shift", type=float, default=3.0, help="timestep shift; ACE-Step recommends 3 for turbo")
+    parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--style", default=STYLE)
+    parser.add_argument("--lyrics", default=LYRICS, help="\\n starts a new line")
+    parser.add_argument("--instrumental", action="store_true", help="no vocals")
+    parser.add_argument("--tag", help="added to file names, so that runs do not overwrite each other")
+    args = parser.parse_args()
+    args.lyrics = args.lyrics.replace("\\n", "\n")
+    if args.instrumental and args.lyrics == LYRICS:
+        args.lyrics = "[Instrumental]"
+    args.steps = args.steps or (8 if "turbo" in args.dit else 50)
+    return args
 
 
 def main():
     args = parse_args()
     lengths = [int(n) for n in args.lengths.split(",")]
-    name = f"{args.precision}{'-nolm' if args.no_lm else ''}{'-noint8' if args.no_int8 else ''}"
+    name = "-".join(filter(None, (
+        args.precision, args.dit.removeprefix("acestep-v15-"), "nolm" if args.no_lm else f"lm{args.lm}",
+        "noint8" if args.no_int8 else None, args.tag)))
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    report = {"name": name, "songs": [], "error": None}
+    report = {"name": name, "songs": [], "error": None,
+              "settings": {key: getattr(args, key) for key in
+                           ("dit", "lm", "no_lm", "steps", "shift", "seed", "style", "lyrics", "instrumental")}}
 
     def save():
         (out / f"report-{name}.json").write_text(json.dumps(report, indent=2))
@@ -107,9 +125,10 @@ def run(args, lengths, name, out, report, save):
     from acestep.model_downloader import ensure_lm_model, ensure_main_model, get_checkpoints_dir
 
     checkpoints = get_checkpoints_dir()
+    lm_model = f"acestep-5Hz-lm-{args.lm}"
     started = time.time()
     for success, message in (ensure_main_model(checkpoints),
-                             *([] if args.no_lm else [ensure_lm_model(LM_MODEL, checkpoints)])):
+                             *([] if args.no_lm else [ensure_lm_model(lm_model, checkpoints)])):
         if not success:
             raise RuntimeError(f"Download failed: {message}")
     report["download_seconds"] = round(time.time() - started, 1)
@@ -129,7 +148,7 @@ def run(args, lengths, name, out, report, save):
     with memory:
         started = time.time()
         message, success = music.initialize_service(
-            project_root=str(checkpoints.parent), config_path="acestep-v15-turbo", device="cuda",
+            project_root=str(checkpoints.parent), config_path=args.dit, device="cuda",
             offload_to_cpu=True, offload_dit_to_cpu=True,
             quantization=None if args.no_int8 else "int8_weight_only")
         if not success:
@@ -137,10 +156,11 @@ def run(args, lengths, name, out, report, save):
         print(message)
         report["quantization"] = music.quantization     # None here without --no-int8 means it was turned off
         if not args.no_lm:
-            message, success = lm.initialize(checkpoint_dir=str(checkpoints), lm_model_path=LM_MODEL, backend="pt",
+            message, success = lm.initialize(checkpoint_dir=str(checkpoints), lm_model_path=lm_model, backend="pt",
                                              device="cuda", offload_to_cpu=True,
-                                             # Always fp32: in fp16 it fails with inf/nan while sampling.
-                                             dtype=torch.float32)
+                                             # Never fp16: it fails with inf/nan while sampling. Cards
+                                             # without bfloat16 (before Ampere) need fp32.
+                                             dtype=torch.bfloat16 if card.major >= 8 else torch.float32)
             if not success:
                 raise RuntimeError(message)
             print(message)
@@ -152,8 +172,9 @@ def run(args, lengths, name, out, report, save):
     for label, seconds in [("cold", lengths[0]), *(("warm", n) for n in lengths)]:
         song = {"run": label, "seconds": seconds, "ok": False}
         report["songs"].append(song)
-        params = GenerationParams(caption=STYLE, lyrics=LYRICS, vocal_language="en", duration=seconds,
-                                  inference_steps=8, seed=1, thinking=not args.no_lm,
+        params = GenerationParams(caption=args.style, lyrics=args.lyrics, instrumental=args.instrumental,
+                                  vocal_language="en", duration=seconds, inference_steps=args.steps,
+                                  shift=args.shift, seed=args.seed, thinking=not args.no_lm,
                                   use_cot_metas=not args.no_lm, use_cot_caption=not args.no_lm,
                                   use_cot_language=False)
         torch.cuda.reset_peak_memory_stats()
@@ -161,7 +182,7 @@ def run(args, lengths, name, out, report, save):
             started = time.time()
             try:
                 result = generate_music(music, lm, params, GenerationConfig(batch_size=1, use_random_seed=False,
-                                                                            seeds=[1]))
+                                                                            seeds=[args.seed]))
                 if not result.success:
                     song["error"] = result.error or result.status_message
             except Exception as exc:
