@@ -50,9 +50,9 @@ Songs are made by a second service, [`music-worker/`](../music-worker/README.md)
   on it as on the speech queue.
 - A song blocks speech jobs on that card until it is done. Cancelling does not interrupt the worker: the result is
   thrown away.
-- Songs are stereo WAV (about 11.5 MB a minute) and count toward the storage quota. Effects are not offered for them.
-- `POST /api/music`: `style`, `lyrics`, `duration`, `instrumental`, `seed`, `model` (`turbo` or `sft`), `use_lm`, `shift`.
-  `GET /api/jobs?kind=music` lists them; without `kind` the list is speech only (`state=trash` and `state=active` include both).
+- Songs are stereo WAV (about 10.5 MB a minute) and count toward the storage quota. Effects are not offered for them.
+- `POST /api/music`: `style`, `lyrics`, `duration`, `instrumental`, `seed`, `model` (`nf4` or `full`), `steps`, `guidance`. `duration` is the longest the song may be.
+  Songs are listed by `GET /api/jobs` with everything else.
 
 ## Voice library
 

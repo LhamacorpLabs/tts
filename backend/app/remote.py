@@ -11,7 +11,7 @@ import io
 import logging
 import threading
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 from typing import Callable
 
@@ -228,15 +228,24 @@ class MusicRequest:
     duration: float
     instrumental: bool
     seed: int
-    model: str = "turbo"
-    use_lm: bool = True
-    shift: float = 3.0
+    model: str = "nf4"
+    steps: int = 30
+    guidance: float = 1.7
+
+    @classmethod
+    def from_job(cls, style: str, lyrics: str, params: dict) -> "MusicRequest":
+        """Settings saved by an earlier engine (a retry of an old song) are dropped."""
+        known = {f.name for f in fields(cls)}
+        params = {k: v for k, v in params.items() if k in known}
+        if params.get("model") not in ("nf4", "full"):
+            params.pop("model", None)
+        return cls(style=style, lyrics=lyrics, **params)
 
 
 class MusicClient:
-    """The music worker (ACE-Step) that shares a card with a speech worker. It fails the same two ways."""
+    """The music worker (MiniMax-Music3) that shares a card with a speech worker. It fails the same two ways."""
 
-    def __init__(self, url: str, token: str, *, http: httpx.Client | None = None, timeout: float = 900.0,
+    def __init__(self, url: str, token: str, *, http: httpx.Client | None = None, timeout: float = 3600.0,
                  health_ttl: float = 5.0, clock=time.monotonic):
         self._owns_http = http is None
         self.http = http or httpx.Client(base_url=url.rstrip("/"))
@@ -286,6 +295,8 @@ class MusicClient:
         """One live check for the admin page. Never raises."""
         try:
             health = self.http.get("/health", timeout=3.0)
+            if health.status_code == 503 and "downloading" in health.text:
+                return {"ok": False, "message": "The music worker is still downloading its models."}
             if health.status_code != 200:
                 return {"ok": False, "message": f"The music worker answered {health.status_code} on /health."}
             info = self.http.get("/v1/info", headers=self.headers, timeout=3.0)

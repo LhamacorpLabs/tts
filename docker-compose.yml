@@ -54,7 +54,6 @@ services:
     build: ./music-worker
     environment:
       WORKER_TOKEN: ${WORKER_TOKEN:-}
-      MUSIC_PRECISION: ${MUSIC_PRECISION:-}
       HF_TOKEN: ${HF_TOKEN:-}
     volumes:
       - music-models:/data

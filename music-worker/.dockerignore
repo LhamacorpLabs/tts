@@ -1,7 +1,5 @@
 tests/
-spike/
 __pycache__/
 .env
 .pytest_cache/
 .venv/
-spike-minimax/

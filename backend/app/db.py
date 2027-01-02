@@ -332,13 +332,8 @@ class Store:
         return self._one("SELECT * FROM jobs WHERE id=?", (job_id,))
 
     @staticmethod
-    def _job_filter(owner_id: str | None, favorites_only: bool, state: str, q: str,
-                    kind: str = "all") -> tuple[str, list]:
+    def _job_filter(owner_id: str | None, favorites_only: bool, state: str, q: str) -> tuple[str, list]:
         where, args = ["deleted_at IS NOT NULL" if state == "trash" else "deleted_at IS NULL"], []
-        if kind == "music":
-            where.append("kind='music'")
-        elif kind == "speech":
-            where.append("kind!='music'")
         if state == "active":
             where.append("state IN ('queued','running')")
         elif state == "done":
@@ -353,14 +348,13 @@ class Store:
         return f" WHERE {' AND '.join(where)}", args
 
     def list_jobs(self, owner_id: str | None, limit: int, offset: int, favorites_only: bool = False,
-                  state: str = "all", q: str = "", kind: str = "all") -> list[dict]:
-        clause, args = self._job_filter(owner_id, favorites_only, state, q, kind)
+                  state: str = "all", q: str = "") -> list[dict]:
+        clause, args = self._job_filter(owner_id, favorites_only, state, q)
         newest = "deleted_at" if state == "trash" else "created_at"
         return self._all(f"SELECT * FROM jobs{clause} ORDER BY {newest} DESC, id DESC LIMIT ? OFFSET ?", (*args, limit, offset))
 
-    def count_jobs(self, owner_id: str | None, favorites_only: bool = False, state: str = "all", q: str = "",
-                   kind: str = "all") -> int:
-        clause, args = self._job_filter(owner_id, favorites_only, state, q, kind)
+    def count_jobs(self, owner_id: str | None, favorites_only: bool = False, state: str = "all", q: str = "") -> int:
+        clause, args = self._job_filter(owner_id, favorites_only, state, q)
         row = self._one(f"SELECT COUNT(*) AS n FROM jobs{clause}", tuple(args))
         return row["n"] if row else 0
 

@@ -1,13 +1,22 @@
 # TTS music worker
 
-A thin HTTP service that makes songs with [ACE-Step 1.5](https://github.com/ACE-Step/ACE-Step-1.5) on the GPU server.
-It is separate from the [speech worker](../gpu-worker/README.md): its own image, dependencies and port (9001).
+A thin HTTP service that makes songs with [MiniMax-Music3](https://huggingface.co/MiniMaxAI/MiniMax-Music3) on the GPU
+server. It is separate from the [speech worker](../gpu-worker/README.md): its own image, dependencies and port (9001).
 
 ## Requirements
 
-- An NVIDIA GPU (the target is a GTX 1070, 8 GB) with the NVIDIA Container Toolkit, as for the speech worker.
-- 16 GB of system RAM or more: the models wait there between jobs.
-- About 30 GB of disk for the image and the models, which download on the first song.
+- An NVIDIA GPU with 12 GB (an RTX 4070) with the NVIDIA Container Toolkit. It will not fit an 8 GB card.
+- About 32 GB of system RAM: models that are not on the GPU wait there.
+- About 45 GB of disk for the image and the models. The models (about 30 GB) download when the worker first starts;
+  until then `/health` answers 503 and songs wait in the queue.
+
+The full model needs about 22 GB of GPU memory, so each song picks one of two ways to fit it:
+
+- `nf4`: the 8B language model compressed to 4 bits. Faster.
+- `full`: uncompressed, streamed through the GPU layer by layer. Much slower, the reference quality.
+
+The license lets anyone use the model, but a commercial product must show "MiniMax-Music3" in its interface, and needs
+MiniMax's permission above 20 million USD of yearly revenue.
 
 ## Run
 

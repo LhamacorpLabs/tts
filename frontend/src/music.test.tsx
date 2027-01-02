@@ -30,7 +30,7 @@ beforeEach(() => {
         progress: { done: 0, total: 0 }, params: { seed: 42, ...body } };
       songs = [job]; return json(job, 201);
     }
-    if (url.startsWith("/api/jobs")) return json(url.includes("kind=music") ? songs : []);
+    if (url.startsWith("/api/jobs")) return json(songs);
     return json({}, 404);
   });
 });
@@ -42,14 +42,15 @@ async function signIn() {
   return userEvent.setup();
 }
 
-test("without access there is no Music page", async () => {
+test("without access the Studio has no Music tab", async () => {
   music = null;
+  localStorage.setItem("tts.draft", JSON.stringify({ mode: "music" }));   // remembered from when it was allowed
   await signIn();
-  await screen.findByRole("heading", { name: "Studio" });
+  await screen.findByLabelText("Text");
   expect(screen.queryByRole("button", { name: "Music" })).toBeNull();
 });
 
-test("a tester makes a song with the chosen model settings and can load them again", async () => {
+test("a tester makes a song in the Studio with the chosen settings and can load them again", async () => {
   const user = await signIn();
   await user.click(await screen.findByRole("button", { name: "Music" }));
   const generate = await screen.findByRole("button", { name: "Generate" });
@@ -58,13 +59,14 @@ test("a tester makes a song with the chosen model settings and can load them aga
   expect(generate).toBeDisabled();                                   // lyrics are needed unless it is instrumental
   await user.click(screen.getByRole("switch", { name: "Instrumental" }));
   await user.click(screen.getByText("Model settings"));
-  await user.selectOptions(screen.getByLabelText("Model"), "sft");
-  await user.click(screen.getByRole("switch", { name: "Planning model" }));
+  await user.selectOptions(screen.getByLabelText("Precision"), "full");
+  await user.selectOptions(screen.getByLabelText("Steps"), "40");
   await user.click(generate);
   expect(await screen.findByText("Waiting")).toBeInTheDocument();
-  expect(posted).toEqual([{ style: "industrial metal", lyrics: "", duration: 60, instrumental: true, model: "sft", use_lm: false, shift: 3 }]);
+  expect(posted).toEqual([{ style: "industrial metal", lyrics: "", duration: 60, instrumental: true, model: "full", steps: 40, guidance: 1.7 }]);
   await user.clear(screen.getByLabelText("Style"));
-  await user.click(screen.getByRole("button", { name: "industrial metal" }));
+  await user.click(screen.getByRole("button", { name: "Single voice" }));
+  await user.click(screen.getByRole("button", { name: "industrial metal" }));   // the song's row opens the Music tab
   expect(screen.getByLabelText("Style")).toHaveValue("industrial metal");
   await waitFor(() => expect(screen.getByLabelText("Seed")).toHaveValue("42"));
 });

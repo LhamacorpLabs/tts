@@ -83,14 +83,14 @@ class Settings:
     min_ref_seconds: float = 1.0
     max_ref_seconds: float = 30.0
     consent_text: str = CONSENT_TEXT
-    # Music (ACE-Step, its own worker). Off by default; while it is being tested only music_roles may use it.
+    # Music (MiniMax-Music3, its own worker). Off by default; while it is being tested only music_roles may use it.
     music_enabled: bool = False
     music_roles: tuple[str, ...] = ("TESTER", "MODERATOR", "ADMIN")
     music_queue: str = "tts/music"
     music_worker_url: str = ""       # optional: set on the first worker when it is registered from WORKER_URL
     music_max_seconds: int = 120
     music_max_lyrics_chars: int = 2000
-    music_timeout: float = 900.0     # one song, a cold model load included
+    music_timeout: float = 3600.0    # one song, a cold model load included; uncompressed is slow
 
     @property
     def standalone(self) -> bool:
@@ -153,5 +153,5 @@ class Settings:
             music_worker_url=env.get("MUSIC_WORKER_URL", "").strip().rstrip("/"),
             music_max_seconds=int(env.get("MUSIC_MAX_SECONDS", "120")),
             music_max_lyrics_chars=int(env.get("MUSIC_MAX_LYRICS_CHARS", "2000")),
-            music_timeout=float(env.get("MUSIC_TIMEOUT_SECONDS", "900")),
+            music_timeout=float(env.get("MUSIC_TIMEOUT_SECONDS", "3600")),
         )

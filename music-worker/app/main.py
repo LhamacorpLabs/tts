@@ -1,9 +1,9 @@
-"""Music worker: a thin HTTP service around ACE-Step. Like the speech worker it keeps no state worth saving: the
+"""Music worker: a thin HTTP service around MiniMax-Music3. Like the speech worker it keeps no state worth saving: the
 backend sends one request and gets a WAV back.
 
-    GET  /health        no auth; {"status": "ok", "loaded": "turbo" | "sft" | null}
+    GET  /health        no auth; {"status": "ok", "loaded": "nf4" | "full" | null}; 503 while the models download
     GET  /v1/info       token; the models offered
-    POST /v1/generate   token; JSON -> audio/wav (48 kHz stereo)
+    POST /v1/generate   token; JSON -> audio/wav (44.1 kHz stereo)
     POST /v1/unload     token; frees the GPU, so the speech worker can use it
 """
 from __future__ import annotations
@@ -22,7 +22,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from .engine import MODELS, AceStepEngine, Engine, FakeEngine, MusicRequest
+from .engine import MODELS, Engine, FakeEngine, MiniMaxEngine, MusicRequest
 
 log = logging.getLogger("music")
 
@@ -33,27 +33,28 @@ class Generate(BaseModel):
     duration: float = Field(default=60, ge=10, le=600)
     instrumental: bool = False
     seed: int = Field(default=1, ge=0, le=2**31 - 1)
-    model: str = "turbo"
-    use_lm: bool = True
-    shift: float = Field(default=3.0, ge=1, le=5)
+    model: str = "nf4"
+    steps: int = Field(default=30, ge=10, le=60)
+    guidance: float = Field(default=1.7, ge=1, le=5)
 
 
 def create_app(engine: Engine | None = None, *, token: str | None = None, idle_unload_seconds: float | None = None,
                timeout_seconds: float | None = None, clock=time.monotonic, start_unloader: bool = True,
-               exit_fn=None, restart_delay: float = 1.0) -> FastAPI:
+               exit_fn=None, restart_delay: float = 1.0, retry_download: float = 30.0) -> FastAPI:
     if not logging.getLogger().handlers:
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     token = token if token is not None else os.environ.get("WORKER_TOKEN", "")
     if not token:
         raise RuntimeError("Set WORKER_TOKEN: the secret the backend sends to use this worker.")
-    engine = engine or (FakeEngine() if os.environ.get("MUSIC_FAKE") else AceStepEngine())
-    idle = idle_unload_seconds if idle_unload_seconds is not None else float(os.environ.get("IDLE_UNLOAD_SECONDS", "60"))
-    # Covers loading (and a first download) plus the generation. 0 turns the limit off.
-    limit = timeout_seconds if timeout_seconds is not None else float(os.environ.get("MUSIC_TIMEOUT_SECONDS", "1800"))
+    engine = engine or (FakeEngine() if os.environ.get("MUSIC_FAKE") else MiniMaxEngine())
+    idle = idle_unload_seconds if idle_unload_seconds is not None else float(os.environ.get("IDLE_UNLOAD_SECONDS", "300"))
+    # Covers loading the model and making the song. 0 turns the limit off.
+    limit = timeout_seconds if timeout_seconds is not None else float(os.environ.get("MUSIC_TIMEOUT_SECONDS", "3600"))
     exit_fn = exit_fn or os._exit
     gpu = threading.Lock()                       # one request at a time; others wait their turn
     stuck = threading.Event()
     stop = threading.Event()
+    ready = threading.Event()                    # the models are downloaded
     used = [clock()]
 
     def unload_idle() -> bool:
@@ -70,8 +71,21 @@ def create_app(engine: Engine | None = None, *, token: str | None = None, idle_u
         while not stop.wait(min(10.0, max(idle / 4, 0.05))):
             unload_idle()
 
+    def prepare() -> None:
+        while not stop.is_set():
+            try:
+                log.info("checking the models (the first start downloads about 30 GB)")
+                engine.prepare()
+                ready.set()
+                log.info("the models are ready")
+                return
+            except Exception:
+                log.exception("could not download the models; trying again in %g s", retry_download)
+                stop.wait(retry_download)
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
+        threading.Thread(target=prepare, name="download", daemon=True).start()
         thread = None
         if start_unloader and idle > 0:
             thread = threading.Thread(target=unloader, name="unloader", daemon=True)
@@ -93,6 +107,8 @@ def create_app(engine: Engine | None = None, *, token: str | None = None, idle_u
     def health():
         if stuck.is_set():
             return JSONResponse({"status": "restarting", "loaded": None}, status_code=503)
+        if not ready.is_set():                   # the backend leaves songs waiting meanwhile
+            return JSONResponse({"status": "downloading", "loaded": None}, status_code=503)
         return {"status": "ok", "loaded": engine.loaded}
 
     @app.get("/v1/info", dependencies=[Depends(require_token)])
@@ -111,6 +127,8 @@ def create_app(engine: Engine | None = None, *, token: str | None = None, idle_u
         if body.model not in MODELS:
             raise HTTPException(422, f"Unknown model '{body.model}'. This worker serves: {', '.join(MODELS)}.")
         request = MusicRequest(**body.model_dump())
+        if not ready.is_set():
+            raise HTTPException(503, "The music models are still downloading. Try again later.")
         with gpu:
             if stuck.is_set():
                 raise HTTPException(503, "The worker is restarting after a stuck job. Try again shortly.")
@@ -143,8 +161,8 @@ def create_app(engine: Engine | None = None, *, token: str | None = None, idle_u
             return JSONResponse({"detail": message[:500]}, status_code=500)
         audio, rate = outcome["value"]
         if not np.isfinite(audio).all() or np.sqrt(np.mean(np.square(audio))) < 0.001:
-            return JSONResponse({"detail": "The model produced silence or invalid audio. On a card older than Ampere, "
-                                           "set MUSIC_PRECISION=fp32 on the music worker."}, status_code=500)
+            return JSONResponse({"detail": "The model produced silence or invalid audio. Try another seed."},
+                                status_code=500)
         buffer = io.BytesIO()
         sf.write(buffer, audio, rate, format="WAV", subtype="PCM_16")
         return Response(buffer.getvalue(), media_type="audio/wav")

@@ -68,9 +68,9 @@ class MusicCreate(BaseModel):
     duration: int = 60
     instrumental: bool = False
     seed: int | None = Field(default=None, ge=0, le=2**31 - 1)     # none: a random one, which is kept with the job
-    model: str = Field(default="turbo", pattern="^(turbo|sft)$")
-    use_lm: bool = True                                            # the planning model
-    shift: float = Field(default=3.0, ge=1, le=5)
+    model: str = Field(default="nf4", pattern="^(nf4|full)$")      # how the language model is fitted on the card
+    steps: int = Field(default=30, ge=10, le=60)
+    guidance: float = Field(default=1.7, ge=1, le=5)
 
 
 MUSIC_MIN_SECONDS = 10
@@ -728,7 +728,7 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
             raise HTTPException(422, f"A song is {MUSIC_MIN_SECONDS} to {settings.music_max_seconds} seconds long.")
         check_job_quota(user, body.duration * MUSIC_BYTES_PER_SECOND)
         params = {"duration": body.duration, "instrumental": body.instrumental, "model": body.model,
-                  "use_lm": body.use_lm, "shift": body.shift,
+                  "steps": body.steps, "guidance": body.guidance,
                   "seed": secrets.randbelow(2**31) if body.seed is None else body.seed}
         job = store.create_job(owner_id=user.id, owner_name=user.username, kind="music", voice="",
                                voice_label=style if len(style) <= 60 else style[:59] + "…", text=lyrics,
@@ -768,15 +768,12 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
     @app.get("/api/jobs")
     def list_jobs(limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0), all: bool = False,
                   favorite: bool = False, state: str = Query("all", pattern="^(all|active|done|trash)$"),
-                  q: str = Query("", max_length=200), kind: str = Query("", pattern="^(|speech|music|all)$"),
-                  response: Response = None, user: User = Depends(get_user)):
+                  q: str = Query("", max_length=200), response: Response = None, user: User = Depends(get_user)):
         if all and not user.is_admin:
             raise HTTPException(403, "Only admins can list everyone's jobs.")
         owner = None if all else user.id
-        # Speech and music each have their own history. The Trash holds both, and "active" counts both.
-        kind = kind or ("all" if state in ("trash", "active") else "speech")
-        response.headers["X-Total-Count"] = str(store.count_jobs(owner, favorite, state, q, kind))   # for the page numbers
-        jobs = store.list_jobs(owner, limit, offset, favorite, state, q, kind)
+        response.headers["X-Total-Count"] = str(store.count_jobs(owner, favorite, state, q))   # for the page numbers
+        jobs = store.list_jobs(owner, limit, offset, favorite, state, q)
         counts = store.share_counts([j["id"] for j in jobs if j["state"] == "done"])
         return [jview(j, counts.get(j["id"], 0)) for j in jobs]
 

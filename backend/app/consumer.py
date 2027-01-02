@@ -196,8 +196,8 @@ class Consumer:
         except SmqError as exc:
             log.warning("could not extend visibility: %s", exc)
         self.manager.unload()
-        params = json.loads(job["params"])
-        audio, rate = self.music.generate(MusicRequest(style=job["instruct"], lyrics=job["text"], **params))
+        audio, rate = self.music.generate(
+            MusicRequest.from_job(job["instruct"], job["text"], json.loads(job["params"])))
         current = self.store.get_job(job_id)
         if current is None or current["state"] != "running":
             raise Cancelled()

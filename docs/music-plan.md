@@ -1,5 +1,9 @@
 # Plan: music generation with ACE-Step 1.5
 
+> **Update:** ACE-Step on the GTX 1070 did not sound good enough. The music worker now runs MiniMax-Music3 and needs a
+> 12 GB card (RTX 4070). The parts of this plan about the model and the 1070 are history; see
+> [music-worker/README.md](../music-worker/README.md).
+
 Goal: make a short song from a style description and lyrics, on our own GPU, using ACE-Step running in its own
 container. While it is being tested, only `TESTER`, `MODERATOR` and `ADMIN` can use it. English only.
 

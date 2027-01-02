@@ -85,7 +85,7 @@ def test_retrying_checks_the_role_again(client, tokens, app, drain, world):
 
 
 @pytest.mark.parametrize("bad", [{"style": " "}, {"duration": 5}, {"duration": 121}, {"instrumental": False},
-                                 {"model": "xl"}, {"shift": 9}, {"lyrics": "x" * 2001}])
+                                 {"model": "turbo"}, {"steps": 99}, {"guidance": 9}, {"lyrics": "x" * 2001}])
 def test_bad_requests_are_refused(client, tokens, bad):
     assert song(client, tokens["root"], **bad).status_code == 422
 
@@ -103,21 +103,17 @@ def test_a_song_is_made_and_kept_in_stereo(client, tokens, app, drain):
     done = job(client, tokens["tester"], created["id"])
     assert done["state"] == "done" and round(done["duration_seconds"]) == 10
     assert app.state.music.requests == [{"style": "industrial metal", "lyrics": "", "duration": 10, "instrumental": True,
-                                         "seed": 7, "model": "turbo", "use_lm": True, "shift": 3.0}]
+                                         "seed": 7, "model": "nf4", "steps": 30, "guidance": 1.7}]
     for fmt in ("wav", "mp3"):
         res = client.get(f"/api/jobs/{created['id']}/audio?format={fmt}", headers=tokens["tester"])
         assert sf.read(io.BytesIO(res.content), always_2d=True)[0].shape[1] == 2
 
 
-def test_music_and_speech_have_separate_histories(client, tokens, drain):
+def test_songs_are_part_of_the_same_history(client, tokens, drain):
     song_id = song(client, tokens["root"]).json()["id"]
     speech_id = make_job(client, tokens["root"]).json()["id"]
     drain()
-    ids = lambda query: [j["id"] for j in client.get(f"/api/jobs{query}", headers=tokens["root"]).json()]
-    assert ids("") == [speech_id] and ids("?kind=music") == [song_id]
-    for job_id in (song_id, speech_id):
-        client.delete(f"/api/jobs/{job_id}", headers=tokens["root"])
-    assert sorted(ids("?state=trash")) == sorted([song_id, speech_id])
+    assert sorted(j["id"] for j in client.get("/api/jobs", headers=tokens["root"]).json()) == sorted([song_id, speech_id])
 
 
 def test_effects_are_refused_for_songs(client, tokens, drain):
@@ -203,5 +199,14 @@ def test_a_song_may_run_longer_than_speech(client, tokens, app):
     from datetime import datetime
     reap(store, settings, datetime.fromisoformat("2030-01-01T00:10:00+00:00"))
     assert store.get_job(job_id)["state"] == "running"
-    reap(store, settings, datetime.fromisoformat("2030-01-01T00:20:00+00:00"))
+    reap(store, settings, datetime.fromisoformat("2030-01-01T01:20:00+00:00"))
     assert store.get_job(job_id)["state"] == "failed"
+
+
+def test_a_song_saved_with_the_old_engines_settings_can_still_be_made(client, tokens, app, drain):
+    job_id = song(client, tokens["root"]).json()["id"]
+    old = {"duration": 10, "instrumental": True, "seed": 3, "model": "turbo", "use_lm": True, "shift": 3.0}
+    app.state.store._exec("UPDATE jobs SET params=? WHERE id=?", (json.dumps(old), job_id))
+    drain()
+    assert job(client, tokens["root"], job_id)["state"] == "done"
+    assert app.state.music.requests[-1]["model"] == "nf4"

@@ -3,7 +3,7 @@
 export interface Session { token: string; username: string; roles: string[]; expires: string }
 // `span` is a line's position in the finished clip, as fractions of its length.
 export interface ScriptLine { kind: "preset" | "clone"; voice: string; label: string; text: string; instruct: string | null; span?: [number, number] }
-export interface MusicParams { duration: number; instrumental: boolean; seed: number; model: "turbo" | "sft"; use_lm: boolean; shift: number }
+export interface MusicParams { duration: number; instrumental: boolean; seed: number; model: "nf4" | "full"; steps: number; guidance: number }
 export interface MusicLimits { min_seconds: number; max_seconds: number; max_lyrics_chars: number; max_style_chars: number }
 export interface Job {
   lines?: ScriptLine[]; gap_seconds?: number
@@ -102,9 +102,9 @@ export const setVoiceFavorite = async (voice: string, favorite: boolean) => {
 export const splitVoice = (value: string) => value.split(/:(.*)/s) as [kind: string, id: string];
 export const isShared = (v: CloneVoice) => !!v.visibility && v.visibility !== "private";
 export const getQueue = () => json<QueueStatus>("/api/queue");
-export interface JobQuery { limit?: number; offset?: number; all?: boolean; favorite?: boolean; state?: "all" | "active" | "done" | "trash"; q?: string; kind?: "music" }
-const jobsPath = ({ limit = 50, offset = 0, all = false, favorite = false, state = "all", q = "", kind }: JobQuery = {}) =>
-  `/api/jobs?limit=${limit}&offset=${offset}${all ? "&all=true" : ""}${favorite ? "&favorite=true" : ""}${state !== "all" ? `&state=${state}` : ""}${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}${kind ? `&kind=${kind}` : ""}`;
+export interface JobQuery { limit?: number; offset?: number; all?: boolean; favorite?: boolean; state?: "all" | "active" | "done" | "trash"; q?: string }
+const jobsPath = ({ limit = 50, offset = 0, all = false, favorite = false, state = "all", q = "" }: JobQuery = {}) =>
+  `/api/jobs?limit=${limit}&offset=${offset}${all ? "&all=true" : ""}${favorite ? "&favorite=true" : ""}${state !== "all" ? `&state=${state}` : ""}${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}`;
 export const getJobs = (query: JobQuery = {}) => json<Job[]>(jobsPath(query));
 // One page of jobs and how many match in all; the count comes in a header, so a server that omits it reads as "just these".
 export const getJobsPage = async (query: JobQuery): Promise<{ rows: Job[]; total: number }> => {

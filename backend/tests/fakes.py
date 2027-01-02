@@ -253,7 +253,7 @@ class FakeMusicWorker:
         if request.headers.get("authorization") != f"Bearer {FakeWorker.TOKEN}":
             return httpx.Response(401, json={"detail": "Bad or missing worker token"})
         if path == "/v1/info":
-            return httpx.Response(200, json={"service": "music", "models": ["turbo", "sft"]})
+            return httpx.Response(200, json={"service": "music", "models": ["nf4", "full"]})
         if path == "/v1/unload":
             self.calls.append("unload")
             return httpx.Response(200, json={"unloaded": []})
