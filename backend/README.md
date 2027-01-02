@@ -52,7 +52,7 @@ Songs are made by a second service, [`music-worker/`](../music-worker/README.md)
   thrown away.
 - Songs are stereo WAV (about 11.5 MB a minute) and count toward the storage quota. Effects are not offered for them.
 - `POST /api/music`: `style`, `lyrics`, `duration`, `instrumental`, `seed`, `model` (`turbo` or `sft`), `use_lm`, `shift`.
-  `GET /api/jobs?kind=music` lists them; without `kind` the list is speech only (the Trash shows both).
+  `GET /api/jobs?kind=music` lists them; without `kind` the list is speech only (`state=trash` and `state=active` include both).
 
 ## Voice library
 

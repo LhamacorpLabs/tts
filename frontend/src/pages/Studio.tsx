@@ -416,7 +416,7 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
                   <span className="who">{j.lines
                     ? <AvatarStack speakers={speakersOf(j.lines, imageFor)} />
                     : <Avatar name={j.voice_label} src={j.kind === "clone" ? imageFor(j.voice) : null} />}<span className="ellip">{j.voice_label}</span></span>
-                  {j.deleted_at ? <span className="excerpt" title={j.text}>{j.state === "failed" ? j.error : j.text}</span>
+                  {j.deleted_at ? <span className="excerpt" title={j.text}>{j.state === "failed" ? j.error : j.kind === "music" ? j.instruct : j.text}</span>
                     : <button type="button" className="excerpt" title={j.text} aria-pressed={highlightedId === j.id} onClick={() => loadJob(j)}>{j.state === "failed" ? j.error : j.text}</button>}
                   <CopyTextButton className="copy-text" text={j.text} label={`Copy text of ${j.voice_label}`} onFail={setError} />
                   {j.state === "running" && <GenWave id={j.id} done={j.progress.done} total={j.progress.total} />}

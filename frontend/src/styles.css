@@ -1019,3 +1019,18 @@ h1 { font-size: 28px; font-weight: 650; letter-spacing: -.025em; line-height: 1.
 .peek.left { left: 8px; transform: rotate(-6deg); }
 .peek.right { right: 8px; transform: rotate(6deg); }
 :root[data-theme] .signin .login { background: var(--pop); }
+
+/* Music page */
+.editor.music { display: flex; flex-direction: column; gap: 14px; padding-top: 18px; }
+.editor.music > .field, .music-row, .music-settings { padding: 0 20px; }
+.editor.music .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--soft); }
+.editor.music textarea, .editor.music select, .editor.music input:not([type=range]) { width: 100%; box-sizing: border-box; background: var(--field); border: 1px solid var(--line2); border-radius: 10px; padding: 10px 12px; color: var(--text); }
+.editor.music textarea { resize: vertical; line-height: 1.55; }
+.music-row { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
+.music-length { flex: 1 1 220px; font-size: 13px; color: var(--soft); }
+.music-settings summary { cursor: pointer; font-size: 13px; font-weight: 500; color: var(--soft); }
+.music-grid { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 12px 0 8px; }
+.editor.music .music-grid .field { flex: 1 1 140px; padding: 0; }
+.music-grid .sw { min-height: 40px; }
+.music-page { align-self: center; padding: 0 14px; }
+.job .who.params { width: auto; max-width: 340px; }

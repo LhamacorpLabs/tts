@@ -239,9 +239,9 @@ export default function ShareDialog({ job, fx, player, imageFor, onClose, onChan
               </div>
               <div className="sh-card sh-opts">
                 <Option title="Allow download" note="Adds a download button. Audio that plays can still be captured." checked={download} onChange={setDownload} />
-                <Option title="Show the text" note="Displays the script under the player" checked={showText} onChange={setShowText} />
-                <Option title="Include effects" checked={withFx && hasFx} disabled={!hasFx} onChange={setWithFx}
-                  note={hasFx ? `Shared as you hear it now: ${describeEffects(fx)}` : "No effects set, so the original is shared"} />
+                <Option title={job.kind === "music" ? "Show the lyrics" : "Show the text"} note={job.kind === "music" ? "Displays them under the player" : "Displays the script under the player"} checked={showText} onChange={setShowText} />
+                {job.kind !== "music" && <Option title="Include effects" checked={withFx && hasFx} disabled={!hasFx} onChange={setWithFx}
+                  note={hasFx ? `Shared as you hear it now: ${describeEffects(fx)}` : "No effects set, so the original is shared"} />}
               </div>
               {error && <p className="error" role="alert">{error}</p>}
             </div>

@@ -773,8 +773,8 @@ def create_app(settings: Settings | None = None, *, smq: SmqClient | None = None
         if all and not user.is_admin:
             raise HTTPException(403, "Only admins can list everyone's jobs.")
         owner = None if all else user.id
-        # Speech and music each have their own history; the Trash holds both.
-        kind = kind or ("all" if state == "trash" else "speech")
+        # Speech and music each have their own history. The Trash holds both, and "active" counts both.
+        kind = kind or ("all" if state in ("trash", "active") else "speech")
         response.headers["X-Total-Count"] = str(store.count_jobs(owner, favorite, state, q, kind))   # for the page numbers
         jobs = store.list_jobs(owner, limit, offset, favorite, state, q, kind)
         counts = store.share_counts([j["id"] for j in jobs if j["state"] == "done"])

@@ -120,9 +120,10 @@ export function Mark({ size = 32 }: { size?: number }) {
   return <span className="mark" style={{ width: size, height: size }} aria-hidden="true"><i /><i /><i /><i /><i /></span>;
 }
 
-export type IconName = "retry" | "chevron" | "mic" | "users" | "play" | "pause" | "download" | "trash" | "edit" | "clock" | "x" | "upload" | "sliders" | "globe" | "spark" | "lock" | "mail" | "server" | "plus" | "link" | "chart" | "copy" | "check" | "star" | "more" | "user" | "logout" | "info" | "wand" | "expand" | "minimize" | "external" | "sidebar";
+export type IconName = "retry" | "chevron" | "mic" | "users" | "play" | "pause" | "download" | "trash" | "edit" | "clock" | "x" | "upload" | "sliders" | "globe" | "spark" | "lock" | "mail" | "server" | "plus" | "link" | "chart" | "copy" | "check" | "star" | "more" | "user" | "logout" | "info" | "wand" | "expand" | "minimize" | "external" | "sidebar" | "music";
 const PATHS: Record<IconName, ReactNode> = {
   plus: <path d="M12 5v14M5 12h14" />,
+  music: <><path d="M9 18V6l11-2v12" /><circle cx="6" cy="18" r="3" /><circle cx="17" cy="16" r="3" /></>,
   sidebar: <><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M9 4v16" /></>,
   external: <path d="M14 5h5v5M19 5l-8 8M18 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h4" />,
   expand: <path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" />,

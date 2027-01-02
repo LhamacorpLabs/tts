@@ -14,6 +14,7 @@ import Users from "./pages/Users";
 import WorkerSetup from "./pages/WorkerSetup";
 import { signOut as endSession } from "./localApi";
 import { Mode, useMode } from "./mode";
+import Music from "./pages/Music";
 import Studio from "./pages/Studio";
 import Voices from "./pages/Voices";
 import Workers from "./pages/Workers";
@@ -25,10 +26,10 @@ import Account from "./pages/Account";
 import SharePage, { shareTokenFromPath } from "./pages/SharePage";
 import NotFound from "./pages/NotFound";
 
-type Page = "studio" | "voices" | "library" | "gpus" | "analytics" | "users" | "account";
+type Page = "studio" | "music" | "voices" | "library" | "gpus" | "analytics" | "users" | "account";
 
 // The current page lives in the URL path so a refresh (or a shared link) stays on it.
-const TITLES: Record<Page, string> = { studio: "Studio", voices: "Voices", library: "Library", gpus: "GPU workers", analytics: "Analytics", users: "Users", account: "Account" };
+const TITLES: Record<Page, string> = { studio: "Studio", music: "Music", voices: "Voices", library: "Library", gpus: "GPU workers", analytics: "Analytics", users: "Users", account: "Account" };
 const segment = (path: string) => path.replace(/^\/+|\/+$/g, "");
 const isSubPage = (p: string): p is Page => p !== "studio" && Object.keys(TITLES).includes(p);
 const pageFromPath = (path = window.location.pathname): Page => {
@@ -72,7 +73,7 @@ function loadCollapsed(): boolean {
   try { return localStorage.getItem(COLLAPSED_KEY) === "true"; } catch { return false; }
 }
 
-function Sidebar({ page, setPage, session, onSignOut, profileVersion, mode }: { page: Page; setPage: (p: Page) => void; session: Session; onSignOut: () => void; profileVersion: number; mode: Mode }) {
+function Sidebar({ page, setPage, session, onSignOut, profileVersion, mode, music }: { page: Page; setPage: (p: Page) => void; session: Session; onSignOut: () => void; profileVersion: number; mode: Mode; music: boolean }) {
   const [queue, setQueue] = useState<QueueStatus | null>(null);
   usePoll(async () => setQueue(await getQueue()), 5000);
   const storage = useStorage();
@@ -101,6 +102,7 @@ function Sidebar({ page, setPage, session, onSignOut, profileVersion, mode }: { 
       <nav aria-label="Main">
         <button className={`navlink ${page === "studio" ? "active" : ""}`} title={tip("Studio")} onClick={() => setPage("studio")}>
           <Icon name="mic" size={18} /><span className="navtext">Studio</span>{waiting > 0 && <span className="badge mono" aria-hidden="true">{waiting}</span>}</button>
+        {music && <button className={`navlink ${page === "music" ? "active" : ""}`} title={tip("Music")} onClick={() => setPage("music")}><Icon name="music" size={18} /><span className="navtext">Music</span></button>}
         <button className={`navlink ${page === "voices" || page === "library" ? "active" : ""}`} title={tip("Voices")} onClick={() => setPage("voices")}><Icon name="users" size={18} /><span className="navtext">Voices</span></button>
         {canManageGpus && <div className="navlabel admin">Admin</div>}
         {canManageGpus && <button className={`navlink ${page === "analytics" ? "active" : ""}`} title={tip("Analytics")} onClick={() => setPage("analytics")}><Icon name="chart" size={18} /><span className="navtext">Analytics</span></button>}
@@ -209,17 +211,18 @@ function Signed() {
   return (
     <div className="app">
       <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); main.current?.focus(); }}>Skip to content</a>
-      <Sidebar page={page} setPage={setPage} session={session} onSignOut={signOut} profileVersion={profileVersion} mode={mode} />
+      <Sidebar page={page} setPage={setPage} session={session} onSignOut={signOut} profileVersion={profileVersion} mode={mode} music={!!config?.music} />
       <main id="main" ref={main} tabIndex={-1} className="content">
         <ConnectionBanner />
         <UpdateBanner />
         {error && !isBackendDown() && <p className="error pad" role="alert">{error}</p>}
         {!config ? <p className="muted pad">Loading…</p> : page === "studio"
           ? <Studio config={config} isAdmin={session.roles.includes("ADMIN")} initialVoice={useVoice} />
+          : page === "music" ? (config.music ? <Music config={config} limits={config.music} /> : <Studio config={config} isAdmin={session.roles.includes("ADMIN")} initialVoice={useVoice} />)
           : page === "account" && mode === "standalone" ? <LocalAccount session={session} onChanged={() => setProfileVersion((v) => v + 1)} />
           : page === "account" ? <Account session={session} onChanged={() => setProfileVersion((v) => v + 1)} />
           : page === "users" && mode === "standalone" && session.roles.includes("ADMIN") ? <Users session={session} />
-          : page === "gpus" && isStaff(session) ? <Workers />
+          : page === "gpus" && isStaff(session) ? <Workers music={!!config.music} />
           : page === "analytics" && isStaff(session) ? <Analytics isAdmin={session.roles.includes("ADMIN")} />
           : <Voices config={config} tab={page === "library" ? "library" : "mine"} onTab={(t) => setPage(t === "library" ? "library" : "voices")} onUse={(id) => { setUseVoice(`clone:${id}`); setPage("studio"); }} />}
       </main>

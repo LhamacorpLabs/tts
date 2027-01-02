@@ -4,11 +4,13 @@ import { GpuWorker, ProbeResult, addWorker, probeWorker, updateWorker } from "..
 import { Icon } from "../ui";
 import ProbeLine from "./ProbeLine";
 
-export default function WorkerDialog({ worker, onClose, onSaved }:
-  { worker?: GpuWorker; onClose: () => void; onSaved: () => Promise<void> }) {
+export default function WorkerDialog({ worker, music = false, onClose, onSaved }:
+  { worker?: GpuWorker; music?: boolean; onClose: () => void; onSaved: () => Promise<void> }) {
   const [name, setName] = useState(worker?.name ?? "");
   const [url, setUrl] = useState(worker?.url ?? "");
   const [token, setToken] = useState("");
+  const [musicUrl, setMusicUrl] = useState(worker?.music_url ?? "");
+  const [musicProbe, setMusicProbe] = useState<ProbeResult | null>(null);
   const [probe, setProbe] = useState<ProbeResult | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -21,13 +23,17 @@ export default function WorkerDialog({ worker, onClose, onSaved }:
     try { await action(); } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
   }
 
-  const test = () => run(async () => setProbe(await probeWorker({ url: url.trim(), token, id: worker?.id })));
+  const test = () => run(async () => {
+    setProbe(await probeWorker({ url: url.trim(), token, id: worker?.id }));
+    setMusicProbe(music && musicUrl.trim() ? await probeWorker({ url: musicUrl.trim(), token, id: worker?.id, music: true }) : null);
+  });
 
   function submit(e: FormEvent) {
     e.preventDefault();
     return run(async () => {
-      if (worker) await updateWorker(worker.id, { name: name.trim(), url: url.trim(), token: token || undefined });
-      else await addWorker({ name: name.trim(), url: url.trim(), token });
+      const extra = music ? { music_url: musicUrl.trim() } : {};
+      if (worker) await updateWorker(worker.id, { name: name.trim(), url: url.trim(), token: token || undefined, ...extra });
+      else await addWorker({ name: name.trim(), url: url.trim(), token, ...extra });
       await onSaved();
       onClose();
     });
@@ -46,7 +52,12 @@ export default function WorkerDialog({ worker, onClose, onSaved }:
         <label>Token<input type="password" value={token} onChange={(e) => setToken(e.target.value)} required={!worker} autoComplete="off"
           placeholder={worker ? "Leave empty to keep the saved token" : ""} /></label>
         <p className="muted small">The address and <code>WORKER_TOKEN</code> of a running <code>gpu-worker</code>. Plain http on your local network is fine.</p>
+        {music && (
+          <label>Music address (optional)<input value={musicUrl} onChange={(e) => setMusicUrl(e.target.value)} placeholder="http://192.168.178.165:9001" /></label>
+        )}
+        {music && <p className="muted small">A <code>music-worker</code> on the same GPU, with the same token. The two take turns on the card.</p>}
         <ProbeLine result={probe} />
+        <ProbeLine result={musicProbe} />
         {error && <p className="error" role="alert">{error}</p>}
         <div className="btnrow">
           <button type="button" className="btn" disabled={busy || !url.trim()} onClick={test}>Test connection</button>
