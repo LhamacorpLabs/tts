@@ -14,6 +14,7 @@ import traceback
 from pathlib import Path
 
 STYLE = "upbeat indie pop, female vocals, acoustic guitar, drums, bright and warm"
+LM_MODEL = "acestep-5Hz-lm-0.6B"
 LYRICS = """[verse]
 Morning light is coming through the blinds
 Coffee's on, I'm leaving yesterday behind
@@ -59,9 +60,9 @@ def parse_args():
     parser.add_argument("--no-int8", action="store_true", help="do not quantize the music model")
     parser.add_argument("--lengths", default="30,60,120", help="song lengths in seconds")
     parser.add_argument("--out", default="/data/out")
-    parser.add_argument("--dit", default="acestep-v15-turbo",
-                        help="music model: acestep-v15-turbo, acestep-v15-sft, acestep-v15-xl-turbo, acestep-v15-xl-sft")
-    parser.add_argument("--lm", choices=("0.6B", "1.7B"), default="0.6B", help="size of the planning model")
+    # Only models that suit the 8 GB card the app will run on.
+    parser.add_argument("--dit", choices=("acestep-v15-turbo", "acestep-v15-sft"), default="acestep-v15-turbo",
+                        help="music model; both are the same size")
     parser.add_argument("--steps", type=int, help="default: 8 for turbo models, 50 for the others")
     parser.add_argument("--shift", type=float, default=3.0, help="timestep shift; ACE-Step recommends 3 for turbo")
     parser.add_argument("--seed", type=int, default=1)
@@ -81,13 +82,13 @@ def main():
     args = parse_args()
     lengths = [int(n) for n in args.lengths.split(",")]
     name = "-".join(filter(None, (
-        args.precision, args.dit.removeprefix("acestep-v15-"), "nolm" if args.no_lm else f"lm{args.lm}",
+        args.precision, args.dit.removeprefix("acestep-v15-"), "nolm" if args.no_lm else None,
         "noint8" if args.no_int8 else None, args.tag)))
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     report = {"name": name, "songs": [], "error": None,
               "settings": {key: getattr(args, key) for key in
-                           ("dit", "lm", "no_lm", "steps", "shift", "seed", "style", "lyrics", "instrumental")}}
+                           ("dit", "no_lm", "steps", "shift", "seed", "style", "lyrics", "instrumental")}}
 
     def save():
         (out / f"report-{name}.json").write_text(json.dumps(report, indent=2))
@@ -125,10 +126,9 @@ def run(args, lengths, name, out, report, save):
     from acestep.model_downloader import ensure_lm_model, ensure_main_model, get_checkpoints_dir
 
     checkpoints = get_checkpoints_dir()
-    lm_model = f"acestep-5Hz-lm-{args.lm}"
     started = time.time()
     for success, message in (ensure_main_model(checkpoints),
-                             *([] if args.no_lm else [ensure_lm_model(lm_model, checkpoints)])):
+                             *([] if args.no_lm else [ensure_lm_model(LM_MODEL, checkpoints)])):
         if not success:
             raise RuntimeError(f"Download failed: {message}")
     report["download_seconds"] = round(time.time() - started, 1)
@@ -156,7 +156,7 @@ def run(args, lengths, name, out, report, save):
         print(message)
         report["quantization"] = music.quantization     # None here without --no-int8 means it was turned off
         if not args.no_lm:
-            message, success = lm.initialize(checkpoint_dir=str(checkpoints), lm_model_path=lm_model, backend="pt",
+            message, success = lm.initialize(checkpoint_dir=str(checkpoints), lm_model_path=LM_MODEL, backend="pt",
                                              device="cuda", offload_to_cpu=True,
                                              # Never fp16: it fails with inf/nan while sampling. Cards
                                              # without bfloat16 (before Ampere) need fp32.

@@ -38,12 +38,11 @@ The plan goes ahead if a 60 s song takes a few minutes at most and sounds usable
 ## Comparing quality
 
 Options after `./run.sh` make one run with those settings. `--tag` keeps files from overwriting each other. Change one
-thing at a time and use the same `--seed`, then try a few seeds with the best setting.
+thing at a time and use the same `--seed`, then try a few seeds with the best setting. The app will run on the GTX 1070,
+so only models that suit 8 GB are offered, and a result on a bigger card still has to be repeated on it.
 
     ./run.sh --lengths 60 --tag turbo                              # the baseline
-    ./run.sh --lengths 60 --lm 1.7B                                # larger planning model
     ./run.sh --lengths 60 --dit acestep-v15-sft                    # 50 steps, slower
-    ./run.sh --lengths 60 --dit acestep-v15-xl-turbo --lm 1.7B     # 4B model: 12 GB cards only, large download
 
 An instrumental, with your own style:
 
