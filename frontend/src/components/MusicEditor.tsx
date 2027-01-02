@@ -50,7 +50,7 @@ export default function MusicEditor({ limits, form, onChange, canSubmit, onGener
   return (
     <div className="editor music" onKeyDown={onKey}>
       <label className="field">Style
-        <textarea value={form.style} onChange={(e) => set("style", e.target.value)} rows={2} maxLength={limits.max_style_chars}
+        <textarea value={form.style} onChange={(e) => set("style", e.target.value)} rows={5} maxLength={limits.max_style_chars}
           placeholder="Genre, tempo, mood, voice, instruments. E.g. alternative rock, 120 bpm, warm female vocal, clean then overdriven guitars" />
       </label>
       <label className="field">Lyrics

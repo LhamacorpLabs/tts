@@ -28,7 +28,7 @@ log = logging.getLogger("music")
 
 
 class Generate(BaseModel):
-    style: str = Field(min_length=1, max_length=512)
+    style: str = Field(min_length=1, max_length=5000)
     lyrics: str = Field(default="", max_length=4096)
     duration: float = Field(default=60, ge=10, le=600)
     instrumental: bool = False

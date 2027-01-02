@@ -74,7 +74,7 @@ class MusicCreate(BaseModel):
 
 
 MUSIC_MIN_SECONDS = 10
-MUSIC_MAX_STYLE_CHARS = 512
+MUSIC_MAX_STYLE_CHARS = 5000      # the model does best with a long, structured description
 MUSIC_BYTES_PER_SECOND = 48_000 * 2 * 2      # 48 kHz stereo, 16 bit
 
 
