@@ -25,7 +25,8 @@ function meta(j: Job): string {
   switch (j.state) {
     case "done": {
       const first = j.kind === "music" ? MODEL_NAMES[currentSettings(j.params ?? {}).model] : j.language.slice(0, 2).toUpperCase();
-      return `${first} · ${fmtDuration(j.duration_seconds)}${j.size_bytes ? ` · ${fmtBytes(j.size_bytes)}` : ""}`;
+      // A song's size is left out to give its description room.
+      return `${first} · ${fmtDuration(j.duration_seconds)}${j.size_bytes && j.kind !== "music" ? ` · ${fmtBytes(j.size_bytes)}` : ""}`;
     }
     case "running": return j.progress.total ? `Generating ${j.progress.done}/${j.progress.total}` : "Generating";
     case "queued": return "Waiting";
@@ -437,14 +438,14 @@ export default function Studio({ config, isAdmin, initialVoice }: { config: AppC
             {jobs.map((j) => {
               const items = rowItems(j);
               return (
-                <div key={j.id} className={`job ${j.state} ${highlightedId === j.id ? "selected" : ""}`}>
+                <div key={j.id} className={`job ${j.state} ${j.kind === "music" ? "song" : ""} ${highlightedId === j.id ? "selected" : ""}`}>
                   {j.state === "done" && j.audio_url ? (
                     <button className="play" aria-label={`${player.playing === j.id ? "Pause" : "Play"} ${j.voice_label}`}
                       onClick={() => player.toggle(j.id, j.audio_url!)}><Icon name={player.playing === j.id ? "pause" : "play"} size={12} /></button>
                   ) : j.state === "running" ? <GenRing done={j.progress.done} total={j.progress.total} />
                     : <span className="lead-icon" aria-hidden="true"><Icon name={j.state === "queued" ? "clock" : "x"} size={15} /></span>}
                   <span className="who">{j.kind === "music"
-                    ? <><Icon name="music" size={18} /><span className="ellip">Music</span></>
+                    ? <span role="img" aria-label="Music" title="Music"><Icon name="music" size={18} /></span>
                     : <>{j.lines
                     ? <AvatarStack speakers={speakersOf(j.lines, imageFor)} />
                     : <Avatar name={j.voice_label} src={j.kind === "clone" ? imageFor(j.voice) : null} />}<span className="ellip">{j.voice_label}</span></>}</span>
